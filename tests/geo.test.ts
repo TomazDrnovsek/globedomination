@@ -43,3 +43,33 @@ test('packed ridge records begin at the exact end of the triangle view', () => {
     assert.ok(bin.readFloatLE(offset + 8) > 0 && bin.readFloatLE(offset + 8) < 1.3)
   }
 })
+import { fronts } from '../src/sim/fronts'
+import { setFront } from '../src/render/geo'
+test('all fronts have symmetric links, coastline-independent projection and traversable paths', () => {
+  try {
+    fronts.forEach((f, i) => {
+      setFront(i)
+      const mirror = (j: number) => 12 - 3 * Math.floor(j / 3) + (j % 3)
+      const queue = new Set([0])
+      for (const a of queue) {
+        assert.equal(f.terrain[a], f.terrain[mirror(a)])
+        for (const b of f.edges[a]) {
+          assert.ok(f.edges[b].includes(a) && f.edges[mirror(a)].includes(mirror(b)))
+          queue.add(b)
+          for (let j = 0; j <= 10; j++) {
+            const p = {
+              x: points[a].x + ((points[b].x - points[a].x) * j) / 10,
+              y: points[a].y + ((points[b].y - points[a].y) * j) / 10,
+            }
+            const { lon, lat } = geo(p),
+              q = ll(unit(lon, lat))
+            assert.ok(dist(board(q.lon, q.lat), p) < 0.00001, f.name + ' ' + a + ' ' + b + ' ' + j)
+          }
+        }
+      }
+      assert.equal(queue.size, 15)
+    })
+  } finally {
+    setFront(0)
+  }
+})

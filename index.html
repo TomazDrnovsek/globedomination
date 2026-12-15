@@ -17,9 +17,9 @@
     <div id="loading">Surveying terrain…</div>
     <main id="menu" hidden>
       <div id="brand">
-        <img src="/insignia.svg" width="130" height="45" alt="" />
-        <h1>Globe<br /><span>Domination</span></h1>
-        <div class="caption"><i></i>1v1 <b>★</b> Real time <b>★</b> 5 minutes<i></i></div>
+        <img src="/insignia.svg" width="72" height="72" alt="" />
+        <h1><span>Globe</span><span>Domination</span></h1>
+        <div class="caption"><i></i>Modern warfare <b>/</b> 1 vs 1<i></i></div>
       </div>
       <div id="lobby">
         <button id="online" class="big hot">
@@ -28,6 +28,7 @@
         <button id="bot" class="big">
           <i data-i="bot"></i><span>Practice vs Bot</span><i data-i="next"></i>
         </button>
+        <button id="campaign"><i data-i="globe"></i><span></span><i data-i="next"></i></button>
         <button id="learn" class="text"><i data-i="book"></i>How to play</button>
       </div>
     </main>
@@ -56,15 +57,37 @@
         ><button id="cancel">Cancel Search</button>
       </div>
       <div id="alerts"></div>
+      <button id="queued" hidden></button>
+      <div id="tactical">
+        <div id="switches">
+          <button id="overviewToggle" aria-label="Toggle order map" title="Order map">
+            <i data-i="map"></i>
+          </button>
+          <button id="think" title="Freeze practice while planning">
+            <i data-i="pause"></i><span>Plan</span>
+          </button>
+        </div>
+        <div id="overview" hidden>
+          <div id="schematic"><canvas width="440" height="264"></canvas></div>
+          <button id="locate"></button>
+        </div>
+      </div>
       <div id="tutorial" hidden>
         <div><small></small><span></span></div>
         <button aria-label="Skip tutorial"><i data-i="close"></i></button>
       </div>
       <div id="commands">
         <div id="selection"></div>
-        <div id="bar">
-          <button id="move"><i data-i="move"></i><span>March</span></button>
+        <div id="draft" hidden>
+          <button id="dismiss" aria-label="Cancel order"><i data-i="close"></i></button>
           <button id="fraction" aria-label="Change deployment percentage"></button>
+          <button id="commit"></button>
+        </div>
+        <div id="budget"><span></span><i></i><i></i><i></i><small></small></div>
+        <div id="bar">
+          <button id="move"><i data-i="move"></i><span>Move</span></button>
+          <button id="air"><i data-i="plane"></i><span>Airlift</span></button>
+          <button id="fort"><i data-i="wall"></i><span>Fortify</span></button>
           <button id="fire"><i data-i="aim"></i><span></span></button>
           <button id="nuke" hidden><i data-i="atom"></i><span>Atomic</span></button>
           <button id="block"><i data-i="shield"></i><span>Intercept</span></button>

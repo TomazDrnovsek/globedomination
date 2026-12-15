@@ -1,3 +1,4 @@
+import { fronts } from '../src/sim/fronts'
 import { DurableObject } from 'cloudflare:workers'
 import { game, tick, order, other, type Side, type Game } from '../src/sim/game'
 interface Env {
@@ -93,7 +94,7 @@ export class Duel extends DurableObject<Env> {
       start: 0,
       round: 0,
       deadline: Date.now() + 12000,
-      g: game(),
+      g: game(crypto.getRandomValues(new Uint32Array(1))[0] % fronts.length),
       seq: [0, 0],
       rematch: [false, false],
       gone: [0, 0],
@@ -118,13 +119,13 @@ export class Duel extends DurableObject<Env> {
   }
   private start() {
     const r = this.state!
-    r.g = game()
+    r.g = game(((r.g.front ?? 0) + (r.round ? 1 : 0)) % fronts.length, r.g.limit)
     r.start = Date.now() + 3200
     r.round++
     r.rematch = [false, false]
     r.gone = [0, 0]
     r.seq = [0, 0]
-    r.deadline = r.start + 390000
+    r.deadline = r.start + r.g.limit * 100 + 90000
     void this.ctx.storage.setAlarm(r.deadline)
     this.save()
   }

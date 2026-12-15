@@ -1,6 +1,6 @@
 # Globe Domination
 
-A five-minute, guest-versus-guest strategy war game. Lead an army across a miniature Earth, time a barrage to clear a route and break three enemy bases. Practice runs entirely in the browser. Online matches run on Cloudflare Workers with SQLite-backed Durable Objects.
+A modern strategy duel on a miniature Earth. Pick one of six fronts, protect your supply lines and destroy three enemy bases. Practice includes tactical pause, a local campaign record and an order map for issuing commands at close zoom. Practice runs entirely in the browser. Online matches run on Cloudflare Workers with SQLite-backed Durable Objects.
 
 Read the [rules and controls](RULES.md) and [seeded matchup results](BALANCE.md).
 
@@ -17,7 +17,7 @@ npm run preview -- --ip 127.0.0.1 --port 8787
 
 Open [the local game](http://127.0.0.1:8787/) in two independent browser contexts to try matchmaking. The preview command runs Wrangler with local state in `.wrangler/`. Rebuild after client edits. For quick rendering and practice development, `npm run dev` starts Vite alone. Use the Wrangler preview for the WebSockets and offline cache.
 
-Use a current browser with WebGL 2, Web Audio and DecompressionStream. The production service worker precaches the versioned static game on first successful load over HTTPS or loopback. Let the initial load finish online before reloading offline. The browser may evict cached files. Practice itself requires no room or account. Close existing tabs to activate a newly installed game version.
+Use a current browser with WebGL 2, Web Audio and DecompressionStream. The production service worker precaches the versioned static game on first successful load over HTTPS or loopback. Let the initial load finish online before reloading offline. The browser may evict cached files. Practice itself requires no room or account. Reload after installing an update to pick up the new client.
 
 ## Deploy to Cloudflare Workers Free
 
@@ -42,9 +42,9 @@ npx wrangler deploy
 ## Verify and reproduce
 
 - `npm test` regenerates the geography and runs the fast Node suite covering topology, projection, validation, combat, clocks, win conditions and deterministic replay.
-- `npm run balance -- 125 47221` simulates 2,500 matches and rewrites `BALANCE.md`. Set `TRIAL=1` to print a trial without updating the report.
-- Start the local Wrangler preview above. In a second terminal run `npx playwright install chromium`, then `npm run verify:browser`. The optional tests use isolated local guests. Keep other local clients out of the queue during these tests.
-- `node scripts/playtest.mjs --full` includes the real five-minute clock, result, two votes, fresh round and surrender. `node scripts/inspect.mjs play` captures the menu, duel and several zoom levels. Visual checks write PNGs to the local temporary directory on macOS/Linux. Set `CHROME` to an existing Chromium executable to use that binary. On macOS, `GPU=1` requests Metal. Software rendering is useful for correctness but unsuitable for measuring device performance.
+- `npm run balance -- 126 47221` simulates 2,520 matches and rewrites `BALANCE.md`. Set `TRIAL=1` to print a trial without updating the report.
+- Start the local Wrangler preview above. In a second terminal run `npx playwright install chromium`, then `npm run verify:browser`. The optional tests use isolated local guests. Run `node scripts/campaign.mjs` to check all six fronts at desktop, portrait and landscape sizes. Keep other local clients out of the queue during these tests.
+- `node scripts/playtest.mjs --full` includes the full match clock, result, two votes, fresh round and surrender. `node scripts/inspect.mjs play` captures the menu, duel and several zoom levels. Visual checks write PNGs to the local temporary directory on macOS/Linux. Set `CHROME` to an existing Chromium executable to use that binary. On macOS, `GPU=1` requests Metal. Software rendering is useful for correctness but unsuitable for measuring device performance.
 - Open the game with `?perf` for two-second samples of FPS, submitted triangles, render calls and pixel ratio. Warm up before measuring. The target is 60 fps. Test physical phones before claiming device coverage.
 
 ## How it fits together
@@ -58,6 +58,6 @@ npx wrangler deploy
 
 ## Scope
 
-The map uses a single balanced 15-site theater. All five ages share it. The game has no account system or global leaderboard. Global FIFO optimizes time to match and does not bucket by region or latency. Free plan capacity is finite. Testing locally does not exercise production routing, traffic spikes or real cellular latency.
+Each duel uses one of six 15-site theaters. The campaign tracks victories in local browser storage. Each new game starts on equal terms. The game has no account system or global leaderboard. Global FIFO optimizes time to match and does not bucket by region or latency. Free plan capacity is finite. Testing locally does not exercise production routing, traffic spikes or real cellular latency.
 
 Natural Earth public-domain cartography is distributed through world-atlas. The client bundles local Anton, Barlow, Barlow Condensed and IBM Plex Mono fonts and Lucide icons. Three.js models, sound and effects are generated by the game. The screenshots used to discuss art direction are not part of the build.

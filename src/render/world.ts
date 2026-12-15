@@ -2,10 +2,11 @@ import * as T from 'three'
 import { makeEarth } from './earth'
 import { Miniatures } from './miniatures'
 import { Models } from './models'
-import { anchors, ll, rad, unit, sphere, board } from './geo'
+import { anchors, ll, rad, unit, sphere, board, places } from './geo'
 import { Effects } from './fx'
 import { random } from '../sim/bot'
-import { clamp, era, position, points, type Point, type Game, type Event } from '../sim/game'
+import { clamp, position, type Point, type Game, type Event } from '../sim/game'
+import { fronts } from '../sim/fronts'
 import { sound } from '../ui/audio'
 const vec = new T.Vector3(),
   v = new T.Vector3(),
@@ -41,6 +42,26 @@ export class World {
   vx = 0
   vy = 0
   playing = false
+  opening = false
+  startView = { lon: 0, lat: 0, zoom: 1 }
+  extent = { x: 1, y: 1 }
+  frameFront() {
+    const lng = places.map((p) => p[1]),
+      lat = places.map((p) => p[2])
+    const goal = this.startView
+    goal.lon = (Math.min(...lng) + Math.max(...lng)) / 2
+    goal.lat = (Math.min(...lat) + Math.max(...lat)) / 2
+    for (let i = 0; i < 4; i++) {
+      const dir = unit(goal.lon, goal.lat)
+      const east = new T.Vector3().crossVectors(this.camera.up, dir).normalize()
+      const north = new T.Vector3().crossVectors(dir, east)
+      const x = anchors.map((p) => p.dot(east)),
+        y = anchors.map((p) => p.dot(north))
+      this.extent = { x: Math.max(...x) - Math.min(...x), y: Math.max(...y) - Math.min(...y) }
+      goal.lon += (Math.max(...x) + Math.min(...x)) / (2 * rad * Math.cos(rad * goal.lat))
+      goal.lat += (Math.max(...y) + Math.min(...y)) / (2 * rad)
+    }
+  }
   lastInput = 0
   shake = 0
   freeze = 0
@@ -84,29 +105,37 @@ export class World {
   layout() {
     const { w, h, playing, mobile } = this
     this.cx = w * (playing || mobile ? 0.5 : 0.695)
-    this.cy = h * (playing ? 0.478 : mobile ? 0.485 : 0.495)
+    const compact = h < 540
+    this.cy = playing ? (h - (compact ? 38 : mobile ? 34 : 50)) / 2 : h * (mobile ? 0.459 : 0.495)
     const base = playing
-      ? Math.min(w * 0.665, (h - (h < 520 ? 108 : 198)) / 0.79)
+      ? Math.min(
+          (w - (mobile ? 74 : 184)) / this.extent.x,
+          (h - (compact ? 205 : mobile ? 454 : 350)) / this.extent.y,
+        )
       : mobile
-        ? Math.min(w * 0.44, h * 0.204)
+        ? Math.min(w * 0.43, h * 0.18)
         : Math.min(w * 0.274, h * 0.412)
     this.r = Math.max(128, base) * this.zoom
     this.earth.uniforms.battle.value = playing ? 1 : 0
   }
   reset(playing: boolean) {
+    this.opening = false
     this.playing = playing
+    if (playing) this.frameFront()
     this.lastEvent = 0
     this.scars = []
     this.vx = this.vy = 0
     this.layout()
     this.home(true)
+    this.opening = !playing && !reduce && this.clock === 0
     this.backdrop()
   }
   home(now = false) {
-    const goal = this.playing ? { lon: 29, lat: 36, zoom: 1 } : { lon: -13, lat: 19, zoom: 1 }
+    const goal = this.playing ? this.startView : { lon: -13, lat: 19, zoom: 1 }
     this.seek(goal, now)
   }
   seek(p: { lon: number; lat: number; zoom: number }, now = false) {
+    this.opening = false
     this.vx = this.vy = this.zoomMomentum = 0
     if (now || reduce) {
       Object.assign(this, p)
@@ -196,6 +225,7 @@ export class World {
     return pt ? board(pt.lon, pt.lat) : { x: NaN, y: NaN }
   }
   orbit(dx: number, dy: number) {
+    this.opening = false
     this.lon -= dx / this.r / rad
     this.lat = clamp(this.lat + dy / this.r / rad, -89.98, 89.98)
     this.focus = undefined
@@ -215,6 +245,7 @@ export class World {
   zoomBy(f: number, x = this.cx, y = this.cy) {
     this.vx = this.vy = 0
     this.focus = undefined
+    this.opening = false
     const before = this.hit(x, y)
     this.zoom = clamp(this.zoom * f, this.playing ? 0.5 : 0.72, Math.max(6, 4100 / (this.r / this.zoom)))
     this.layout()
@@ -243,6 +274,14 @@ export class World {
   }
   update(dt: number, g: Game | undefined, t: number, aim?: { from: number; p: Point; big: boolean }) {
     this.clock += dt
+    if (this.opening) {
+      const pan = Math.max(0, 1 - this.clock / 1.94) ** 3
+      this.lon = -13 - 24 * pan
+      this.lat = 19 + 6 * pan
+      this.zoom = 1 + 0.184 * pan
+      this.layout()
+      if (!pan) this.opening = false
+    }
     if (Math.abs(this.zoomMomentum) > 0.0001 && !aim) {
       const amount = this.zoomMomentum * (1 - Math.exp(-dt * 20))
       this.zoomMomentum -= amount
@@ -278,12 +317,12 @@ export class World {
     earth.uniforms.regional.value = this.minis.relief
     earth.uniforms.nearby.value = T.MathUtils.smoothstep(this.r, 1450, 3800)
     fx.begin(this.clock)
-    models.begin()
+    models.begin(this.clock)
     if (!g) {
       const scale = this.minis.zoom.value
       for (let i = 0; i < demo.length; i++) {
         const p = demo[i]
-        models.put('base', [1, 3, 2, 1, 2, 3][i], i % 2, p, 1.014, 0.072 * scale, 0, 0.53)
+        models.put('base', i % 2, p, 1.014, 0.072 * scale, 0, 0.53)
         fx.stamp(p, 0.084 * scale, 1.016)
         fx.fire(fires[i], 1.21 * scale, i * 0.23)
         fx.stamp(fires[i], 0.046 * scale, 1.011)
@@ -292,13 +331,12 @@ export class World {
         const f = (this.clock * 0.15 + 0.308 * i) % 1
         const a = demo[i],
           b = demo[[1, 4, 0][i]]
-        fx.volley(a, b, f, i + 1)
+        fx.volley(a, b, f)
         if (f < 0.28) fx.fire(b, 0.78, i)
       }
       const sway = Math.sin(this.clock * 0.49) * 0.043
       models.put(
         'ship',
-        1,
         0,
         unit(-32 + Math.sin(this.clock * 0.12) * 3, 33, v),
         1.004,
@@ -308,7 +346,6 @@ export class World {
       )
       models.put(
         'ship',
-        3,
         1,
         unit(-20, 1 + Math.sin(this.clock * 0.11) * 2, v),
         1.004,
@@ -316,11 +353,10 @@ export class World {
         -0.56,
         0.31 + sway,
       )
-      models.put('ship', 3, 0, unit(-59, 18, v), 1.004, 0.063 * scale, 0.87)
+      models.put('ship', 0, unit(-59, 18, v), 1.004, 0.063 * scale, 0.87)
       const f = this.clock * 0.049
       models.put(
         'plane',
-        2,
         1,
         unit(-49 + 13 * Math.sin(f), 52 + 5 * Math.cos(f), v),
         1.119,
@@ -328,8 +364,7 @@ export class World {
         1.4 + f,
       )
     } else {
-      const a = era(g.tick),
-        size = clamp(26 / this.r, 0.013, 0.067)
+      const size = clamp(23 / this.r + 0.011, 0.013, 0.067)
       for (let i = 0; i < g.sites.length; i++) {
         const s = g.sites[i],
           k = s.hp ? size : size * 0.71
@@ -337,36 +372,34 @@ export class World {
           .copy(anchors[i])
           .addScaledVector(
             vec.set(0, 1, 0).applyQuaternion(this.camera.quaternion),
-            Math.min(0.091, 23 / this.r),
+            Math.min(0.091, (19 + k * this.r * 0.64) / this.r),
           )
           .normalize()
         fx.stamp(p, k * 1.08, 1.017)
-        if (s.ruin) models.put('ruin', 0, 2, p, 1.013, size)
+        if (s.ruin) models.put('ruin', 2, p, 1.013, size)
         models.put(
-          s.hp ? 'base' : 'camp',
-          s.owner < 0 ? 0 : a,
+          s.fort ? 'fort' : s.hp ? 'base' : fronts[g.front].terrain[i],
           s.owner < 0 ? 2 : s.owner,
           p,
-          1.016,
+          1.027,
           k,
           0,
           0.52,
         )
-        const detail = T.MathUtils.smoothstep(this.r, 740, 1460)
+        const detail = T.MathUtils.smoothstep(this.r, 450, 1040)
         if (s.owner >= 0 && s.units > 1 && detail > 0) {
           const troop = dest
             .copy(p)
-            .addScaledVector(vec.set(1, 0, 0).applyQuaternion(this.camera.quaternion), k * 1.41)
+            .addScaledVector(vec.set(1, 0, 0).applyQuaternion(this.camera.quaternion), k * 1.68)
             .normalize()
           models.put(
-            'army',
-            a,
+            'squad',
             s.owner,
             troop,
-            1.016,
-            k * 0.65 * detail,
-            s.owner === 0 ? 1.18 : -1.18,
-            0.5,
+            1.029,
+            k * 1.06 * detail,
+            s.owner === 0 ? 0.55 : -0.55,
+            0.88,
           )
           fx.stamp(troop, k * 0.46 * detail, 1.015)
         }
@@ -376,21 +409,29 @@ export class World {
         sphere(position(m, t), v)
         const q = ll(v),
           ship = !earth.geo.land(q.lon, q.lat)
+        const next = ll(sphere(position(m, t + 1), dest))
         const heading = Math.atan2(
-          points[m.route.at(-1)!].x - points[m.from].x,
-          points[m.route.at(-1)!].y - points[m.from].y,
+          (((next.lon - q.lon + 540) % 360) - 180) * Math.cos(q.lat * rad),
+          q.lat - next.lat,
         )
+        const f = clamp((t - m.start) / (m.end - m.start), 0, 1)
+        const phase = this.clock * 10 + m.id
+        const rise = m.air
+          ? 0.074 * Math.sin(Math.PI * f)
+          : ship
+            ? 0.0015 * Math.sin(phase * 0.3)
+            : 0.001 * Math.sin(phase)
+        const k = size * (m.air ? 0.87 : ship ? 0.82 : 1.04)
         models.put(
-          ship ? 'ship' : 'army',
-          m.age,
+          m.air ? 'plane' : ship ? 'ship' : 'army',
           m.side,
           v,
-          1.016 + 0.002 * Math.sin(t * 1.7),
-          size * 0.87,
+          1.027 + rise,
+          k,
           heading,
-          0.26,
+          m.air ? 0.12 : ship ? 0.23 : 0.66,
         )
-        fx.stamp(v, size * 0.54, 1.013)
+        fx.stamp(v, k * 0.64, 1.015)
       }
       for (const s of g.shots) {
         const f = (t - s.start) / (s.end - s.start)
@@ -398,13 +439,13 @@ export class World {
           anchors[s.from],
           sphere(s.target, dest),
           (f - 0.1) / 0.9,
-          s.age,
+
           s.nuke,
           false,
           this.camera,
           this.r,
         )
-        if (s.id > this.lastEvent) {
+        if (s.id > this.lastEvent && t - s.start < 6) {
           this.lastEvent = s.id
           sound('fire', (this.project(anchors[s.from]).x - this.cx) / this.r)
         }
@@ -412,8 +453,8 @@ export class World {
       for (const e of g.events) {
         fx.event(e, (t - e.t) / 10)
         if (e.id > this.lastEvent) {
-          sound(e.kind, (this.project(sphere(e, v)).x - this.cx) / this.r)
-          if (e.kind !== 'claim' && e.kind !== 'block') {
+          if (t - e.t < 6) sound(e.kind, (this.project(sphere(e, v)).x - this.cx) / this.r)
+          if (t - e.t < 6 && e.kind !== 'claim' && e.kind !== 'block') {
             this.shake = e.kind === 'blast' ? 10 : e.kind === 'fight' ? 2 : 4
             if (!reduce) this.freeze = this.clock + 0.052
             this.scars.push(e)
@@ -428,7 +469,7 @@ export class World {
         fx.stamp(p, r * 0.72, 1.012)
       }
       if (aim && Number.isFinite(aim.p.x))
-        fx.volley(anchors[aim.from], sphere(aim.p, dest), 1, a, aim.big, true, this.camera, this.r)
+        fx.volley(anchors[aim.from], sphere(aim.p, dest), 1, aim.big, true, this.camera, this.r)
     }
     earth.uniforms.flash.value.copy(fx.flash)
     models.end()

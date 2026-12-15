@@ -2,6 +2,11 @@ import './ui/theme.css'
 import {
   createIcons,
   Swords,
+  Globe2,
+  Map as MapIcon,
+  Pause,
+  Plane,
+  BrickWall,
   Bot,
   ChevronsRight,
   BookOpen,
@@ -25,6 +30,11 @@ import {
 import { makeEarth } from './render/earth'
 import { World } from './render/world'
 const icons = {
+  Globe: Globe2,
+  Map: MapIcon,
+  Pause,
+  Plane,
+  Wall: BrickWall,
   Swords,
   Bot,
   Next: ChevronsRight,
@@ -52,10 +62,10 @@ import {
   game,
   tick,
   order,
-  era,
-  eras,
+  INTERCEPT,
+  REGEN,
+  atomicReady,
   strength,
-  places,
   other,
   clamp,
   type Order,
@@ -66,7 +76,9 @@ import { bot, styles, personas } from './sim/bot'
 import { Link } from './net'
 import { Controls } from './ui/battle'
 import { muted, mute, sound, unlock } from './ui/audio'
-import { anchors, sphere, ll } from './render/geo'
+import { Overview } from './ui/overview'
+import { fronts, benefit } from './sim/fronts'
+import { anchors, sphere, ll, places, setFront } from './render/geo'
 const set = (el: Element, s: string) => {
   if (el.textContent !== s) el.textContent = s
 }
@@ -110,18 +122,20 @@ btn('full').onclick = async () => {
     notice('Full screen unavailable')
   }
 }
-const rules = `<h2>How to play</h2>
-<p>Raze all three enemy bases. At five minutes, higher total base health wins. Equal health is a draw.</p>
-<h3>01 &nbsp; Take ground</h3>
-<p>Circles are Ivory, diamonds are Crimson. Each number is a garrison. Bars mark bases. Drag from your site to a connected target, or tap your site then an enemy. Drag between friendly sites to reinforce.</p>
-<p>Change the percentage to split your forces. Sending all but one gives a faster march. Each attacker trades for one defender, then damages the base. Six defenders resist one extra attacker unless suppressed.</p>
-<h3>02 &nbsp; Break a defense</h3>
-<p>Select a site with two troops, choose its weapon, then drag from the site to aim. Release to fire, or tap a target. Lead moving armies. Blasts scatter and suppress, including friendlies. Only ground troops destroy bases.</p>
-<h3>03 &nbsp; Time your shield</h3>
-<p>Tap Intercept in the last 1.4 seconds. It adds 4.5 seconds to reload and takes 28 seconds to recover. Tap an incoming alert to follow the strike.</p>
-<h3>04 &nbsp; Adapt every minute</h3>
-<p>Stone, Sail, Rocket, Atomic and AI ages increase speed and reach. From Atomic onward, breaches deal triple damage. Your single atomic strike costs nine troops and takes 7.2 seconds to land.</p>
-<p>Drag empty space to rotate, pinch or scroll to zoom, and use the crosshair to return home.</p>`
+const rules = `<h2>Field manual</h2>
+<p>Destroy the three rival bases. When time runs out, the side with more base health wins. A tie goes to the side with more sites connected to its bases. Equal scores draw.</p>
+<h3>01 &nbsp; Take your time</h3>
+<p>Start with two order points. Recover one every eight seconds and bank up to three. Use Plan in practice to freeze the clock and inspect routes. Giving an order resumes play. When short on points you can queue one move or fortification. Tap its pending label to cancel.</p>
+<h3>02 &nbsp; Choose a route</h3>
+<p>Ivory circles face crimson diamonds. Numbers show troops. Select a friendly site then a destination. Preview its defense and travel time, adjust the percentage, then send. Choose 100% for a faster march that leaves one behind. Dragging between sites also previews a move.</p>
+<p>The map button opens a second command view. Tap sites there to issue orders at any zoom. Switch to focus mode to fly to a site. Home centers the battle. Drag empty ground to rotate. Pinch or scroll to zoom.</p>
+<h3>03 &nbsp; Protect supply</h3>
+<p>Connected bases recruit two every five seconds, depots two and other sites one. Capturing a junction can cut recruits, strikes and construction off behind it. Ports speed travel. Ridges slow entry and give extra defense. Forests halve strike damage. Tap a neutral or rival site for details.</p>
+<p>Six defenders repel one extra attacker, twelve repel two. Ridges repel four with six defenders. The rest trade evenly. Each attacker past the garrison deals three base damage.</p>
+<h3>04 &nbsp; Spend an order</h3>
+<p>Move, Fortify and Strike each cost one point. Fortify trades two troops for nine armor. Select Strike, drag to aim, then release. Lead moving troops. Blasts scatter and suppress both teams. Only troops can take a base.</p>
+<p>Airlift costs two points and flies up to 16 directly to a friendly or neutral site. Connect the central relay to enable one atomic strike costing two points and nine troops. Your opponent sees 9.5 seconds of warning.</p>
+<p>Intercept in the last 2.4 seconds. It adds 6.5 seconds to strike reload and takes 35 seconds to recover. Tap an incoming alert to see the threatened site.</p>`
 function dialog(html: string, actions: [string, () => void][]) {
   modal.innerHTML = '<div class="scroll">' + html + '</div><footer></footer>'
   for (const [name, fn] of actions) {
@@ -144,11 +158,12 @@ async function start() {
     side: Side = 0,
     ai: ReturnType<typeof bot>,
     persona = 0
+  let queued: Extract<Order, { kind: 'move' | 'fort' }> | undefined
   let localStart = 0,
     pauseAt = 0,
     finished = false,
     lastCountdown = -1,
-    lastAge = 0,
+    planning = false,
     help = false,
     lesson = 0,
     alertKey = ''
@@ -158,22 +173,61 @@ async function start() {
   const link = new Link((frame, fresh) => {
     if (fresh) {
       reset('duel', frame.game, frame.side)
-      help = !localStorage.getItem('trained')
+      help = !localStorage.getItem('trainedModern')
     } else controls.game = g = frame.game
   }, notice)
   const controls = new Controls(world, command, notice)
+  const overview = new Overview(controls)
+  const wonFronts = new Set(
+    (localStorage.getItem('frontWins') || '').split(',').filter(Boolean).map(Number),
+  )
+  let chosen = Number(localStorage.getItem('front')) || 0
+  if (!fronts[chosen]) chosen = 0
+  function selectFront(index: number) {
+    chosen = index
+    localStorage.setItem('front', String(index))
+    label('campaign', 'Campaign · ' + fronts[index].name + '  ' + wonFronts.size + '/' + fronts.length)
+  }
+  selectFront(chosen)
+  $('campaign').onclick = () => {
+    dialog(
+      '<h2>World campaign</h2><p>Win on each front against the bot. Pick a battlefield to start. Online duels rotate separately.</p><div id="frontList"></div>',
+      [['Back', () => {}]],
+    )
+    fronts.forEach((f, i) => {
+      const b = document.createElement('button')
+      b.innerHTML =
+        '<strong>' +
+        (wonFronts.has(i) ? '✓ ' : String(i + 1).padStart(2, '0') + ' / ') +
+        f.name +
+        '</strong><span>' +
+        f.brief +
+        '</span>'
+      b.classList.toggle('chosen', i === chosen)
+      b.onclick = () => {
+        modal.close()
+        selectFront(i)
+        practice()
+      }
+      $('frontList').appendChild(b)
+    })
+  }
   function reset(state: Screen, next?: Game, player: Side = 0) {
     modal.close()
     screen = state
     g = next
     side = player
     controls.game = g
+    controls.ratio = 2
     controls.side = side
     controls.clear()
     finished = false
     pauseAt = 0
     lastCountdown = -1
-    lastAge = 0
+    planning = false
+    queued = undefined
+    overview.reset()
+    if (g) setFront(g.front)
     lesson = 0
     help = false
     alertKey = ''
@@ -192,29 +246,43 @@ async function start() {
       Math.floor(Math.random() * 2 ** 31),
       persona,
     )
-    reset('practice', game())
+    reset('practice', game(chosen))
     localStart = performance.now()
-    help = !localStorage.getItem('trained')
+    help = !localStorage.getItem('trainedModern')
   }
   function lobby() {
     if (screen === 'duel') link.cancel()
     reset('menu')
   }
-  function command(c: Order) {
+  function command(c: Order, fromQueue = false) {
     if (!g || !controls.enabled) return
+    if (c.kind === 'move' || c.kind === 'fort') {
+      const needed = c.kind === 'move' && c.air ? 2 : 1
+      if (g.players[side].points < needed) {
+        if (queued) {
+          notice('Cancel the pending order first')
+          return
+        }
+        queued = c
+        planning = false
+        controls.clear()
+        return
+      }
+    }
     const problem = screen === 'duel' ? (link.order(c) ? '' : 'Reconnecting…') : order(g, side, c)
     if (problem) {
       sound('no')
       notice(problem)
       return
     }
-    if (c.kind === 'move') {
+    planning = false
+    if (c.kind === 'move' || c.kind === 'fort') {
       lesson = Math.max(lesson, 2)
       sound('move', (world.project(anchors[c.from]).x / world.w) * 2 - 1)
-      controls.selected = -1
+      if (!fromQueue) controls.clear()
     } else if (c.kind === 'fire') {
       lesson = Math.max(lesson, 4)
-      controls.selected = -1
+      controls.clear()
     } else lesson = 5
   }
   function playMenu() {
@@ -242,10 +310,10 @@ async function start() {
           help ? 'Skip guide' : 'Show guide',
           () => {
             if (help) {
-              localStorage.setItem('trained', '1')
+              localStorage.setItem('trainedModern', '1')
               help = false
             } else {
-              localStorage.removeItem('trained')
+              localStorage.removeItem('trainedModern')
               help = true
               notice(g && g.tick >= 600 ? 'Guide enabled for next battle' : 'First-minute guide enabled')
             }
@@ -280,30 +348,66 @@ async function start() {
     else link.search()
   }
   $('cancel').onclick = () => link.cancel()
-  $('center').onclick = () => world.home()
+  $('center').onclick = () => {
+    overview.reset()
+    world.home()
+  }
   $('plus').onclick = () => world.smoothZoom(1.25)
   $('minus').onclick = () => world.smoothZoom(0.8)
   $('tutorial').querySelector('button')!.onclick = () => {
     help = false
-    localStorage.setItem('trained', '1')
+    localStorage.setItem('trainedModern', '1')
   }
   $('fraction').onclick = () => {
     controls.ratio = (controls.ratio + 1) % 4
-    controls.mode = 'move'
+  }
+  $('commit').onclick = () => controls.confirm()
+  $('dismiss').onclick = () => controls.clear()
+  $('queued').onclick = () => {
+    queued = undefined
+  }
+  $('think').onclick = () => {
+    planning = !planning
   }
   $('move').onclick = () => {
-    controls.mode = 'move'
-    notice('Drag from your site to march')
+    controls.change('move')
+    notice('Choose your site and a connected destination')
+  }
+  $('air').onclick = () => {
+    if (controls.mode === 'air') {
+      controls.change('move')
+      return
+    }
+    if (controls.selected < 0) {
+      notice('Select one of your territories first')
+      return
+    }
+    controls.change('air')
+  }
+  $('fort').onclick = () => {
+    if (controls.selected < 0) {
+      notice('Select one of your territories first')
+      return
+    }
+    controls.change(controls.mode === 'fort' ? 'move' : 'fort')
   }
   function weapon(big: boolean) {
     if (!g || !controls.enabled) return
     const from = controls.selected
     if (controls.mode === (big ? 'nuke' : 'fire')) {
-      controls.mode = 'move'
+      controls.change('move')
       return
     }
     if (from < 0) {
       notice('Select one of your territories first')
+      return
+    }
+    if (g.players[side].points < (big ? 2 : 1)) {
+      notice('Wait for order points')
+      return
+    }
+    if (!g.sites[from].supplied) {
+      notice('Reconnect to a base first')
       return
     }
     if (g.sites[from].units < (big ? 10 : 2)) {
@@ -316,19 +420,19 @@ async function start() {
     }
     if (big) {
       dialog(
-        '<h2>Arm atomic strike?</h2><p>One per duel. Firing spends nine troops. Blast damage affects both sides. Your opponent has 7.2 seconds of warning.</p>',
+        '<h2>Arm atomic strike?</h2><p>One per duel. Firing spends two orders and nine troops. Blast damage affects both sides. Your opponent has 9.5 seconds of warning.</p>',
         [
           [
             'Arm & aim',
             () => {
-              controls.mode = 'nuke'
+              controls.change('nuke')
             },
           ],
           ['Cancel', () => {}],
         ],
       )
     } else {
-      controls.mode = 'fire'
+      controls.change('fire')
       lesson = Math.max(lesson, 3)
     }
   }
@@ -336,8 +440,8 @@ async function start() {
   $('nuke').onclick = () => weapon(true)
   function block() {
     const s = incoming()[0]
-    if (!s || !g || s.end - g.tick > 14) {
-      notice('Intercept in the final 1.4 seconds')
+    if (!s || !g || s.end - g.tick > INTERCEPT) {
+      notice('Intercept in the final 2.4 seconds')
       return
     }
     command({ kind: 'block', id: s.id })
@@ -350,15 +454,22 @@ async function start() {
     if (modal.open || e.repeat) return
     if (e.key === 'Escape') {
       if (controls.selected >= 0) controls.clear()
+      else if (queued) queued = undefined
       else if (!finished) playMenu()
     }
-    if (e.key === 'Home') world.home()
+    if (e.key === 'Home') {
+      overview.reset()
+      world.home()
+    }
     if (e.key === '+' || e.key === '=') world.zoomBy(1.2)
     if (e.key === '-') world.zoomBy(0.83)
     if (!controls.enabled) return
+    if (e.key === 'p' && screen === 'practice') planning = !planning
+    if (e.key === 'Enter' && controls.plan && !(e.target instanceof HTMLButtonElement))
+      controls.confirm()
     if (e.key === 'f') weapon(false)
     if (e.key === 'i') block()
-    if (e.key === 'm') controls.mode = 'move'
+    if (e.key === 'm') controls.change('move')
   }
   function results() {
     if (!g || finished) return
@@ -367,9 +478,16 @@ async function start() {
     controls.enabled = false
     const draw = g.result === -1,
       won = g.result === side
+    if (won && screen === 'practice') {
+      wonFronts.add(chosen)
+      localStorage.setItem('frontWins', [...wonFronts].join(','))
+      selectFront(chosen)
+    }
     sound(draw ? 'bell' : won ? 'win' : 'lose')
     const detail =
       '<p>' +
+      fronts[g.front].name +
+      ' · ' +
       g.reason +
       ' · ' +
       format(g.tick / 10) +
@@ -377,20 +495,34 @@ async function start() {
       strength(g, 0).hp +
       ' &nbsp; ◆ ' +
       strength(g, 1).hp +
-      '</p>'
+      '</p><p>Linked sites &nbsp; ○ ' +
+      g.sites.filter((s) => s.owner === 0 && s.supplied).length +
+      ' &nbsp; ◆ ' +
+      g.sites.filter((s) => s.owner === 1 && s.supplied).length +
+      '</p>' +
+      (screen === 'practice'
+        ? '<p>' +
+          (wonFronts.size === fronts.length
+            ? 'Campaign complete'
+            : wonFronts.size + ' of ' + fronts.length + ' fronts won') +
+          '</p>'
+        : '')
     dialog(
       '<h2>' + (draw ? 'Draw' : won ? 'Victory' : 'Defeat') + '</h2>' + detail + '<p id="reply"></p>',
       [
         [
-          screen === 'practice' ? 'Play again' : 'Rematch',
+          screen === 'practice' ? 'Next front' : 'Rematch',
           () => {
-            if (screen === 'practice') practice()
-            else {
+            if (screen === 'practice') {
+              selectFront((chosen + 1) % fronts.length)
+              practice()
+            } else {
               link.again()
               modal.showModal()
             }
           },
         ],
+        ...(screen === 'practice' ? [['Replay front', practice] as [string, () => void]] : []),
         ['Main menu', lobby],
       ],
     )
@@ -434,20 +566,20 @@ async function start() {
   function tutorial() {
     if (!g) return
     if (help && g.tick >= 600) {
-      localStorage.setItem('trained', '1')
+      localStorage.setItem('trainedModern', '1')
       help = false
     }
-    $('tutorial').hidden = !help || finished
+    $('tutorial').hidden = !help || finished || controls.plan || (world.h < 550 && !$('overview').hidden)
     if (!help) return
     if (controls.selected >= 0) lesson = Math.max(lesson, 1)
     const n = Math.max(Math.floor(g.tick / 100), lesson)
     const steps = [
       'Tap a ' + (side ? 'crimson diamond' : 'white circle') + '. Numbers show troops.',
-      'Tap a gray site to march. Send more than nine to take it.',
-      'Pick a site with two troops, then tap Catapult.',
-      'Drag from your site to aim. Release to fire ahead of moving troops.',
-      'Tap Intercept in the last 1.4s of an incoming strike.',
-      'March to break all three bases. Drag between friendly sites to reinforce.',
+      'Tap a gray site. Check its defense, then press Send. Move costs one point.',
+      'Bank three orders. One refills every eight seconds. Queue a move while you wait.',
+      'Select a site. Fortify adds armor. Airlift skips routes for two points.',
+      'Tap Strike, drag to aim and release. Intercept incoming shots in the last 2.4s.',
+      'Link the relay to arm one atomic strike. Only troops break bases.',
     ]
     set($('tutorial').querySelector('small')!, 'Field guide  /  ' + Math.ceil((600 - g.tick) / 10) + 's')
     label('tutorial', steps[Math.min(n, 5)])
@@ -455,7 +587,7 @@ async function start() {
   function hud() {
     if (!g) return
     const t = g.tick,
-      a = era(t),
+      front = fronts[g.front],
       p = g.players[side],
       cd = (end: number) => Math.ceil((end - t) / 10)
     const { mode, selected } = controls
@@ -464,9 +596,10 @@ async function start() {
     for (const id of [0, 1] as const) {
       const el = $(id ? 'red' : 'white'),
         score = strength(g, id)
+      const linked = g.sites.filter((s) => s.owner === id && s.supplied).length
       const txt = (side === id ? 'You' : opponent) + ' ' + score.hp
-      if (el.dataset.score !== txt) {
-        el.dataset.score = txt
+      if (el.dataset.score !== txt + linked) {
+        el.dataset.score = txt + linked
         el.innerHTML =
           '<b>' +
           (id ? '◆' : '●') +
@@ -477,7 +610,9 @@ async function start() {
             .slice(id * 12, id * 12 + 3)
             .map((s) => '<i style="--hp:' + s.hp * 5 + '%"></i>')
             .join('') +
-          '</div>'
+          '</div><small>' +
+          linked +
+          ' linked</small>'
       } else {
         el.querySelectorAll('i').forEach((el, j) => {
           const hp = g!.sites[id * 12 + j].hp * 5 + '%'
@@ -485,14 +620,12 @@ async function start() {
         })
       }
     }
-    label('timer', format(Math.ceil((3000 - t) / 10)))
-    set($('timer').querySelector('small')!, eras[a].name)
-    if (a !== lastAge) {
-      if (controls.mode === 'nuke' && !p.nuke) controls.mode = 'move'
-      notice(eras[a].name + ' · ' + eras[a].gun + ' unlocked')
-      sound('bell')
-      lastAge = a
-    }
+    label('timer', format(cd(g.limit)))
+    set($('timer').querySelector('small')!, front.name)
+    $('think').hidden = human
+    label('think', planning ? 'Resume' : 'Plan')
+    $('think').classList.toggle('active', planning)
+    overview.update(g)
     set(
       $('mode'),
       human
@@ -506,31 +639,67 @@ async function start() {
           : 'Practice',
     )
     $('cancel').hidden = !link.searching
-    const ready = incoming().some((s) => s.end - t <= 14) && cd(p.block) <= 0
-    $('move').classList.toggle('active', mode === 'move')
-    $('fire').classList.toggle('active', mode === 'fire')
+    const ready = incoming().some((s) => s.end - t <= INTERCEPT) && cd(p.block) <= 0
+    for (const id of ['move', 'air', 'fort', 'fire', 'nuke'])
+      $(id).classList.toggle('active', mode === id)
     $('block').classList.toggle('ready', ready)
-    $('nuke').hidden = a < 3 || !p.nuke
-    $('nuke').classList.toggle('active', mode === 'nuke')
-    label('fire', cd(p.fire) > 0 ? 'Load ' + cd(p.fire) + 's' : eras[a].gun)
-    label('move', cd(p.move) > 0 ? cd(p.move) + 's' : 'March')
+    const atomic = atomicReady(g, side)
+    if (!atomic && mode === 'nuke') controls.change('move')
+    $('nuke').hidden = !atomic
+    label('fire', cd(p.fire) > 0 ? 'Load ' + cd(p.fire) + 's' : 'Strike')
     label('block', cd(p.block) > 0 ? cd(p.block) + 's' : ready ? 'Block!' : 'Intercept')
-    set($('fraction'), (controls.ratio + 1) * 25 + '%')
-    const target = selected >= 0 ? g.sites[selected] : undefined
+    const cost = mode === 'air' || mode === 'nuke' ? 2 : 1
+    const budget = $('budget')
+    set(budget.querySelector('span')!, planning ? 'Paused · Orders' : 'Orders')
+    budget.querySelectorAll('i').forEach((el, i) => el.classList.toggle('full', i < p.points))
     set(
-      $('selection'),
-      target
-        ? places[selected][0] +
-            '  /  ' +
-            (mode === 'move'
-              ? 'Send ' +
-                controls.count() +
-                ' of ' +
-                target.units +
-                (controls.count() === target.units - 1 ? ' · Fast' : '')
-              : 'Drag to aim · release to fire')
-        : 'Destroy all enemy bases',
+      budget.querySelector('small')!,
+      p.points === 3 ? 'Full' : '+' + Math.ceil((REGEN - (t % REGEN)) / 10) + 's',
     )
+    $('draft').hidden = !controls.plan
+    $('fraction').hidden = mode === 'fort'
+    set($('fraction'), (controls.ratio + 1) * 25 + '%')
+    set(
+      $('commit'),
+      (mode === 'fort' ? 'Build' : (mode === 'air' ? 'Fly ' : 'Send ') + controls.count()) +
+        ' · ' +
+        cost +
+        (cost === 1 ? ' order' : ' orders'),
+    )
+    if (p.points < cost)
+      set(
+        $('commit'),
+        'Queue ' +
+          (mode === 'fort' ? 'cover' : controls.count()) +
+          ' · ' +
+          cost +
+          (cost === 1 ? ' order' : ' orders'),
+      )
+    btn('commit').disabled = !controls.enabled || (!controls.count() && mode !== 'fort')
+    $('queued').hidden = !queued
+    if (queued) {
+      const n = queued.kind === 'move' ? queued.to : queued.from
+      set($('queued'), 'Queued · ' + places[n][0] + '   ×')
+    }
+    const i = controls.inspect >= 0 ? controls.inspect : selected
+    const hint =
+      i < 0
+        ? 'Destroy all enemy bases · Select your site'
+        : controls.plan
+          ? controls.summary()
+          : mode === 'air'
+            ? 'Airlift · choose friendly or neutral · 2 orders'
+            : controls.firing
+              ? 'Drag to aim · release to fire · ' + cost + (cost === 1 ? ' order' : ' orders')
+              : places[i][0] +
+                ' · ' +
+                front.terrain[i] +
+                ' · ' +
+                (g.sites[i].owner !== -1 && !g.sites[i].supplied
+                  ? 'Cut off'
+                  : benefit[front.terrain[i]]) +
+                (selected >= 0 ? ' · Choose target' : '')
+    set($('selection'), hint)
     alerts()
     tutorial()
   }
@@ -565,8 +734,8 @@ async function start() {
     if (screen === 'duel' && !link.online) lobby()
     if (g) {
       if (screen === 'practice') {
-        if (modal.open && !pauseAt) pauseAt = now
-        if (!modal.open && pauseAt) {
+        if ((modal.open || planning) && !pauseAt) pauseAt = now
+        if (!modal.open && !planning && pauseAt) {
           localStart += now - pauseAt
           pauseAt = 0
         }
@@ -609,6 +778,27 @@ async function start() {
         !finished &&
         !modal.open &&
         (!link.frame || (link.time >= link.frame.start && link.phase === 'live'))
+      if (
+        queued &&
+        (finished ||
+          g.sites[queued.from].owner !== side ||
+          (link.phase === 'recovering' && screen === 'duel'))
+      ) {
+        queued = undefined
+        if (!finished) notice('Pending order canceled')
+      }
+      if (
+        queued &&
+        controls.enabled &&
+        !planning &&
+        g.players[side].points >= (queued.kind === 'move' && queued.air ? 2 : 1)
+      ) {
+        const c = queued
+        queued = undefined
+        if (c.kind === 'move' && g.sites[c.from].units <= c.count)
+          notice('Order canceled · fewer troops available')
+        else command(c, true)
+      }
       if (controls.selected >= 0 && g.sites[controls.selected].owner !== side) controls.clear()
       hud()
     } else {
@@ -616,7 +806,7 @@ async function start() {
       menu()
     }
     const aim =
-      controls.pointer && controls.mode !== 'move' && controls.selected >= 0
+      controls.pointer && controls.firing && controls.selected >= 0
         ? controls.aim(controls.pointer)
         : undefined
     world.update(dt, g, t, aim)

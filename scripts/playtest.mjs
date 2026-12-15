@@ -42,8 +42,14 @@ try {
   await A.waitForSelector('#countdown', { state: 'hidden' })
   await A.waitForTimeout(600)
   await A.screenshot({ path: '/tmp/online.png' })
-  await A.mouse.click(213, 265)
-  await A.mouse.click(338, 326)
+  async function send(page, from, to) {
+    if (!(await page.isVisible('#overview'))) await page.click('#overviewToggle')
+    const sites = page.locator('#schematic button')
+    await sites.nth(from).click()
+    await sites.nth(to).click()
+    await page.click('#commit')
+  }
+  await send(A, 1, 4)
   await A.waitForTimeout(500)
   assert.equal(a.frames.at(-1).seq, 1)
   await B.screenshot({ path: '/tmp/online-phone.png' })
@@ -54,7 +60,10 @@ try {
   assert.ok(a.frames.at(-1).game.tick > 5)
   console.log('resumed round', a.frames.at(-1).round)
   if (process.argv.includes('--full')) {
-    await A.waitForSelector('#reply', { state: 'attached', timeout: 325000 })
+    await A.waitForSelector('#reply', {
+      state: 'attached',
+      timeout: a.frames[0].game.limit * 100 + 25000,
+    })
     await B.waitForSelector('#reply', { state: 'attached' })
     assert.equal(a.frames.at(-1).game.result, b.frames.at(-1).game.result)
     console.log(
@@ -66,6 +75,8 @@ try {
     await Promise.all([A.getByText('Rematch').click(), B.getByText('Rematch').click()])
     await A.waitForSelector('#countdown')
     assert.equal(a.frames.at(-1).round, 2)
+    assert.equal(a.frames.at(-1).game.limit, a.frames[0].game.limit)
+    assert.equal(a.frames.at(-1).game.front, (a.frames[0].game.front + 1) % 6)
     console.log('rematch', a.frames.at(-1).game.tick)
   }
   await A.click('#pause')

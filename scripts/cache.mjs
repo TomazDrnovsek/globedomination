@@ -12,7 +12,7 @@ writeFileSync(
   `
 const key='${version}'
 const assets=${JSON.stringify(assets.map((a) => (a === '/index.html' ? '/' : a)))}
-self.addEventListener('install',e=>e.waitUntil(caches.open(key).then(c=>c.addAll(assets))))
+self.addEventListener('install',e=>e.waitUntil(caches.open(key).then(c=>c.addAll(assets)).then(()=>self.skipWaiting())))
 self.addEventListener('activate',e=>e.waitUntil((async()=>{
  for(const old of await caches.keys())if(old.startsWith('globe-')&&old!==key)await caches.delete(old)
  await self.clients.claim()

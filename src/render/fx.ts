@@ -147,7 +147,7 @@ export class Effects {
     a: T.Vector3,
     b: T.Vector3,
     f: number,
-    age: number,
+
     big = false,
     guide = false,
     cam?: T.Camera,
@@ -168,7 +168,7 @@ export class Effects {
         surface = Math.sqrt(Math.max(0, 1.04 - u.lengthSq() + z * z))
       return u.addScaledVector(arcUp, surface - z + 4 * t * (1 - t) * h)
     }
-    const head = age === 4 ? 0x6affff : age === 0 ? 0xffae33 : 0xff5821
+    const head = big ? 0xffce68 : 0xff5821
     for (let i = 0; i <= 64; i++) {
       const k = i / 64
       sample(k)
@@ -180,7 +180,7 @@ export class Effects {
       if (d < 0 || d > 0.62) continue
       u.x += 0.014 * Math.sin(i + f * 7) * d
       u.y += 0.04 * d
-      this.haze.add(u, (0.012 + d * 0.05) * sz, age < 2 ? 0x9e8d75 : 0xd9d3c4, (0.62 - d) * 0.75, 1)
+      this.haze.add(u, (0.012 + d * 0.05) * sz, 0xd9d3c4, (0.62 - d) * 0.75, 1)
       if (d < 0.21) this.light.add(u, (0.015 - d * 0.04) * sz, head, 1 - d * 4)
     }
     if (guide) return

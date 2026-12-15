@@ -1,87 +1,94 @@
 # Globe Domination
 
-Destroy the three opposing bases. Guns can open a gap. Only marching troops can take a territory or bring down a base.
+Destroy all three rival bases in a modern duel. Ivory uses circles and Crimson uses diamonds. Gray squares defend themselves. The number on each site counts troops. The bars under bases and in the scoreboard show health. The gold ring marks the relay.
 
 ## First minute
 
-1. Find your side in the top strip. Ivory holds the west with circles. Crimson holds the east with diamonds. Gray squares are independent. Numbers count troops. Strips below the six starting bases show structural health.
-2. Drag from a home base to the next gray square. The default 75% of 16 sends 12. Nine fall to the garrison and three hold the new site if no one intervenes.
-3. Tap the percentage to cycle 25%, 50%, 75%, 100%. The game rounds the commitment up, always leaving at least one. Leaving exactly one triggers a forced march. It saves 45% of travel time at the cost of a weak defense and an idle gun.
-4. Select a territory, tap its weapon, and drag toward an approaching force. The dots show the arc. Watch the power and flight time and release ahead of the target. A missed shot still costs a reload.
-5. Hit **Intercept** in the last 1.4 seconds of a dangerous incoming strike. Blocking costs time on your own gun. Sometimes it pays to let a small shot through.
+1. In practice, tap **Plan** or press P to freeze the clock while you look around. Tap a neutral or rival site for its terrain benefit. **Resume** or issue an order to let time run.
+2. Select your site and then a linked destination, or drag from one to the other. Check the current defense, travel time and troops staying behind. Tap the percentage to adjust the commitment. **Send** dispatches your troops. For example, 75% of 18 sends 14. Against an uncontested neutral six that leaves eight at the new site.
+3. You start with two order points, recover one every eight seconds and can bank three. Save up for a coordinated push, a reserve to protect a weak base or a flight past a blocked route. Both sides have the same income and limits.
+4. To keep track of distant sites, open the map button. It also opens automatically at close zoom unless toggled manually. **Tap to order** lets you select both ends of a move, fortify or target a strike from this schematic. Switch to **Tap to focus** and pick one site to fly there. Dots above the sites mark those in view.
+5. The field guide advances with actions and time. Skip it at any point or enable it again from Settings.
 
-The skippable field guide runs during the first 60 seconds. Its hints advance with actions or time. Enable it again in Settings. Training uses the real rules.
+Drag empty terrain to rotate. Pinch or scroll to zoom. Home centers the battlefield. Right-click, tap empty space or press Escape to cancel selection. M switches to movement, F toggles Strike and I intercepts. Online battles continue while menus are open. Planning pause belongs to practice.
 
-## Board and movement
+## Campaign
 
-The campaign uses a three-row, five-column geographic theater. Earth can be explored beyond the theater. Site names are map labels. Political borders, rivers and terrain have no combat effect.
+**Campaign** lets you choose any of six fronts. Collect a victory on each against the bot. Progress and the chosen front live in this browser. **Practice vs Bot** replays the chosen front. The results screen lets you retry or advance even after a defeat. Online duels draw a server-selected front and advance to the next one on a mutual rematch. No campaign progress grants a combat bonus.
 
-| West | Western approaches | Crossroads | Eastern approaches | East |
-|---|---|---|---|---|
-| Éire | Rhine | Baltic | Volga | Steppe |
-| Iberia | Carthage | Sinai | Zagros | Kabul |
-| Adrar | Aïr | Darfur | Saba | Indus |
+| Front | Region | Route choice |
+|---|---|---|
+| Crossroads | Europe, North Africa and western Asia | Take a depot or converge on the relay from a flank |
+| Divide | North America | Route around the missing middle links through two passes |
+| Monsoon | South and East Asia | Contest fast southern ports or use forest cover in the north |
+| Meridian | Africa | Break the links to the outer depots |
+| Southern Arc | South America | Advance north to south along the mountains or the coast |
+| Dateline | South Pacific | Cross the date line through a chain of ports |
 
-- Links join horizontal and vertical neighbors. Sinai also joins Rhine, Aïr, Volga and Saba diagonally. This gives a central shortcut and two independent outside routes.
-- Each player starts with 3 bases at **20 HP and 16 troops each**. Nine independent garrisons start at 9 each. The garrison limit is 42 at any site. Excess arrivals and recruits are lost.
-- Drag from a friendly site to reinforce or assault. Alternatively tap your site then tap a neutral or enemy site. Tapping another friendly site selects it. Tap empty space or press Escape to cancel selection. Drag empty ground to rotate. Pinch or scroll to zoom. Use the centering control or Home to return to the battle.
-- One dispatch every **2 seconds** per player. Each leg has the same cost, including a diagonal. A shortest path is fixed at departure. Every intermediate site must be friendly. Ties use ascending site index, north to south within each column, west to east. If a waypoint has changed hands when reached, the army stops and fights there. Armies may pass one another en route.
-- Ships represent the same troops in transit over water. Embarking, landing and crossing borders have no additional cost. Departing units keep their original march speed. Forced marches take 55% of normal time per leg rounded to the nearest 0.1 seconds, with halves rounded up.
+Each front has 15 sites in a local five-by-three network with different links and terrain assignments. The order map always places Ivory on the left. Geographic sites can be offshore platforms. Terrain classes are authored game properties. Decorative peaks, borders, rivers and weather have no additional effect. See [fronts.ts](src/sim/fronts.ts) for the exact coordinates and connections.
 
-## Income, defense and defeat
+## Orders
 
-Every 4 seconds each surviving base recruits 2 troops, rising to 3 at 3:00. Captured sites, including captured ruins, recruit 1 every 8 seconds. Independent defenders never replenish. Starting from the first pulse, the pulse number modulo the number of surviving bases selects one survivor in site order to receive an extra base's recruits per lost base. Suppression and the cap can forfeit these reserves. Breaking a base concentrates the enemy's income into fewer lanes.
+| Order | Points | Rule |
+|---|---:|---|
+| Move | 1 | March or reinforce via friendly territory |
+| Fortify | 1 | Spend two troops for nine armor. Requires three troops, a supply connection and no remaining armor |
+| Strike | 1 | Manually target a blast from a supplied site with two or more troops |
+| Airlift | 2 | Fly up to 16 directly from a supplied site to any friendly or neutral site in 8.5 seconds |
+| Atomic | 2 | One per player. Requires a linked, unsuppressed relay and nine troops spent from a supplied site with at least ten |
+| Intercept | 0 | Block one incoming shot in its final 2.4 seconds. Adds 6.5 seconds to strike reload and takes 35 seconds to recover |
 
-All arrivals at a site during one tick resolve together. A claimed site with at least 6 troops before arrival repels 1 attacker for free unless suppressed. Friendly reinforcements join the defenders. Opposing troops cancel one for one. At an independent site the two attacking armies cancel first and the remainder fights the garrison. Exactly exhausting the defenders leaves the original owner with zero troops. A survivor is needed to claim an ordinary site.
+When short on points you may queue one move, airlift or fortification. The pending button cancels it. The client submits the order once points are available, subject to the same legal checks. The troop count is fixed at confirmation. A lost origin, disconnect or new round clears it. An order can fail if the situation changes. Strikes always require live aim.
 
-After the base garrison is cleared, each surviving attacker is consumed for 1 structural damage, rising to 3 from 3:00. The last breach consumes a whole attacker even for partial damage. At zero HP the base is permanently destroyed, its site changes hands even on an exact breach, and remaining attackers garrison the ruins. Retaking a ruin never reconstructs a base.
+### Routes, timing and supply
 
-Both sides evolve on the same clock. A weapon's damage, flight and cooldown are fixed at launch. Breach damage and recruitment use the current age.
+- All six bases start at 20 HP and 18 troops. Neutral sites begin with six troops. Garrison cap is 42 at each site. Extra recruits and arrivals are lost.
+- Commitment cycles through 25%, 50%, 75% and 100%. Round up and leave at least one defender. Leaving exactly one by ground takes 85% of normal time per leg rounded to the nearest 0.1 seconds. Move and Airlift share a one-second dispatch cooldown.
+- Ground forces take a shortest path by link count, with ties following adjacency order. Only the destination can be hostile or neutral. If a waypoint has changed hands when reached, the army stops and fights there. Moving armies pass one another. Ships carry the same troops across water. Airlifts can cross hostile lines and ignore in-flight blast damage. They fight at their destination even if its owner changes after takeoff.
+- Supply runs through friendly links to any surviving base. Cut-off sites can send and receive ground troops and defend themselves. They cannot recruit, build, launch strikes or originate airlifts. Reconnecting restores supply immediately.
+- Every five seconds an unsuppressed connected site recruits one troop, or two if it is a base or depot. For each destroyed base the side gets two additional recruits at one surviving base. Pulse number modulo surviving base count selects the recipient in site order. Suppression and the cap can forfeit reserve recruits.
+- Entering a **port** takes 7 seconds, a **ridge** 12.5 seconds and other terrain 9.6 seconds. **Forests** halve the blast intensity used to determine garrison damage. **Depots** double ordinary site recruitment. The **relay** enables Atomic while linked and unsuppressed.
 
-| Begins | Age | Weapon | Range | Normal leg | Forced leg | Reload | Troop fraction |
-|---|---|---|---:|---:|---:|---:|---:|
-| 0:00 | Stone | Catapult | 1.55 | 8.5 s | 4.7 s | 15.5 s | 34% |
-| 1:00 | Sail | Cannon | 2.10 | 7.4 s | 4.1 s | 14 s | 38% |
-| 2:00 | Rocket | Rocket | 2.65 | 6.5 s | 3.6 s | 12.5 s | 42% |
-| 3:00 | Atomic | Missile | 3.30 | 5.6 s | 3.1 s | 11 s | 46% |
-| 4:00 | AI | Railgun | 4.50 | 4.6 s | 2.5 s | 9 s | 50% |
+### Combat
 
-## Ballistics and interception
+All arrivals at a site during one tick resolve together. A claimed site with at least six troops before arrival repels one attacker for free, or two with twelve troops. On a ridge it repels four with six or more troops. Suppression removes this bonus. Armor absorbs the next losses one for one, even during suppression. Reinforcements then join the defenders and opposing troops cancel one for one.
 
-One gun cooldown covers all your sites. An unsuppressed friendly site needs at least 2 troops to shoot. F selects the weapon, M returns to movement and I intercepts. Drag from the selected site after choosing its weapon, or tap the intended landing point. Aim locks rotation. Direction and distance from the origin determine bearing and power. Dragging beyond normal reach clamps power to maximum.
+At an independent site the attacking sides cancel first and the remainder fights the garrison. Exactly exhausting defenders leaves the original owner with zero troops. A survivor is needed to claim an ordinary site.
 
-Range is Euclidean distance on the board, with 1 unit between orthogonal neighbors. Geographic projection interpolates between the site coordinates. The legal aiming box extends 0.55 beyond each outside row or column. Minimum shot distance is 0.18. Normal flight takes 2.3 + 0.7 × distance seconds, rounded to the nearest tick. There is no homing. Armies interpolate evenly along each leg.
+Each surviving attacker past a base garrison is spent for three structural damage. The final breach consumes a whole attacker. A destroyed base changes hands even on an exact breach. Surplus attackers stay on the ruins. Retaking ruins never rebuilds a base.
 
-| Property | Normal shot | Atomic strike |
+### Strikes
+
+Select a site, choose Strike, then drag to set direction and power or tap the intended landing point. Release to fire. Aim locks rotation. The arc shows travel time. Lead moving formations. Friendly troops and armor can take damage. Only ground arrivals can take a territory or reduce base health.
+
+Distances use the local board with one unit between orthogonal neighbors. Geographic projection interpolates the site coordinates. The legal aiming box extends 0.55 beyond each outside row or column. Minimum shot distance is 0.18. Normal drag clamps at maximum range. Confirm arming Atomic before separately aiming and committing the shot. Cancel with Move. Both sides see the warning. Interception never refunds the cost.
+
+| Property | Strike | Atomic |
 |---|---:|---:|
-| Availability | All ages | From 3:00, once per player |
-| Troops spent | 0 | 9 from a site with at least 10 |
-| Range | Age table | Entire theater |
-| Blast radius | 0.52 | 1.13 |
-| Troop fraction | Age table | 78% |
-| Maximum suppression | 3.2 s | 6.8 s |
-| Flight | Distance formula | 7.2 s |
-| Reload | Age table | 22 s |
+| Range | 2.35 | Whole front |
+| Radius | 0.52 | 1.13 |
+| Troop fraction | 44% | 78% |
+| Maximum suppression | 5.6 s | 8.6 s |
+| Flight | 3.5 + distance in seconds | 9.5 s |
+| Shared reload | 23 s | 34 s |
 
-An atomic strike requires arming in a confirmation dialog and separately aiming and committing the shot. Cancel before firing with March. Both players see the target and warning. Once fired, its costs stand even if blocked.
+Intensity is 1.55 × (1 − distance from impact / radius), clamped to 0–1. Losses are (troops and armor × fraction + 2) × intensity, rounded to the nearest whole unit and capped at the total present. Armor absorbs losses first. Moving troops are evaluated at impact. Flight and suppression round to the nearest 0.1 seconds.
 
-- Each site and moving army in the blast, **including friendly forces**, loses the smaller of its troop count and the rounded value of (troops × fraction + 2) × intensity. Intensity is 1.55 × (1 − distance from impact / radius), clamped to 0–1.
-- At a claimed site, one third of the losses rounded down scatter to the adjacent friendly site with the fewest troops if one exists. Ties use site order. Scatter arrives after all sites take that shot's damage. Everyone else lost is removed.
-- Suppression is the maximum duration times intensity rounded to ticks. Overlapping suppression keeps the later expiry. The lightning indicator marks a site that cannot launch orders, recruit, receive reserves or use its defense bonus. It still fights and accepts reinforcements. Artillery never reduces HP directly.
-- A player may cancel one incoming shot during its final 14 ticks. The button targets the earliest arrival. The shield recharges over **28 seconds** and adds **4.5 seconds** to the remaining gun cooldown, including an idle gun. Incoming alerts can be tapped to center the view.
+At a claimed site one third of lost troops rounded down scatter to the adjacent friendly site with the fewest troops if one exists. Scatter arrives after the blast. Remaining losses are removed. Overlapping suppression keeps the later expiry. The lightning mark means a site cannot launch orders, recruit, receive reserves or use its defense bonus. It still fights and accepts reinforcements.
 
-## Timing and results
+## Timing, victory and rematches
 
-The engine advances at 10 ticks per second. It resolves impacts in launch order, then simultaneous arrivals, recruitment and victory. The server applies legal human commands in receipt order. Rendering, sound, smoke, craters, camera shake and short visual freezes do not affect the simulation.
+The authoritative simulation advances in 100 ms ticks. It resolves impacts in launch order, then simultaneous arrivals, supply, recruitment, order points and victory. Commands take effect in receipt order. Rendering, debris, shake and hit-stop are independent.
 
-- Destroy all enemy bases to win. Losing the last bases on both sides in one tick draws.
-- The clock stops at 5:00, after that tick resolves. Higher **total surviving base HP** wins. Equal HP draws regardless of troops or land. Outstanding attacks after the cutoff have no effect.
-- A duel begins after both clients automatically confirm and a shared 3-2-1 countdown. Online menus never pause the battle. Surrender awards the opponent a win. Reconnect in the same tab within 25 seconds while the battle continues. If both are absent at a disconnect ruling the result is a draw.
-- A rematch needs both votes within the 90-second result window. It starts another equal Stone Age round with reset armies, cooldowns and clock. Practice can restart immediately. Practice pauses in its menu. An active search continues between practice rounds and through the menu until canceled or matched.
+- Destroying all rival bases wins immediately. Mutual destruction in the same tick draws.
+- When time runs out (currently 300 seconds), resolve the last tick, then compare combined surviving base HP. If tied, the side with more linked sites wins. If both scores tie, draw. Later arrivals have no effect.
+- Online guests confirm readiness automatically and start after a shared 3-2-1 countdown. Searching can coexist with practice across rounds. A failed pairing preserves practice and requeues the guest.
+- Surrender awards the opponent a win. Reconnect in the same tab within 25 seconds while the battle continues. If both are absent at a disconnect ruling the result is a draw.
+- A rematch needs both votes within 90 seconds of the result. The next front starts with reset armies, cooldowns, orders and clock.
 
 ## Opponents
 
-The three personalities use the same commands and information as a human. Each draws one of five policies per practice game. First reaction takes 0.8–1.9 seconds. Subsequent decision intervals are the baseline times a random factor in [0.70, 1.45), rounded down to ticks. Aim error has random direction and a radius between 0.3 and 2 times the listed scale. Moving-target leads include an additional timing error of up to 0.4 seconds.
+Each bot draws a policy and a personality. First reaction takes 3.2–6.2 seconds. Subsequent decision intervals are the baseline times a random factor in [0.70, 1.45), rounded down to ticks. Aim error has random direction and a radius between 0.3 and 2 times the listed scale. Moving-target leads include an additional timing error of up to 0.4 seconds.
 
 | Personality | Decision baseline | Aim scale | Block attempt in window |
 |---|---:|---:|---:|
@@ -89,4 +96,4 @@ The three personalities use the same commands and information as a human. Each d
 | Bastion | 1.0 s | 0.17 | 70% |
 | Viper | 0.8 s | 0.14 | 50% |
 
-Atomic threats add 30 percentage points to the block attempt probability. Missing the window, cooldown and range still apply. See [BALANCE.md](BALANCE.md) for the measured results.
+Atomic threats add 30 percentage points to the block attempt probability. Window, cooldown, budget and range rules still apply. See [BALANCE.md](BALANCE.md) for the seeded results.

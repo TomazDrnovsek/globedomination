@@ -2,12 +2,14 @@ import { Vector3 } from 'three'
 import {
   clamp,
   dist,
-  edges,
-  era,
-  eras,
+  RANGE,
+  AIR_CAP,
+  travel,
+  guard,
+  other,
   flight,
+  interpolate,
   HP,
-  places,
   points,
   position,
   route,
@@ -17,11 +19,12 @@ import {
   type Side,
   type Order,
 } from '../sim/game'
-import { anchors, sphere } from '../render/geo'
+import { fronts } from '../sim/fronts'
+import { anchors, sphere, places, ll } from '../render/geo'
 import { arcOffset } from '../render/fx'
 import { World } from '../render/world'
 import { sound, unlock } from './audio'
-export type Mode = 'move' | 'fire' | 'nuke'
+export type Mode = 'move' | 'fire' | 'nuke' | 'air' | 'fort'
 const ink = '#0b1c25',
   ivory = '#fff4d8',
   red = '#ff4851',
@@ -31,6 +34,78 @@ const tau = 2 * Math.PI
 const scratch = new Vector3()
 export class Controls {
   selected = -1
+  destination = -1
+  inspect = -1
+  get firing() {
+    return this.mode === 'fire' || this.mode === 'nuke'
+  }
+  get plan() {
+    return this.selected >= 0 && (this.mode === 'fort' || this.destination >= 0)
+  }
+  change(mode: Mode) {
+    this.mode = mode
+    this.destination = -1
+    this.pointer = undefined
+  }
+  select(i: number) {
+    this.selected = i
+    this.destination = -1
+    this.inspect = -1
+    if (this.mode === 'fort') this.change('move')
+  }
+  focus(i: number) {
+    this.w.seek({
+      ...ll(anchors[i]),
+      zoom: Math.max(this.w.zoom, Math.min(5, 2050 / (this.w.r / this.w.zoom))),
+    })
+  }
+  choose(i: number) {
+    const g = this.game
+    if (!g || !this.enabled) return
+    if (this.selected < 0) {
+      if (g.sites[i].owner === this.side) this.select(i)
+      else this.inspect = i
+    } else if (this.firing) {
+      const nuke = this.mode === 'nuke'
+      if (i !== this.selected && (nuke || dist(points[i], points[this.selected]) <= RANGE))
+        this.send({ kind: 'fire', from: this.selected, nuke, target: points[i] })
+      else this.notice('Choose a different site within range')
+    } else if (this.selected === i) this.clear()
+    else this.march(i)
+  }
+  get path() {
+    const g = this.game
+    if (!g || this.selected < 0 || this.destination < 0) return []
+    return this.mode === 'air'
+      ? [this.selected, this.destination]
+      : route(g, this.side, this.selected, this.destination)
+  }
+  summary() {
+    const g = this.game!,
+      i = this.selected,
+      j = this.destination
+    if (this.mode === 'fort') return 'Build cover at ' + places[i][0] + ' · 2 troops for 9 armor'
+    if (!this.path.length) return 'Route cut · choose another target'
+    const s = g.sites[j],
+      type = fronts[g.front].terrain[j],
+      n = this.count()
+    const sec = (travel(g, this.path, n, this.mode === 'air').at(-1)! - g.tick) / 10
+    const dit = s.owner === this.side ? 'reinforce' : s.units + s.fort + guard(g, j) + ' defense'
+    const left = g.sites[i].units - n
+    return places[j][0] + ' · ' + type + ' · ' + dit + ' · ' + sec.toFixed(1) + 's · leave ' + left
+  }
+  confirm() {
+    if (!this.enabled || !this.plan) return
+    if (this.mode === 'fort') this.send({ kind: 'fort', from: this.selected })
+    else if (this.path.length)
+      this.send({
+        kind: 'move',
+        from: this.selected,
+        to: this.destination,
+        count: this.count(),
+        air: this.mode === 'air',
+      })
+  }
   mode: Mode = 'move'
   ratio = 2
   pointer?: Point
@@ -58,12 +133,14 @@ export class Controls {
       if (e.button !== 0) return
       unlock()
       const p = { x: e.clientX, y: e.clientY }
-      if (this.touch.size && this.task === 'order') return
+      if (this.touch.size && this.task === 'order' && (this.dragging || this.firing)) return
       this.touch.set(e.pointerId, p)
       el.setPointerCapture(e.pointerId)
       w.vx = w.vy = w.zoomMomentum = 0
       w.focus = undefined
+      w.opening = false
       if (this.touch.size > 1) {
+        this.pointer = undefined
         this.pinch = dist(...this.pair())
         this.task = 'pinch'
         return
@@ -72,11 +149,13 @@ export class Controls {
       this.last = performance.now()
       this.dragging = false
       const i = (this.startNode = this.pick(p))
-      const mine = this.game?.sites[i]?.owner === this.side
-      if (this.enabled && this.game && ((this.selected >= 0 && this.mode !== 'move') || mine)) {
+      const mine =
+        this.game?.sites[i]?.owner === this.side &&
+        dist(w.project(anchors[i]), p) < Math.max(28, Math.min(80, w.r * 0.045))
+      if (this.enabled && this.game && ((this.selected >= 0 && this.firing) || mine)) {
         this.task = 'order'
-        if (this.mode === 'move' || this.selected < 0) {
-          this.selected = i
+        if (!this.firing || this.selected < 0) {
+          if (this.selected < 0 || !mine || this.selected === i) this.select(i)
           sound('tap', (p.x / w.w) * 2 - 1)
         }
         this.pointer = p
@@ -114,10 +193,14 @@ export class Controls {
       const p = { x: e.clientX, y: e.clientY }
       if (!cancel && this.enabled && this.game) {
         if (this.task === 'order' && this.selected >= 0) {
-          if (this.mode === 'move') {
-            if (this.dragging) this.march(this.pick(p))
+          if (!this.firing) {
+            if (this.dragging) {
+              if (this.startNode >= 0 && this.game.sites[this.startNode].owner === this.side)
+                this.select(this.startNode)
+              this.march(this.pick(p))
+            } else if (this.startNode !== this.selected) this.march(this.startNode)
           } else if (this.dragging || this.startNode !== this.selected) this.shoot(p)
-        } else if (this.task === 'select' && !this.dragging) this.march(this.startNode)
+        } else if (this.task === 'select' && !this.dragging) this.choose(this.startNode)
         else if (this.task === 'orbit' && !this.dragging) this.clear()
       }
       this.pointer = undefined
@@ -139,14 +222,21 @@ export class Controls {
   }
   clear() {
     this.mode = 'move'
-    this.selected = -1
+    this.selected = this.inspect = this.destination = -1
     this.pointer = undefined
     this.touch.clear()
     this.start = undefined
   }
   count() {
     const n = this.game?.sites[this.selected]?.units || 0
-    return Math.max(0, Math.min(n - 1, Math.ceil(n * [0.25, 0.5, 0.75, 1][this.ratio])))
+    return Math.max(
+      0,
+      Math.min(
+        this.mode === 'air' ? AIR_CAP : Infinity,
+        n - 1,
+        Math.ceil(n * [0.25, 0.5, 0.75, 1][this.ratio]),
+      ),
+    )
   }
   pick(p: Point) {
     let nearest = 24,
@@ -160,6 +250,14 @@ export class Controls {
         idx = i
       }
     }
+    if (idx < 0)
+      for (let i = 0; i < anchors.length; i++) {
+        const q = this.w.project(anchors[i])
+        if (q.z > 0.1 && Math.abs(q.x - p.x) < 23 && q.y - p.y > 0 && q.y - p.y < 48) {
+          idx = i
+          break
+        }
+      }
     if (idx < 0) {
       const q = this.w.hit(p.x, p.y)
       if (q) idx = this.w.earth.geo.pick(q.lon, q.lat)
@@ -169,17 +267,34 @@ export class Controls {
   march(to: number) {
     if (to < 0 || to === this.selected) return
     if (this.selected < 0) {
-      this.notice('Select one of your territories')
+      this.inspect = to
       return
     }
-    this.send({ kind: 'move', from: this.selected, to, count: this.count() })
+    const g = this.game!
+    if (this.mode === 'fort') this.change('move')
+    if (this.mode === 'air' && g.sites[to].owner === other(this.side)) {
+      this.notice('Fly to a neutral or friendly site')
+      return
+    }
+    if (this.mode === 'move' && !route(g, this.side, this.selected, to).length) {
+      this.inspect = to
+      this.notice(
+        g.sites[to].owner === other(this.side)
+          ? 'Capture a linked site first'
+          : 'No route · try Airlift',
+      )
+      return
+    }
+    this.destination = to
+    this.inspect = -1
+    sound('tap')
   }
   aim(p: Point) {
     const target = this.w.target(p.x, p.y),
       from = this.selected,
       big = this.mode === 'nuke'
     const d = dist(points[from], target),
-      limit = big ? 6 : eras[era(this.game!.tick)].range
+      limit = big ? 6 : RANGE
     const over = d > limit
     if (over) {
       target.x = points[from].x + ((target.x - points[from].x) * limit) / d
@@ -199,12 +314,25 @@ export class Controls {
   draw(t: number) {
     const { w, game: g, selected, mode } = this
     if (!g) return
+    const { edges, terrain } = fronts[g.front]
     const c = w.ctx,
       pos = anchors.map((p) => w.project(p))
     const small = w.w < 600 || w.h < 540
-    const end = this.pointer ? this.pick(this.pointer) : -1
+    const end = this.pointer ? this.pick(this.pointer) : this.destination
     const path = selected >= 0 && mode === 'move' ? route(g, this.side, selected, end) : []
     const armyColors = [ivory, red]
+    // Keep route strokes on the projected surface at close zoom.
+    function link(i: number, j: number) {
+      c.beginPath()
+      c.moveTo(pos[i].x, pos[i].y)
+      const steps = w.zoom < 1.1 ? 4 : 12
+      for (let n = 1; n < steps; n++) {
+        const point = w.project(sphere(interpolate(points[i], points[j], n / steps), scratch))
+        c.lineTo(point.x, point.y)
+      }
+      c.lineTo(pos[j].x, pos[j].y)
+      c.stroke()
+    }
     c.lineCap = 'round'
     c.lineJoin = 'round'
     c.textAlign = 'center'
@@ -237,9 +365,11 @@ export class Controls {
         const a = path.indexOf(i),
           b = path.indexOf(j)
         const lit = a >= 0 && b >= 0 && Math.abs(a - b) === 1
+        const zoomFade = clamp((w.zoom - 1.1) * 0.92, 0, 1)
+        c.globalAlpha = lit ? 1 : 1 - 0.55 * zoomFade
         c.strokeStyle = '#07161d88'
         c.lineWidth = 4
-        line(p, q)
+        link(i, j)
         c.strokeStyle = lit
           ? gold
           : g.sites[i].owner !== -1 && g.sites[i].owner === g.sites[j].owner
@@ -247,9 +377,23 @@ export class Controls {
             : '#fff9e4b3'
         c.lineWidth = lit ? 3 : 1.55
         c.setLineDash(lit ? [] : [4, 5])
-        line(p, q)
+        link(i, j)
         c.setLineDash([])
+        c.globalAlpha = 1
       }
+    }
+    if (
+      mode === 'air' &&
+      selected >= 0 &&
+      this.destination >= 0 &&
+      pos[selected].z > 0 &&
+      pos[this.destination].z > 0
+    ) {
+      c.strokeStyle = gold
+      c.lineWidth = 2.5
+      c.setLineDash([8, 5])
+      line(pos[selected], pos[this.destination])
+      c.setLineDash([])
     }
     if (this.pointer && mode === 'move' && selected >= 0 && this.dragging) {
       c.strokeStyle = path.length ? gold : '#f9edcf70'
@@ -268,7 +412,22 @@ export class Controls {
         team = site.owner
       const color = team === 0 ? ivory : team === 1 ? red : gray
       const r = (base ? 17 : 14) - (small ? 2 : 0)
-      if (i === selected) {
+      if (
+        selected >= 0 &&
+        this.destination < 0 &&
+        i !== selected &&
+        !this.firing &&
+        mode !== 'fort' &&
+        (mode === 'air' ? team !== other(this.side) : route(g, this.side, selected, i).length)
+      ) {
+        circle(p, r + 5)
+        c.strokeStyle = '#ffcd62'
+        c.lineWidth = 2
+        c.setLineDash([3, 5])
+        c.stroke()
+        c.setLineDash([])
+      }
+      if (i === selected || i === this.destination || i === this.inspect) {
         circle(p, r + 8)
         c.lineWidth = 3
         c.strokeStyle = gold
@@ -310,10 +469,30 @@ export class Controls {
         c.fillStyle = color
         c.fillRect(-l, r + 6, (l * 2 * site.hp) / HP, 3)
       }
-      if (w.r > 1190 || (i === selected && w.r > 500)) {
-        c.globalAlpha = i === selected ? 1 : clamp((w.r - 1190) / 340, 0, 1)
-        tag({ x: 0, y: r + (base ? 26 : 18) }, places[i][0] + (base ? ' · ' + site.hp + ' HP' : ''))
-        c.globalAlpha = 1
+      const name = w.zoom > 1.55 || i === selected || this.inspect === i
+      const type = terrain[i]
+      const text =
+        team >= 0 && !site.supplied
+          ? 'CUT OFF'
+          : site.fort
+            ? '+' + site.fort + ' cover'
+            : base
+              ? name
+                ? site.hp + ' HP'
+                : ''
+              : type
+      if (i === 7) {
+        c.strokeStyle = gold
+        c.lineWidth = 2
+        circle({ x: 0, y: 0 }, r + 5)
+        c.stroke()
+      }
+      if (name || (text && (!small || w.zoom > 1.26 || site.fort || (!site.supplied && team >= 0)))) {
+        tag(
+          { x: 0, y: r + (base ? 26 : 18) },
+          (name ? places[i][0] + ' · ' : '') + text,
+          team >= 0 && !site.supplied ? '#aa3926' : type === 'Relay' ? '#83501a' : '#071822e3',
+        )
       }
       if (site.stun > t) {
         c.fillStyle = gold
@@ -328,8 +507,9 @@ export class Controls {
       if (m.end - t < 4 || t - m.start < 4) continue
       const next = w.project(sphere(position(m, t + 1), scratch))
       const theta = Math.atan2(next.y - p.y, next.x - p.x)
+      const offset = clamp((w.r - 720) * 0.014, 0, 51)
       c.save()
-      c.translate(p.x + Math.cos(theta) * 11, p.y + Math.sin(theta) * 11)
+      c.translate(p.x + Math.cos(theta) * (11 + offset), p.y + Math.sin(theta) * (11 + offset))
       c.rotate(theta)
       c.fillStyle = armyColors[m.side]
       c.strokeStyle = ink
@@ -343,7 +523,13 @@ export class Controls {
       c.stroke()
       c.fill()
       c.restore()
-      tag({ x: p.x, y: p.y + 19 }, String(m.count), m.side === 1 ? '#9b182d' : ink)
+      tag(
+        { x: p.x, y: p.y + 21 + offset },
+        (m.air ? '✈ ' : '') +
+          m.count +
+          (w.zoom > 1.5 ? ' · ' + Math.ceil(Math.max(0, m.end - t) / 10) + 's' : ''),
+        m.side === 1 ? '#9b182d' : ink,
+      )
     }
     // At a nadir view a vertical parabola projects to a line. Add a
     // screen-space elevation cue while retaining the two geographic endpoints.
@@ -408,7 +594,7 @@ export class Controls {
       c.stroke()
       if (m.nuke) tag({ x: p.x, y: p.y - 36 }, '☢ ' + ((m.end - t) / 10).toFixed(1) + 's', '#a21222')
     }
-    if (this.pointer && mode !== 'move' && selected >= 0) {
+    if (this.pointer && this.firing && selected >= 0) {
       const aim = this.aim(this.pointer)
       if (!validPoint(aim.p)) return
       trajectory(selected, aim.p, gold, -1, aim.big)

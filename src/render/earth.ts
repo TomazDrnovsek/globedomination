@@ -43,7 +43,9 @@ export async function makeEarth() {
   for (let i = 0; i < indices; i += 3) facets.fill(rng(), i, i + 3)
   geom.setAttribute('facet', new T.BufferAttribute(facets, 1))
   const grid = new T.DataTexture(geo.grid, W, H, T.RedFormat)
-  grid.magFilter = grid.minFilter = T.LinearFilter
+  grid.magFilter = T.LinearFilter
+  grid.generateMipmaps = true
+  grid.minFilter = T.LinearMipmapLinearFilter
   grid.wrapS = T.RepeatWrapping
   grid.needsUpdate = true
   const uniforms = {
@@ -95,7 +97,7 @@ export async function makeEarth() {
   float facing=max(.0,normal.z);
   float lat=abs(tc.y-.5)*180.;
   float coast=(texture2D(grid,tc).r*255.-127.5)*.125;
-  float zone=1.+regional*.55+nearby*.79;
+  float zone=1.+regional*.36+nearby*.37;
   coast*=zone;
   float aa=clamp(.65*fwidth(coast),.012,.81);
   float island=edge(coast,0.,aa);
@@ -110,13 +112,17 @@ export async function makeEarth() {
   land=mix(land,mix(vec3(.73,.52,.33),vec3(.91,.762,.514),.6+.3*band),dry);
   float ice=smoothstep(62.,74.,lat+5.*band);
   land=mix(land,vec3(.77,.85,.86),ice);
-  land=mix(land,vec3(.98,.86,.54),.84*(1.-edge(coast,1.4,aa))*(1.-ice));
-  vec3 sea=mix(vec3(.046,.261,.36),vec3(.057,.421,.485),.3+.21*band+.36*smoothstep(-39.,0.,coast));
-  sea=mix(sea,vec3(.09,.65,.69),.65*edge(coast,-6.8+sub,aa));
-  sea=mix(sea,vec3(.39,.84,.79),.62*edge(coast,-2.8+.35*sub,aa));
-  sea=mix(sea,vec3(.79,.99,.94),.62*edge(coast,-.73,aa));
+  // The shoreline follows the signed distance field. Keep the land edge crisp and
+  // vary the submerged slope continuously, with foam only along the waterline.
+  float beach=1.-smoothstep(.0,.56+dry*.7,coast);
+  land=mix(land,vec3(.92,.8,.58),.68*beach*(1.-ice));
+  float depth=max(0.,-coast)*(.92+.13*band);
+  vec3 deep=mix(vec3(.026,.195,.305),vec3(.042,.322,.407),.5+.32*band);
+  vec3 sea=mix(deep,vec3(.025,.457,.51),exp(-depth*.143));
+  sea=mix(sea,vec3(.198,.682,.654),exp(-depth*.36));
+  sea=mix(sea,vec3(.69,.917,.829),.8*exp(-depth*2.35));
   vec3 albedo=mix(sea,land,island);
-  albedo*=1.+(.15-.095*regional)*(tone-.5)+sub*.098;
+  albedo*=1.+mix(.035,.124-.046*regional,island)*(tone-.5)+sub*mix(.026,.078,island);
   // Chipped earth and wind-carved dune crests resolve only near the surface.
   vec2 dune=vec2(local.x*1.7,local.y*4.+.91*sin(local.x*3.+local.y));
   float lip=abs(fract(dune.y)-.5);
@@ -127,7 +133,7 @@ export async function makeEarth() {
   float cartography=texture2D(detail,tc).r-.502;
   albedo=mix(albedo,vec3(.96,.88,.68),regional*.46*edge(-cartography,.22,clamp(fwidth(cartography)*.6,.01,.16)));
   albedo=mix(albedo,vec3(.055,.447,.58),(.57+.43*regional)*edge(cartography,.34,clamp(fwidth(cartography)*.6,.01,.14)));
-  float l=clamp(dot(mix(normal,n,.4),sun),-.45,1.);
+  float l=clamp(dot(mix(normal,n,.042+.358*island),sun),-.45,1.);
   vec3 rgb=albedo*(vec3(.46,.55,.65)+vec3(.72,.58,.44)*l);
   rgb=mix(rgb,vec3(.55,.69,.74),ice*.36);
   rgb=mix(rgb,vec3(.025,.081,.15),.40*smoothstep(.02,.57,-dot(normal,sun))*(1.-.6*battle));

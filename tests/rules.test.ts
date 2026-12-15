@@ -6,7 +6,10 @@ import {
   order,
   route,
   strength,
-  era,
+  supply,
+  guard,
+  atomicReady,
+  lead,
   position,
   END,
   type Game,
@@ -20,6 +23,19 @@ function advance(g: Game, n: number) {
 function move(g: Game, side: Side, from: number, to: number, count: number) {
   assert.equal(order(g, side, { kind: 'move', from, to, count }), '')
 }
+test('the match clock scales independently of tick speed and is fixed after time expires', () => {
+  assert.equal(game().limit, END)
+  for (const limit of [600, END, 6000, 12000]) {
+    const g = game(0, limit)
+    advance(g, limit - 1)
+    assert.equal(g.result, null)
+    tick(g)
+    assert.equal(g.result, -1)
+    tick(g)
+    assert.equal(g.tick, limit)
+  }
+  for (const invalid of [-1, 0, 1.5, NaN, Infinity]) assert.throws(() => game(0, invalid), RangeError)
+})
 test('equal openings and valid orders only', () => {
   const g = game()
   assert.deepEqual(strength(g, 0), strength(g, 1))
@@ -31,71 +47,72 @@ test('equal openings and valid orders only', () => {
     'boom',
     { ...valid, from: 12 },
     { ...valid, to: 7 },
-    { ...valid, count: 16 },
+    { ...valid, count: 18 },
     { ...valid, count: -4 },
     { ...valid, count: 1.9 },
     { ...valid, to: '3' },
     { kind: 'block', id: 55 },
     { kind: 'fire', from: 0, nuke: true, target: { x: 1, y: 1 } },
     { kind: 'fire', from: 0, nuke: false, target: { x: NaN, y: 0 } },
-    { kind: 'fire', from: 0, nuke: false, target: { x: 2, y: 0 } },
+    { kind: 'fire', from: 0, nuke: false, target: { x: 3, y: 0 } },
   ]) {
     assert.ok(order(g, 0, c as Order))
     assert.deepEqual(initial, g)
   }
   move(g, 0, 0, 3, 14)
   assert.ok(order(g, 0, { kind: 'move', from: 1, to: 4, count: 10 }))
-  assert.equal(g.sites[0].units, 2)
-  advance(g, 85)
+  assert.equal(g.sites[0].units, 4)
+  advance(g, 96)
   assert.equal(g.sites[3].owner, 0)
-  assert.equal(g.sites[3].units, 5)
+  assert.equal(g.sites[3].units, 8)
 })
 test('forced march, reinforcement and a route cut in transit', () => {
   const g = game()
-  move(g, 0, 0, 2, 15)
+  move(g, 0, 0, 2, 17)
   assert.deepEqual(route(g, 0, 0, 2), [0, 1, 2])
-  assert.equal(g.armies[0].end, 94)
-  assert.deepEqual(position(g.armies[0], 47), { x: 0, y: 1 })
+  assert.equal(g.armies[0].end, 164)
+  assert.deepEqual(position(g.armies[0], 82), { x: 0, y: 1 })
   g.sites[1].owner = 1
-  advance(g, 47)
+  advance(g, 82)
   assert.equal(g.armies.length, 0)
-  assert.equal(g.sites[1].units, 4)
+  assert.equal(g.sites[1].units, 5)
   assert.deepEqual(route(g, 0, 0, 2), [])
 })
 test('fire scatters, suppresses, never takes HP, and penalizes friendly fire', () => {
   const g = game()
   order(g, 0, { kind: 'fire', from: 0, nuke: false, target: { x: 0, y: 1 } })
-  advance(g, 30)
-  assert.equal(g.sites[1].units, 9)
-  assert.equal(g.sites[0].units, 18)
+  advance(g, 45)
+  assert.equal(g.sites[1].units, 8)
+  assert.equal(g.sites[0].units, 21)
   assert.equal(g.sites[1].hp, 20)
-  assert.equal(g.sites[1].stun, 62)
+  assert.equal(g.sites[1].stun, 101)
   assert.ok(order(g, 0, { kind: 'move', from: 1, to: 4, count: 4 }))
   advance(g, 10)
-  assert.equal(g.sites[1].units, 9)
+  assert.equal(g.sites[1].units, 8)
 })
 test('a moving formation can be led and hit', () => {
   const g = game()
   move(g, 0, 0, 3, 12)
-  const p = position(g.armies[0], 32)
+  const p = position(g.armies[0], 46)
   assert.equal(order(g, 0, { kind: 'fire', from: 1, target: p, nuke: false }), '')
-  advance(g, 33)
-  assert.equal(g.armies[0].count, 6)
+  advance(g, 46)
+  assert.equal(g.armies[0].count, 5)
 })
 test('atomic cost and reflex window apply once', () => {
   const g = game()
-  g.tick = 1800
+  g.sites[4].owner = g.sites[7].owner = 0
+  supply(g)
   const c = { kind: 'fire', from: 0, nuke: true, target: { x: 4, y: 0 } } as const
   assert.equal(order(g, 0, c), '')
-  assert.equal(g.sites[0].units, 7)
-  assert.equal(g.shots[0].end, 1872)
+  assert.equal(g.sites[0].units, 9)
+  assert.equal(g.shots[0].end, 95)
   const block = { kind: 'block', id: g.shots[0].id } as const
-  advance(g, 57)
+  advance(g, 70)
   assert.ok(order(g, 1, block))
   tick(g)
   assert.equal(order(g, 1, block), '')
-  assert.equal(g.players[1].fire, 1903)
-  assert.equal(g.players[1].block, 2138)
+  assert.equal(g.players[1].fire, 136)
+  assert.equal(g.players[1].block, 421)
   assert.ok(order(g, 1, block))
   advance(g, 220)
   assert.equal(g.sites[12].hp, 20)
@@ -111,39 +128,38 @@ test('simultaneous mutual destruction and immutable results', () => {
   }
   g.sites[3].owner = 1
   g.sites[9].owner = 0
-  move(g, 0, 9, 12, 8)
-  move(g, 1, 3, 0, 8)
+  move(g, 0, 9, 12, 4)
+  move(g, 1, 3, 0, 4)
   advance(g, 100)
   assert.equal(g.result, -1)
   assert.equal(g.reason, 'Mutual destruction')
-  assert.equal(g.tick, 47)
+  assert.equal(g.tick, 96)
   assert.ok(g.sites[0].ruin)
   assert.ok(order(g, 0, { kind: 'block', id: 1 }))
 })
 test('simultaneous attackers cancel before resolving neutral defenders', () => {
   const g = game()
   g.sites[6].owner = 1
-  g.sites[6].units = 16
+  g.sites[6].units = 18
   move(g, 0, 0, 3, 15)
   move(g, 1, 6, 3, 15)
-  advance(g, 47)
+  advance(g, 96)
   assert.equal(g.sites[3].owner, -1)
-  assert.equal(g.sites[3].units, 9)
+  assert.equal(g.sites[3].units, 6)
 })
-test('no change in flight at era boundary, atomic breach and reserve musters', () => {
+test('overrunning a base and reserve musters', () => {
   const g = game()
-  g.tick = 1790
+  g.tick = 1
   g.sites[9].owner = 0
   g.sites[9].units = 30
   g.sites[12].units = 0
   g.sites[12].stun = 9999
   move(g, 0, 9, 12, 10)
-  advance(g, 65)
-  assert.equal(era(g.tick), 3)
+  advance(g, 96)
   assert.ok(g.sites[12].ruin)
   const n = g.sites[13].units + g.sites[14].units
   advance(g, 25)
-  assert.equal(g.sites[13].units + g.sites[14].units, n + 9)
+  assert.equal(g.sites[13].units + g.sites[14].units, n + 6)
 })
 test('time, draws, scoring and reproducible headless replays', () => {
   const draw = game()
@@ -169,20 +185,21 @@ test('time, draws, scoring and reproducible headless replays', () => {
 })
 test('a rejected close atomic target spends nothing', () => {
   const g = game()
-  g.tick = 1800
+  g.sites[4].owner = g.sites[7].owner = 0
+  supply(g)
   const copy = structuredClone(g)
   assert.ok(order(g, 0, { kind: 'fire', from: 0, target: { x: 0.01, y: 0.01 }, nuke: true }))
   assert.deepEqual(g, copy)
 })
 test('arrivals on the last tick resolve before scoring', () => {
   const g = game()
-  g.tick = END - 46
+  g.tick = END - 96
   g.sites[9].owner = 0
   g.sites[9].units = 13
   g.sites[12].units = 0
   g.sites[12].stun = END + 1
   move(g, 0, 9, 12, 4)
-  advance(g, 46)
+  advance(g, 96)
   assert.equal(g.result, 0)
   assert.equal(g.sites[12].hp, 8)
 })
@@ -192,9 +209,74 @@ test('an intact garrison deflects one attacker, suppression removes the bonus', 
     g.sites[3].owner = 1
     g.sites[3].stun = stun
     move(g, 0, 0, 3, 15)
-    advance(g, 47)
+    advance(g, 96)
     return g.sites[3].units
   }
-  assert.equal(clash(0), 5)
-  assert.equal(clash(50), 6)
+  assert.equal(clash(0), 8)
+  assert.equal(clash(130), 9)
+})
+test('orders are bankable but capped, a rejected order cannot spend them', () => {
+  const g = game()
+  move(g, 0, 0, 3, 14)
+  advance(g, 10)
+  move(g, 0, 1, 4, 14)
+  assert.equal(g.players[0].points, 0)
+  advance(g, 69)
+  assert.ok(order(g, 0, { kind: 'fort', from: 2 }))
+  tick(g)
+  assert.equal(g.players[0].points, 1)
+  assert.equal(order(g, 0, { kind: 'fort', from: 2 }), '')
+  assert.equal(g.sites[2].fort, 9)
+  advance(g, 320)
+  assert.equal(g.players[0].points, 3)
+  assert.ok(order(g, 0, { kind: 'fort', from: 2 }))
+  assert.equal(g.players[0].points, 3)
+})
+test('unlinked relay cannot authorize atomic orders, build or recruit', () => {
+  const g = game()
+  const drop = { kind: 'move', air: true, from: 1, to: 7, count: 14 } as const
+  assert.ok(order(g, 0, { ...drop, to: 12 }))
+  assert.ok(order(g, 0, { ...drop, count: 17 }))
+  assert.equal(order(g, 0, drop), '')
+  assert.equal(g.players[0].points, 0)
+  advance(g, 160)
+  assert.equal(g.sites[7].units, 8)
+  assert.equal(g.sites[7].supplied, false)
+  assert.ok(!atomicReady(g, 0))
+  assert.ok(order(g, 0, { kind: 'fort', from: 7 }))
+  move(g, 0, 0, 3, 16)
+  advance(g, 96)
+  assert.ok(atomicReady(g, 0))
+  g.sites[3].owner = 1
+  supply(g)
+  assert.ok(!g.sites[7].supplied)
+})
+test('actual terrain modifies travel, guards, recruitment and blast losses', () => {
+  const g = game()
+  move(g, 0, 2, 5, 14)
+  assert.equal(g.armies[0].end, 125)
+  advance(g, 125)
+  assert.equal(guard(g, 5), 4)
+  move(g, 0, 1, 4, 14)
+  advance(g, 125)
+  assert.equal(g.sites[4].units, 10)
+  const fire = (to: number) => {
+    const g = game()
+    assert.equal(order(g, 0, { kind: 'fire', from: 0, target: { x: 1, y: to }, nuke: false }), '')
+    advance(g, 50)
+    return g.sites[3 + to].units
+  }
+  assert.ok(fire(0) > fire(1))
+})
+test('when integrity ties, only connected sites score', () => {
+  const g = game()
+  g.sites[7].owner = 1
+  supply(g)
+  assert.equal(lead(g), 0)
+  g.sites[3].owner = 0
+  supply(g)
+  g.tick = END - 1
+  tick(g)
+  assert.equal(g.result, 0)
+  assert.equal(g.reason, 'Time · supplied sites')
 })

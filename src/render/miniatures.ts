@@ -129,40 +129,24 @@ function miniature(name: string, seed: number) {
     k.drum(iron, 0, 1.52, 0, 0.31, 0.09)
     k.drum('#ffba47', 0, 1.71, 0, 0.174, 0.36)
     k.drum(iron, 0, 1.965, 0, 0.253, 0.22, 0)
-  } else if (name === 'pyramids') {
-    for (const [x, z, r] of [
-      [-0.6, 0.09, 0.69],
-      [0.63, -0.43, 0.88],
-      [0.67, 0.81, 0.41],
-    ]) {
-      k.drum('#d4984e', x, r * 0.52, z, r, r * 1.14, 0, 4)
-      k.drum('#ffd985', x, r * 1.02, z, r * 0.146, r * 0.162, 0, 4)
+  } else if (name === 'city') {
+    for (let i = 0; i < 9; i++) {
+      const x = 0.5 * ((i % 3) - 1),
+        z = 0.5 * (Math.floor(i / 3) - 1),
+        h = 0.44 + r() * 1.14
+      k.box(i % 2 ? slate : iron, x, h * 0.5, z, 0.42, h, 0.405)
+      k.box('#9bafb4', x, h, z, 0.42, 0.072, 0.414)
+      for (let j = 0.24; j < h - 0.05; j += 0.22)
+        k.box(i % 3 ? '#7fa4ac' : '#f7cf8e', x, j, z, 0.425, 0.052, 0.41)
     }
-  } else if (name === 'spire') {
-    for (const x of [-1, 1])
-      for (const z of [-1, 1]) {
-        k.box(iron, x * 0.32, 0.56, z * 0.32, 0.125, 1.21, 0.125, -0.31 * z, 0, 0.29 * x)
-        k.box(iron, x * 0.105, 1.56, z * 0.105, 0.084, 1.14, 0.097, -0.101 * z, 0, 0.11 * x)
-      }
-    for (const [y, s] of [
-      [0.67, 0.78],
-      [1.16, 0.54],
-      [2.12, 0.28],
-    ])
-      k.box(iron, 0, y, 0, s, 0.109, s)
-    k.drum(iron, 0, 2.38, 0, 0.066, 0.57, 0.018, 5)
-  } else if (name === 'keep') {
-    k.box(limestone, 0, 0.41, 0, 1.2, 0.9, 0.91)
-    k.box(wood, 0, 0.29, 0.46, 0.249, 0.56, 0.05)
-    for (const x of [-0.54, 0.54])
-      for (const z of [-0.43, 0.43]) {
-        k.drum('#d5c7aa', x, 0.582, z, 0.23, 1.16, 0.21, 7)
-        k.drum(iron, x, 1.19, z, 0.258, 0.126)
-        k.drum(roof, x, 1.54, z, 0.32, 0.72, 0, 7)
-        k.box(iron, x, 0.86, z + 0.2, 0.085, 0.19, 0.031)
-      }
-    k.drum(slate, 0, 0.89, 0, 0.51, 1.86, 0.42, 6)
-    k.drum(iron, 0, 2.07, 0, 0.56, 0.61, 0, 6)
+  } else if (name === 'plant') {
+    for (const f of [-1, 1]) {
+      k.drum(slate, f * 0.47, 0.52, 0, 0.433, 1, 0.273, 10)
+      k.drum(iron, f * 0.47, 1.069, 0, 0.28, 0.113, 0.322, 10)
+      k.drum(roof, f * 0.47, 1.154, 0, 0.334, 0.072, 0.344)
+      k.drum(iron, f * 0.47, 1.196, 0, 0.257, 0.012)
+    }
+    for (let i = 0; i < 4; i++) k.box(iron, i * 0.47 - 0.7, 0.15, 0.65, 0.38, 0.28, 0.36)
   } else if (name === 'cloud') {
     for (let i = 0; i < 6; i++) {
       const radius = 0.31 + 0.76 * Math.sin((i / 5) * Math.PI) * (0.38 + r() * 0.62)
@@ -182,17 +166,17 @@ function miniature(name: string, seed: number) {
   return k.finish()
 }
 const landmarks: [string, number, number, number][] = [
-  ['spire', 2, 48, 0.065],
-  ['keep', -4, 56, 0.059],
+  ['city', 2, 48, 0.065],
+  ['city', -4, 56, 0.059],
   ['beacon', -9, 43, 0.038],
-  ['pyramids', 29, 28, 0.067],
+  ['plant', 29, 28, 0.067],
   ['beacon', 17, -33, 0.033],
   ['beacon', -69, 43, 0.043],
-  ['keep', 36, 56, 0.063],
-  ['keep', 79, 28, 0.055],
+  ['city', 36, 56, 0.063],
+  ['city', 79, 28, 0.055],
   ['beacon', 142, 39, 0.047],
   ['beacon', -47, -24, 0.049],
-  ['keep', 110, 31, 0.05],
+  ['city', 110, 31, 0.05],
   ['palm', 21, 22, 0.036],
   ['palm', -4, 22, 0.035],
   ['palm', 11, 30, 0.028],
@@ -274,7 +258,7 @@ export class Miniatures {
     }
     for (const [type, x, y, s] of landmarks) {
       put(type, x, y, s, 0.55, 1.011, 0.32)
-      put('shade', x + 0.6, y - 0.4, s * (type === 'pyramids' ? 1.31 : 0.87), 0, 1.015)
+      put('shade', x + 0.6, y - 0.4, s * (type === 'plant' ? 1.31 : 0.87), 0, 1.015)
     }
     for (let i = 0; i < 4600; i++) {
       const x = rng() * 360 - 180,

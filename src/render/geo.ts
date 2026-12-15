@@ -1,5 +1,7 @@
 import { Vector3 } from 'three'
-import { places, clamp, points, type Point } from '../sim/game'
+import { clamp, points, type Point } from '../sim/game'
+import { fronts } from '../sim/fronts'
+export let places = fronts[0].places
 export const rad = Math.PI / 180
 export function unit(lon: number, lat: number, v = new Vector3()) {
   const a = lon * rad,
@@ -29,12 +31,27 @@ export function sphere(p: Point, out?: Vector3) {
   return unit(q.lon, q.lat, out)
 }
 export const anchors = points.map((p) => sphere(p))
+export function setFront(index: number) {
+  places = fronts[index].places
+  points.forEach((p, i) => sphere(p, anchors[i]))
+}
 export function board(lon: number, lat: number) {
-  const p = { x: (lon + 9) / 19.5, y: (53 - lat) / 18 }
-  for (let i = 0; i < 5; i++) {
+  lon += 360 * Math.round((places[7][1] - lon) / 360)
+  let near = Infinity,
+    index = 0
+  places.forEach((a, i) => {
+    const d = (a[1] - lon) ** 2 + (a[2] - lat) ** 2
+    if (d < near) {
+      near = d
+      index = i
+    }
+  })
+  const p = { ...points[index] }
+  for (let i = 0; i < 10; i++) {
     const q = geo(p),
       a = geo({ ...p, x: p.x + 0.001 }),
       b = geo({ ...p, y: p.y + 0.001 })
+    if (Math.abs(lon - q.lon) + Math.abs(lat - q.lat) < 1e-8) break
     const dx = lon - q.lon,
       dy = lat - q.lat,
       A = a.lon - q.lon,
@@ -57,26 +74,20 @@ export function cell(lon: number, lat: number) {
   )
 }
 export class Geography {
-  cells = new Uint8Array(W * H)
-  constructor(public grid: Uint8Array) {
-    for (let y = H * 0.5; y < H * 0.87; y++)
-      for (let x = 1740; x < 3080; x++) {
-        const k = y * W + x
-        if (grid[k] < 128) continue
-        const lon = ((x + 0.5) * 360) / W - 180,
-          lat = ((y + 0.5) * 180) / H - 90
-        let near = 8.5
-        for (let j = 0; j < places.length; j++) {
-          const d = Math.hypot((places[j][1] - lon) * Math.cos(lat * rad), places[j][2] - lat)
-          if (d < near) {
-            this.cells[k] = j + 1
-            near = d
-          }
-        }
-      }
-  }
+  constructor(public grid: Uint8Array) {}
   pick(lon: number, lat: number) {
-    return this.cells[cell(lon, lat)] - 1
+    const k = cell(lon, lat)
+    if (this.grid[k] < 128) return -1
+    const x = (((k % W) + 0.5) * 360) / W - 180,
+      y = ((Math.floor(k / W) + 0.5) * 180) / H - 90
+    const p = board(x, y),
+      u = Math.round(p.x),
+      v = Math.round(p.y)
+    if (u < 0 || u > 4 || v < 0 || v > 2 || Math.hypot(u - p.x, v - p.y) > 0.41) return -1
+    const a = places[u * 3 + v]
+    return a && Math.abs(a[2] - lat) < 10 && Math.abs(((a[1] - lon + 540) % 360) - 180) < 11
+      ? u * 3 + v
+      : -1
   }
   land(lon: number, lat: number) {
     return this.grid[cell(lon, lat)] >= 128

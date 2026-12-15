@@ -1,12 +1,15 @@
+import { fronts } from './fronts'
 import {
   type Game,
   type Side,
   type Point,
-  era,
-  eras,
+  RANGE,
+  INTERCEPT,
+  atomicReady,
+  guard as bonus,
+  travel,
   order,
   points,
-  edges,
   dist,
   position,
   flight,
@@ -36,7 +39,7 @@ export function bot(side: Side, style: Style, seed: number, persona = seed % 3) 
     flank = style === 'flank',
     art = style === 'artillery',
     all = style === 'all-in'
-  let next = 8 + Math.floor(rng() * 12),
+  let next = 32 + Math.floor(rng() * 31),
     last = -1
   // Mirror the iteration order, including tie breaks and the association of noise with sites.
   const ids = points.map((_, i) => (side ? 12 - 3 * Math.floor(i / 3) + (i % 3) : i))
@@ -46,26 +49,49 @@ export function bot(side: Side, style: Style, seed: number, persona = seed % 3) 
       sites = g.sites
     if (g.result !== null || t < next) return
     next = t + Math.floor(trait.reaction * (0.7 + rng() * 0.75))
-    const e = eras[era(t)]
-    const incoming = g.shots.find((s) => s.side !== side && s.end - t <= 14 && s.id !== last)
+    const { edges, terrain } = fronts[g.front]
+    const incoming = g.shots.find((s) => s.side !== side && s.end - t <= INTERCEPT && s.id !== last)
     if (incoming && p.block <= t) {
       last = incoming.id
       if (rng() < trait.block + (incoming.nuke ? 0.3 : 0))
         order(g, side, { kind: 'block', id: incoming.id })
     }
+    if (!p.points) return
     const own = ids.filter((i) => sites[i].owner === side && sites[i].stun <= t)
-    if (p.fire <= t) {
-      let score = art ? 2 : 5,
+    const inbound = Array(15).fill(0),
+      foes = Array(15).fill(0)
+    for (const m of g.armies) (m.side === side ? inbound : foes)[m.route.at(-1)!] += m.count
+    const exposed = own.find(
+      (i) =>
+        foes[i] > sites[i].units + inbound[i] - 2 &&
+        foes[i] > 0 &&
+        sites[i].hp &&
+        sites[i].supplied &&
+        !sites[i].fort &&
+        sites[i].units >= 3,
+    )
+    if (
+      exposed !== undefined &&
+      (guard || (!all && rng() < 0.35)) &&
+      foes[exposed] < sites[exposed].units + inbound[exposed] + 11
+    ) {
+      order(g, side, { kind: 'fort', from: exposed })
+      return
+    }
+    const save = atomicReady(g, side) && p.points < 2 && p.fire <= t + 65 && !all
+    if (save) return
+    if (p.fire <= t && t > 130 && g.armies.filter((m) => m.side === side).length < 4) {
+      let score = art ? 16 : all ? 36 : raid ? 30 : 24,
         from = -1,
         target: Point = points[0],
         nuke = false
-      const atomic = t >= 1800 && p.nuke
+      const atomic = p.points >= 2 && atomicReady(g, side)
       function aim(at: Point, value: number, moving = false) {
         for (const i of own) {
           const d = dist(points[i], at),
             s = sites[i]
-          const big = atomic && s.units >= 10 && value > 21
-          if (d < 0.3 || (!big && d > e.range) || s.units < 2) continue
+          const big = atomic && !moving && s.units >= 10 && value > 26
+          if (d < 0.3 || !s.supplied || (!big && d > RANGE) || s.units < 2) continue
           const v = value * (0.89 + rng() * 0.22) + (big ? 5 : 0) - d
           if (v > score) {
             from = i
@@ -78,10 +104,16 @@ export function bot(side: Side, style: Style, seed: number, persona = seed % 3) 
       for (const i of ids)
         if (sites[i].owner === 1 - side) {
           const support = g.armies.some((m) => m.side === side && m.route.at(-1) === i && m.end - t < 64)
-          aim(points[i], sites[i].units + (support ? 10 : 0) + (sites[i].hp ? 1 : 0))
+          if (support || sites[i].hp || art || sites[i].units > 32)
+            aim(
+              points[i],
+              (sites[i].units + sites[i].fort) * (terrain[i] === 'Forest' ? 0.5 : 1) +
+                (support ? 14 : 0) +
+                (sites[i].hp ? 1 : 0),
+            )
         }
       for (const m of g.armies)
-        if (m.side !== side && m.end - t > 24) {
+        if (m.side !== side && !m.air && m.end - t > 42) {
           const at = position(m, t + flight(1.3, false) + Math.floor(rng() * 9) - 4)
           if (own.some((i) => dist(points[i], at) < 0.39)) continue
           aim(at, m.count * (art ? 1.8 : 1.13), true)
@@ -89,18 +121,46 @@ export function bot(side: Side, style: Style, seed: number, persona = seed % 3) 
       if (from >= 0) {
         const miss = trait.error * (0.3 + rng() * 1.7),
           theta = rng() * Math.PI * 2
-        order(g, side, {
-          kind: 'fire',
-          from,
-          nuke,
-          target: { x: target.x + Math.sin(theta) * miss, y: target.y + Math.cos(theta) * miss },
-        })
+        if (
+          !order(g, side, {
+            kind: 'fire',
+            from,
+            nuke,
+            target: { x: target.x + Math.sin(theta) * miss, y: target.y + Math.cos(theta) * miss },
+          })
+        )
+          return
       }
     }
     if (p.move > t) return
-    const inbound = Array(15).fill(0),
-      foes = Array(15).fill(0)
-    for (const m of g.armies) (m.side === side ? inbound : foes)[m.route.at(-1)!] += m.count
+    if (p.points === 2 && (t < 70 || (t > 820 && rng() < 0.08))) {
+      const i = own.find((i) => sites[i].units > 15 && sites[i].supplied && !foes[i])
+      const j = ids.find(
+        (j) =>
+          sites[j].owner === -1 &&
+          points[j].x === 2 &&
+          !foes[j] &&
+          !inbound[j] &&
+          (flank ? points[j].y === wing : art ? j === 7 : terrain[j] === 'Depot'),
+      )
+      if (
+        i !== undefined &&
+        j !== undefined &&
+        !route(g, side, i, j).length &&
+        (t > 820 || rng() < 0.22)
+      ) {
+        if (
+          !order(g, side, {
+            kind: 'move',
+            air: true,
+            from: i,
+            to: j,
+            count: Math.min(16, sites[i].units - 1),
+          })
+        )
+          return
+      }
+    }
     let best = 0,
       from = -1,
       to = -1,
@@ -134,27 +194,32 @@ export function bot(side: Side, style: Style, seed: number, persona = seed % 3) 
         if (friend && dx <= 0 && pressure <= 0) continue
         const path = route(g, side, i, j)
         if (!path.length) continue
-        const steps = path.length - 1
+        const arrival = travel(g, path, n).at(-1)!
+        if (arrival > g.limit) continue
+        const steps = (arrival - t) / 110
         let value = 0
         if (friend) {
           value =
             pressure > 0 ? (dest.hp ? 30 : 13) + Math.min(pressure, 14) + (guard ? 12 : 0) : 7 + dx * 3
         } else {
           if (dest.owner === -1 && inbound[j] > dest.units) continue
-          const defense = dest.units - inbound[j]
+          const defense = dest.units + dest.fort + bonus(g, j) - inbound[j]
           value =
             13 +
             dx * 6 +
             (dest.hp ? 17 : 0) +
             (dest.owner === -1 ? 6 : 0) -
             clamp(defense, -3, 26) * 0.46
-          if (guard && defense > n && t < 2400) value -= 11
+          if (terrain[j] === 'Depot') value += 6
+          if (j === 7 && p.nuke) value += 4
+          if (!dest.supplied && dest.owner !== -1) value -= 5
+          if (guard && defense > n && t < 0.8 * g.limit) value -= 11
           if (art && dest.stun > t) value += 12
           if (raid && a.y === 1) value += 5
           if (dest.hp && dest.hp + defense <= n) value += 18
         }
         value +=
-          Math.min(n, 28) * 0.52 -
+          Math.min(n, 42) * 0.73 -
           steps * 3 +
           rng() * 7 +
           (flank ? (a.y === wing ? 12 : a.y !== 1 ? 5 : 0) : 0)

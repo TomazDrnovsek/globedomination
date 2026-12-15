@@ -30,7 +30,7 @@ try {
     await p.reload()
     await p.waitForSelector('#menu')
     await p.click('#bot')
-    const [x, y, a, b] = width < 600 ? [77, 373, 127, 397] : [213, 265, 338, 326]
+    const [x, y, a, b] = width < 600 ? [81, 381, 131, 405] : [290, 284, 388, 336]
     const tap = width < 600 ? p.touchscreen.tap.bind(p.touchscreen) : p.mouse.click.bind(p.mouse)
     await tap(x, y)
     await p.waitForFunction(() =>
@@ -63,6 +63,7 @@ try {
     )
     await tap(x, y)
     await tap(a, b)
+    await p.click('#commit')
     await p.waitForFunction(() =>
       document.querySelector('#selection').innerText.toLowerCase().includes('destroy'),
     )
