@@ -7,13 +7,16 @@ const root = document.documentElement
 const reduced = matchMedia('(prefers-reduced-motion: reduce)')
 
 // Two die-cut insignia, struck from the same wing and shield artwork.
-function crest(mode: Mode) {
-  const wing = `
+const wing = `
     <path fill="#081826" d="M92 48 4 25 25 79 92 112Z"/>
     <path fill="#895526" d="M92 49 6 27 16 48 92 79ZM92 78 19 53 28 70 92 98ZM92 95 32 76 41 90 92 112Z"/>
     <path fill="#ffdb83" d="M92 49 6 27 17 44 92 71ZM92 73 19 53 29 66 92 92ZM92 95 32 76 42 86 92 106Z"/>
     <path fill="#fff3ba" d="M92 49 6 27 18 34 92 55ZM90 73 19 53 32 60 90 78ZM90 94 32 76 43 82 90 98Z"/>
     <path fill="#db8839" d="M92 70 17 44 36 45 92 59ZM92 91 29 66 53 72 92 82ZM92 105 42 86 92 99Z"/>`
+
+const modeWing = `<svg viewBox="4 25 88 88" preserveAspectRatio="none" aria-hidden="true">${wing}</svg>`
+
+function crest(mode: Mode) {
   const knight = `
     <path fill="#754622" stroke="#111f29" stroke-width="5" d="M90 95 94 78 107 69 102 62 86 69 77 57 98 32 111 27 113 15 134 27 149 46 153 74 144 95 148 105 86 105Z"/>
     <path fill="#ffd279" d="M92 94 95 77 111 67 104 56 85 65 78 56 99 32 111 28 113 15 133 28 147 47 151 73 141 94Z"/>
@@ -64,7 +67,7 @@ export function identify(mode: string | null) {
     return
   }
   root.dataset.screen = mode
-  tag.innerHTML = `${crest(mode)}<div><b>${names[mode]}</b><span>${tempo[mode]}</span></div>`
+  tag.innerHTML = `${modeWing}<div><b>${names[mode]}</b><span>${tempo[mode]}</span></div>${modeWing}`
   document.getElementById('brand')!.appendChild(tag)
   if (sessionStorage.getItem('enterMode') === mode) {
     sessionStorage.removeItem('enterMode')

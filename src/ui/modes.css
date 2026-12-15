@@ -219,30 +219,49 @@
     top: 7px;
   }
 }
+/* Keep the title, mode and controls on one axis, even when a short
+   viewport requires a narrower wordmark than the touch targets. */
+#menu:has(#identity) {
+  align-items: center;
+}
+@media (min-height: 611px) and (min-width: 740px) {
+  #menu:has(#identity) {
+    --buttons: clamp(245px, min(33.1vw, 55vh), 540px);
+  }
+  #brand:has(#identity) h1 {
+    width: var(--buttons);
+  }
+}
 #identity {
-  --w: min(26vw, 40vh);
   display: flex;
-  gap: 0.62em;
+  gap: 0.4em;
   align-items: center;
   justify-content: center;
+  text-align: center;
   text-transform: uppercase;
   color: #fff6dd;
-  margin-top: min(2.6vh, 1.6vw);
+  margin-top: min(2.2vh, 1.45vw);
   width: 100%;
   font: 700 clamp(20px, min(2.6vw, 4.4vh), 44px)/1 var(--head);
-  letter-spacing: 0.06em;
+  letter-spacing: 0.08em;
 }
-#identity .crest {
-  width: 2.55em;
+#identity svg {
+  width: 1.65em;
+  height: 0.93em;
+  filter: drop-shadow(0 2px 0 #020914);
 }
 #identity div {
   display: grid;
-  gap: 0.13em;
+  justify-items: center;
+  gap: 0.12em;
+}
+#identity b {
+  text-indent: 0.08em;
 }
 #identity span {
   font-size: 0.46em;
   letter-spacing: 0.2em;
-  text-indent: 0;
+  text-indent: 0.2em;
 }
 #identity:after,
 #identity:before {
@@ -251,14 +270,12 @@
   height: 2px;
   background: linear-gradient(90deg, transparent, #c99e56);
 }
-#identity:after {
+#identity:after,
+#identity svg:last-child {
   transform: scaleX(-1);
 }
-#brand:has(#identity) {
-  text-align: left;
-}
 #brand:has(#identity) + #lobby {
-  margin-top: min(2.9vh, 1.7vw);
+  margin-top: min(3.2vh, 1.95vw);
 }
 #lobby .big.hot {
   background: linear-gradient(#fff0b0, #ffab39 50%, #b9601f);

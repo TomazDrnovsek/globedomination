@@ -1,6 +1,6 @@
 # Globe Domination
 
-Choose **Strategy** for real-time command or **[Action](ACTION.md)** for a timed, turn-based squad duel. Both share the same miniature Earth. The knight and lightning bolt identify the two modes on the opening screen and beside the title in their menus. Select **Modes** to switch games. Action includes local pass-and-play, bot practice and online matchmaking. Click land or use WASD to move. Each team can use **Airlift** once per match to parachute a squad onto green land up to 90° away. Pick equipment from the row or open **Armory**. Press **Fire** to enter the squad camera. Drag or use WASD to aim, then hold the red button, the mouse on the field, or Space. Release to launch.
+Choose **Strategy** for real-time command or **[Action](ACTION.md)** for a timed, turn-based squad duel. Both share the same miniature Earth. The knight and lightning bolt mark the choices on the opening screen. Each menu shows its mode and pace beneath the title. Select **Modes** to switch games. Action includes local pass-and-play, bot practice and online matchmaking. Click land or use WASD to move. Each team can use **Airlift** once per match to parachute a squad onto green land up to 90° away. Pick equipment from the row or open **Armory**. Press **Fire** to enter the squad camera. Drag or use WASD to aim, then hold the red button, the mouse on the field, or Space. Release to launch.
 
 See the [session audit](SESSION-AUDIT.md) for what changed, how it was checked and which earlier ideas were replaced.
 
