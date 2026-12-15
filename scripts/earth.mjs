@@ -472,4 +472,4 @@ console.log(
     ' KiB',
 )
 
-actionLand(grid, w, h)
+actionLand(grid, w, h, pts, mesh, elev)

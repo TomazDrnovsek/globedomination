@@ -213,6 +213,7 @@ export class Miniatures {
         shadow ? this.shade : cloud ? this.cloudMat : this.solid,
         matrices.length,
       )
+      m.name = type
       matrices.forEach((v, i) => m.setMatrixAt(i, v))
       m.computeBoundingSphere()
       if (!cloud) {
@@ -259,6 +260,7 @@ export class Miniatures {
         id === 'shade' ? this.localShade : this.regionalMat,
         items.length,
       )
+      m.name = id
       items.forEach((v, i) => m.setMatrixAt(i, v))
       m.computeBoundingSphere()
       m.frustumCulled = false

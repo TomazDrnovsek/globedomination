@@ -1,3 +1,7 @@
+import { continent } from './land'
+import { compass, pointNorth } from './compass'
+import { terrain } from './terrain'
+import { positionAt } from './march'
 import {
   createIcons,
   Map as MapIcon,
@@ -31,7 +35,9 @@ import {
   TURN,
   delivery,
   boatReady,
-  walkMs,
+  angle,
+  planWalk,
+  pitAt,
   impactMs,
   apply,
   role,
@@ -79,10 +85,12 @@ ${squad
   )
   .join('')}
 <div id="watch"><b id="secs"></b><span id="whose"></span></div>
-<div id="info"></div></div>
+<div id="info"></div>
+${compass}</div>
 <button id="options" aria-label="Match menu"><i data-i="menu"></i></button>
 <div id="lens"><button id="find" aria-label="Find squad"><i data-i="center"></i></button><button id="plusZ" aria-label="Zoom in"><i data-i="plus"></i></button><button id="minusZ" aria-label="Zoom out"><i data-i="minus"></i></button></div>
 <div id="deck">
+<div role="status" id="unlocks" hidden></div>
 <div id="panelA">
 <div id="triggerMount">
 <button id="shoot" title="Open sights"><i data-i="aim"></i><span id="actionText">Fire</span></button>
@@ -172,7 +180,7 @@ export async function start(action: boolean) {
   const dial = el('bearing') as HTMLInputElement,
     angleBar = el('loft') as HTMLInputElement
   const instructions =
-    'Each turn lasts 45 seconds. Pick a squad, then click land or use WASD to walk. The first step commits that squad. One landing craft per team unlocks in round two for a crossing to another landmass. Pick equipment from the row or open Armory, then press Fire to open the sights. Drag, use WASD or the arrows to turn and tilt. Hold the red button, the mouse on the field, or Space to charge. Release to fire. Map returns to movement. Overcharge a rocket for orbit. Two deep impacts open a tunnel. After 20 turns everyone loses 10 HP per turn.'
+    'Each turn lasts 45 seconds. Click land or use WASD to walk. Hills, mountains, forests, sand and snow take longer. Pick land past a crater to walk around it or bridge a blocked route. The first step commits that squad. One landing craft per team unlocks in round two for a crossing to another landmass. Pick equipment from the row or open Armory, then press Fire to open the sights. Drag, use WASD or the arrows to turn and tilt. Hold the red button, the mouse on the field, or Space to charge. Release to fire. Map returns to movement. Overcharge a rocket for orbit. Two deep impacts open a tunnel. After 20 turns everyone loses 10 HP per turn.'
   let ferry = false
   let loft = 45,
     bearing = 90,
@@ -268,11 +276,27 @@ export async function start(action: boolean) {
     charging = undefined
     world.centerOn(soldier(unit), first ? 1.38 : world.zoom)
   }
+  let unlockEnd = 0
+  const strip = el('compass').firstElementChild as HTMLElement
   function prepare() {
     if (m.result !== -2) return
     unit = choose(m)
     equipped = loadout[m.turn % 2]
     clearKeys()
+    const oldLimit = unlocked(Math.max(0, m.turn - 1)),
+      limit = unlocked(m.turn)
+    unlockEnd = 0
+    if (limit > oldLimit) {
+      set(
+        'unlocks',
+        'Unlocked · ' +
+          tools
+            .slice(oldLimit, limit)
+            .map((t) => t.name)
+            .join(' + '),
+      )
+      unlockEnd = m.begins + 4800
+    }
     phase = String(m.turn)
     lineUp(true)
   }
@@ -504,11 +528,11 @@ export async function start(action: boolean) {
   }
   const remaining = () => Math.max(0, (ferry ? FERRY_RANGE : hopRange(unit)) - m.spent)
   function walk(at: V) {
-    const problem = check(m, at, unit, -1, 45, ferry)
-    if (problem)
+    const problem = planWalk(m, at, unit, ferry)
+    if (typeof problem === 'string')
       return tell(remaining() <= 0.001 ? 'Movement spent · press Fire to open sights' : problem)
     noteEnd = 0
-    if (clock() + walkMs(soldier(unit), at, ferry) > m.until) return tell('Too far for the time left')
+    if (clock() + problem.ms > m.until) return tell('Too far for the time left')
     issue({ unit, turn: m.turn, kind: 'hop', at, ferry })
   }
   const trigger = btn('shoot')
@@ -622,7 +646,13 @@ export async function start(action: boolean) {
   }
   map.onpointermove = (e) => {
     const p = pointers.get(e.pointerId)
-    if (!p) return
+    if (!p) {
+      if (e.pointerType === 'mouse' && can() && tool < 0 && !ferry) {
+        const point = world.pickCrate(e.clientX, e.clientY) ?? world.pick(e.clientX, e.clientY)
+        map.classList.toggle('walkable', !!point && !!continent(point) && !pitAt(m, point))
+      }
+      return
+    }
     const x = e.clientX,
       y = e.clientY
     if (Math.hypot(x - down[0], y - down[1]) > 5) drag = true
@@ -702,12 +732,28 @@ export async function start(action: boolean) {
     const from = soldier(unit)
     let step = Math.min(0.025, 40 / world.r, remaining())
     let dest = world.step(from, x, y, step)
+    // Slide along the lip when WASD points into it. Keep the requested
+    // direction as the first choice as soon as the way ahead is clear.
+    if (pitAt(m, dest)) {
+      for (const deg of [30, -30, 55, -55, 80, -80, 100, -100, 125, -125]) {
+        const a = (deg * Math.PI) / 180,
+          c = Math.cos(a),
+          s = Math.sin(a)
+        const candidate = world.step(from, x * c - y * s, y * c + x * s, step)
+        const route = planWalk(m, candidate, unit)
+        if (typeof route !== 'string' && !route.bridge) {
+          dest = candidate
+          break
+        }
+      }
+    }
     // Shorten the last step along a coast or crater edge, without crossing it.
     while (step > 0.003 && check(m, dest, unit, -1)) {
       step *= 0.5
       dest = world.step(from, x, y, step)
     }
-    if (check(m, dest, unit, -1) || clock() + walkMs(from, dest) > m.until) clearKeys()
+    const route = planWalk(m, dest, unit)
+    if (typeof route === 'string' || clock() + route.ms > m.until) clearKeys()
     walk(dest)
   }
   window.onblur = () => {
@@ -878,6 +924,18 @@ export async function start(action: boolean) {
     el('lens').hidden = !moving
     el('travel').hidden = !moving
     arena.classList.toggle('field', !moving)
+    arena.classList.toggle(
+      'onFoot',
+      moving &&
+        active &&
+        !ferry &&
+        !expanded &&
+        remaining() > 0.001 &&
+        (m.crew[unit].ice ?? 0) <= m.turn,
+    )
+    if (!moving) pointNorth(strip, bearing)
+    if (expanded || !moving) unlockEnd = 0
+    el('unlocks').hidden = now >= unlockEnd || now < m.begins || !moving || done
     el('steps').style.setProperty('--remaining', Math.round((100 * remaining()) / hopRange(unit)) + '%')
     el('steps').hidden = ferry
     set(
@@ -973,7 +1031,14 @@ export async function start(action: boolean) {
           ? a?.kind === 'fire'
             ? tools[a.tool].desc
             : a?.kind === 'hop'
-              ? 'Moving to destination…'
+              ? a.ferry
+                ? 'Crossing by boat'
+                : a.march?.bridge
+                  ? 'Deploying a temporary bridge'
+                  : a.march
+                    ? (a.march.length > angle(a.from, a.to) + 0.001 ? 'Detour · ' : 'Moving · ') +
+                      terrain(positionAt(a.march, now - a.at).p)
+                    : 'Moving to destination…'
               : 'Changing sides…'
           : !myTurn()
             ? 'Rival is plotting…'

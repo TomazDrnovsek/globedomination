@@ -1,3 +1,4 @@
+import { profile } from './craters'
 import * as T from 'three'
 import { Kit } from '../render/models'
 import { rim, shot, reach, type Pit } from './rules'
@@ -34,7 +35,8 @@ export function cargo(id: number) {
   if (id === 20) {
     k.box(ink, 0, 0, 0, 0.92, 0.72, 0.56)
     k.box('#0ecf83', 0, 0, 0, 0.86, 0.65, 0.63)
-    k.box(ink, 0, 0.41, 0, 0.36, 0.15, 0.13)
+    k.box('#0ecf83', 0, 0.365, 0, 0.84, 0.025, 0.59)
+    k.box(ink, 0, 0.396, -0.302, 0.35, 0.08, 0.04)
     for (const sign of [-1, 1]) {
       k.box('#9affcd', sign * 0.39, 0, 0, 0.065, 0.69, 0.66)
       for (const [w, h] of [
@@ -42,7 +44,8 @@ export function cargo(id: number) {
         [0.18, 0.53],
       ]) {
         k.box(white, 0, 0, sign * 0.325, w, h, 0.02)
-        k.box(white, 0, sign * 0.367, 0, w, 0.02, h)
+        k.box(white, 0, sign * 0.386, 0, w, 0.012, h)
+        k.box(white, sign * 0.468, 0, 0, 0.018, h * 0.8, w * 0.8)
       }
     }
   } else if ([3, 4, 16].includes(id)) {
@@ -164,7 +167,7 @@ export function cargo(id: number) {
 }
 // Ragged opening, broken rock ledges and narrowing strata. The inner
 // bore converges to the same circular throat on both hemispheres.
-export function excavation(holes: Pit[]) {
+export function excavation(holes: Pit[], ground: (v: T.Vector3) => number = () => 1.01) {
   const pos: number[] = [],
     colors: number[] = []
   const palette = [
@@ -181,40 +184,52 @@ export function excavation(holes: Pit[]) {
     const n = 96,
       normal = new T.Vector3(...h.at),
       depth = h.depth ?? 0.13
-    const bands = [1.09, 1, 0.95, 0.8, 0.68, 0.5, 0.34, 0.22, h.through ? 0.22 : 0]
-    const levels = [
-      0,
-      0.012,
-      -0.004,
-      -depth * 0.2,
-      -depth * 0.36,
-      -depth * 0.54,
-      -depth * 0.77,
-      -depth * 0.94,
-      h.through ? -1 : -depth,
-    ]
-    const rings = bands.map((r, j) =>
-      Array.from({ length: n }, (_, i) => {
-        const t = (i * Math.PI * 2) / n
-        const rustle = Math.sin(i * 37.27 + (h.phase ?? 0) * 9 + j * 2.7)
-        const edge = rim(h, t)
-        const radius = j === 8 ? r * h.r : edge * r * (1 + rustle * (j > 1 ? 0.046 : 0.014))
-        const offset = new T.Vector3(...shot(h.at, 0, (i * 360) / n, 45, radius / reach(0)))
-        const y = levels[j] + (j === 8 ? 0 : j === 0 ? 0.003 : 0.012 + rustle * h.r * 0.045)
-        return offset.addScaledVector(normal, y)
-      }),
-    )
-    for (let j = 0; j < bands.length - 1; j++)
-      for (let i = 0; i < n; i++) {
-        const b = (i + 1) % n,
-          top = rings[j],
-          low = rings[j + 1]
-        const c = new T.Color(palette[j]).multiplyScalar(0.84 + 0.23 * Math.sin(i * 18 + j))
-        for (const v of [top[i], top[b], low[i], low[i], top[b], low[b]]) {
+    const { phase, wall, floor } = profile(h)
+    const floorHeight = 1 - depth
+    const columns = Array.from({ length: n }, (_, i) => {
+      const t = (2 * Math.PI * i) / n,
+        radius = rim(h, t)
+      const edge = new T.Vector3(...shot(h.at, 0, (i * 360) / n, 45, radius / reach(0)))
+      const surface = ground(edge)
+      const tangent = edge.clone().projectOnPlane(normal).normalize()
+      const lip = surface * Math.cos(radius) + 0.004 + h.r * 0.024 * (1 + Math.sin(17 * t + phase))
+      const inner = h.through
+        ? 0.22 * h.r
+        : Math.sin(radius) * floor * (1 + 0.095 * Math.sin(5 * t - phase))
+      const span = surface * Math.sin(radius)
+      const point = (r: number, z: number) =>
+        tangent.clone().multiplyScalar(r).addScaledVector(normal, z)
+      // Tuck the outer skirt into the true hillside. Flared benches narrow
+      // towards an irregular planar floor, or meet the opposite open shaft.
+      const col = [
+        point(span * 1.1, lip - 0.072),
+        point(span * 1.035, lip),
+        point(span * 0.986, lip - 0.005),
+      ]
+      const ledge = Math.sin(7 * t + phase) * 0.034 + 0.023 * Math.sin(17 * t + phase)
+      for (const u of [0.22, 0.39, 0.61, 0.8]) {
+        const r = inner + (span * 0.986 - inner) * (1 - Math.pow(u, wall) + ledge)
+        col.push(point(r, T.MathUtils.lerp(lip - 0.005, floorHeight, u + ledge)))
+      }
+      col.push(point(inner, floorHeight), point(h.through ? inner : 0, h.through ? 0 : floorHeight))
+      return col
+    })
+    for (let i = 0; i < n; i++) {
+      const left = columns[i],
+        right = columns[(i + 1) % n]
+      for (let j = 0; j < left.length - 1; j++) {
+        const bottom = !h.through && j === 7
+        const c = new T.Color(bottom ? '#503a33' : palette[j])
+        if (!bottom) c.multiplyScalar(0.94 + 0.17 * Math.sin(phase + Math.floor(i / 4) * 4 + j))
+        const vertices = bottom
+          ? [left[j], right[j], left[j + 1]]
+          : [left[j], right[j], left[j + 1], left[j + 1], right[j], right[j + 1]]
+        for (const v of vertices) {
           pos.push(v.x, v.y, v.z)
           colors.push(c.r, c.g, c.b)
         }
       }
+    }
   }
   const g = new T.BufferGeometry()
   g.setAttribute('position', new T.Float32BufferAttribute(pos, 3))

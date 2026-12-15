@@ -1,3 +1,4 @@
+import { escort } from './vehicles'
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
@@ -313,6 +314,7 @@ export class ActionModels extends Models {
       shader.vertexShader =
         'uniform float power,team,pitch; attribute float faction;\n' +
         shader.vertexShader
+          .replaceAll('seconds*10.', 'seconds*7.1')
           .replace('float angle=joint.x==3.', 'float angle=joint.x==5.?0.:joint.x==3.')
           .replace(
             '#include <project_vertex>',
@@ -369,6 +371,27 @@ export class ActionModels extends Models {
     this.scene.add(batch)
     this.batches.set(id, batch)
     return geo
+  }
+  vehicle(i: number, foot: T.Vector3, height: number, size: number, yaw: number, walking = false) {
+    const type = ['buggy', 'carrier', 'tank'][i % 3],
+      team = Math.floor(i / 3),
+      key = type + team
+    if (type !== 'carrier' && !this.batches.has(key)) {
+      const batch = new T.InstancedMesh(escort(type === 'tank', team === 1), this.material, 1)
+      batch.count = 0
+      batch.frustumCulled = false
+      this.scene.add(batch)
+      this.batches.set(key, batch)
+    }
+    this.put(
+      type,
+      team,
+      foot,
+      height + (walking ? 0.013 * size * Math.sin(this.time.value * 8) : 0),
+      size,
+      yaw,
+      0,
+    )
   }
   override place(type: string, side: number, matrix: T.Matrix4, walking = false) {
     if (ranks.includes(type)) this.crewGeometry(type, side)

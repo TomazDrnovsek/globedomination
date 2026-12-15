@@ -1,3 +1,4 @@
+import { transform } from '../render/models'
 import * as T from 'three'
 import { squadLabel } from './labels'
 import { ranks } from './squads'
@@ -39,7 +40,7 @@ export class Field {
     const c = this.camera
     c.aspect = width / h
     c.updateProjectionMatrix()
-    // Keep the three-person wedge in
+    // Keep the formation in
     // the lower third, with clear ground and a strip of sky above the horizon.
     this.elapsed += dt
     const f = reduce ? 1 : T.MathUtils.smoothstep(this.elapsed, 0, 0.52)
@@ -115,6 +116,22 @@ export class Field {
         )
         w.fx.stamp(foot, s * 0.43, floor + 0.0004)
       }
+      const axle = v
+        .clone()
+        .addScaledVector(lateral, -1.98 * s)
+        .addScaledVector(front, 0.62 * s)
+        .normalize()
+      for (let j = 0; j < 6 && (!continent(axle.toArray()) || pitAt(m, axle.toArray())); j++)
+        axle.lerp(v, 0.32).normalize()
+      const floor = ground(axle)
+      w.models.vehicle(
+        i,
+        axle,
+        floor,
+        s * 1.16,
+        Math.PI - (bearingTo(axle.toArray(), front.toArray()) * Math.PI) / 180 + 0.19,
+      )
+      w.fx.stamp(axle, s * 1.04, floor + 0.00045)
       if (i === id || v.angleTo(sub) > horizon) continue
       const screen = project(v.clone().multiplyScalar(z + s * 1.25))
       if (!screen) continue
@@ -130,8 +147,7 @@ export class Field {
       const size = i < m.drops.length ? 0.026 : 0.014
       o.position.copy(v).multiplyScalar(ground(v) + size * 0.37)
       o.scale.setScalar(size)
-      const face = c.position.clone().sub(o.position).projectOnPlane(v).normalize()
-      o.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(v.clone().cross(face), v, face))
+      o.quaternion.setFromRotationMatrix(transform(v, 1, 1, Math.PI))
     }
     w.models.end()
     w.fx.end(h * 3)

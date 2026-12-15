@@ -1,3 +1,7 @@
+import { arch, makeBridge, layBridge } from './bridge'
+import { highlands, paintFaces, plant } from './landscape'
+import { cutShader, profile } from './craters'
+import { positionAt, type March } from './march'
 import * as T from 'three'
 import { World, reduce } from '../render/world'
 import { ActionModels, ranks } from './squads'
@@ -34,7 +38,7 @@ const vec = (p: V) => new T.Vector3(...p)
 const clamp = T.MathUtils.clamp
 export class Planet extends World {
   override models = new ActionModels(this.scene)
-  surface = new Surface(this.earth.earth.geometry)
+  surface = new Surface(highlands(this.earth.earth.geometry))
   override layout() {
     if (!this.playing) return super.layout()
     const { w, h } = this,
@@ -74,11 +78,13 @@ export class Planet extends World {
   )
   cuts = Array.from({ length: 96 }, () => new T.Vector4())
   field = new Field()
+  private bridge = makeBridge()
+  private crossing?: March
   private landing: Landing
   private actionFx = new ActionEffects(this.scene, this.fx)
   private pulse = this.ring.bind(this)
   private clearing = { value: new T.Vector3() }
-  phases = new Float32Array(96)
+  profiles = Array.from({ length: 96 }, () => new T.Vector3())
   cutCount = { value: 0 }
 
   objects = [...Array.from({ length: 6 }, () => cargo(20)), ...Array.from({ length: 4 }, () => cargo(6))]
@@ -94,29 +100,15 @@ export class Planet extends World {
     super(atlas)
     const mat = atlas.earth.material
     mat.uniforms.cuts = { value: this.cuts }
-    mat.uniforms.phases = { value: this.phases }
-    mat.vertexShader = mat.vertexShader.replace('vp.y+=', 'if(projectionMatrix[2][3]==0.)vp.y+=')
+    mat.uniforms.profiles = { value: this.profiles }
+    paintFaces(mat)
+    plant(this.minis, this.surface)
     mat.uniforms.countCuts = this.cutCount
     mat.fragmentShader =
-      'uniform vec4 cuts[96]; uniform float phases[96]; uniform int countCuts;\n' +
-      mat.fragmentShader.replace(
-        'vec3 n=normalize',
-        `vec3 here=normalize(wp);
-        for(int i=0;i<96;i++){
-          if(i>=countCuts)break;
-          vec3 center=cuts[i].xyz;
-          float d=dot(here,center), r=cuts[i].w;
-          if(d<1.-.86*r*r)continue;
-          vec3 east=normalize(cross(vec3(0.,1.,0.),center));
-          vec3 north=cross(center,east);
-          float t=atan(dot(here,east),dot(here,north)), ph=phases[i];
-          float radius=r*(1.+.12*sin(3.*t+ph)+.083*cos(7.*t-ph)+.06*sin(13.*t+2.*ph)+.04*cos(23.*t+ph));
-          if(d>cos(radius))discard;
-        } vec3 n=normalize`,
-      )
-
+      'uniform vec4 cuts[96]; uniform vec3 profiles[96]; uniform int countCuts;\n' +
+      mat.fragmentShader.replace('vec3 n=normalize', cutShader + 'vec3 n=normalize')
     this.landing = new Landing(mat)
-    this.scene.add(this.pits, this.debris, ...this.objects, ...this.toys)
+    this.scene.add(this.pits, this.bridge, this.debris, ...this.objects, ...this.toys)
     for (const obj of [...this.objects, ...this.toys]) obj.visible = false
     this.debris.count = 0
     this.debris.frustumCulled = false
@@ -202,11 +194,12 @@ export class Planet extends World {
     this.cutCount.value = m.holes.length
     m.holes.forEach((p, i) => {
       this.cuts[i].set(...p.at, p.r)
-      this.phases[i] = p.phase ?? 0
+      const { phase, lobes, stretch } = profile(p)
+      this.profiles[i].set(phase, lobes, stretch)
     })
     this.pits.geometry.dispose()
     this.pits.visible = m.holes.length > 0
-    if (this.pits.visible) this.pits.geometry = excavation(m.holes)
+    if (this.pits.visible) this.pits.geometry = excavation(m.holes, (v) => this.surface.elevation(v))
     // The display and the command hit test use the very same spherical openings.
     const tmp = new T.Vector3()
     for (const [i, items] of this.source.entries()) {
@@ -258,7 +251,7 @@ export class Planet extends World {
     )
     this.reward = {
       at: play.to,
-      start: play.at + walkMs(play.from, play.to, play.ferry),
+      start: play.at + (play.march?.ms ?? walkMs(play.from, play.to, play.ferry)),
       text,
       played: false,
     }
@@ -309,21 +302,24 @@ export class Planet extends World {
     ctx.fillText(reward.text, left, top + 21)
     ctx.restore()
   }
-  private route(from: V, to: V) {
+  private route(from: V, to: V, march?: March, index = 1) {
     const c = this.ctx,
       d = angle(from, to)
     const q = this.screen(to)
     if (q.z <= 0) return
     c.save()
     c.beginPath()
-    for (let i = 0; i <= 36; i++) {
-      const p = this.screen(towards(from, to, (d * i) / 36))
+    const points = march?.path
+    const start = this.soldierScreen(from)
+    if (start.z > 0) c.moveTo(start.x, start.y)
+    for (let i = index; i < (points?.length ?? 37); i++) {
+      const p = this.soldierScreen(points?.[i] ?? towards(from, to, (d * i) / 36))
       if (p.z > 0) c.lineTo(p.x, p.y)
     }
     c.strokeStyle = '#083743ce'
     c.lineWidth = 6
     c.stroke()
-    c.strokeStyle = '#7dffdf'
+    c.strokeStyle = march?.bridge ? '#ffcd72' : '#7dffdf'
     c.lineWidth = 3
     c.stroke()
     c.translate(q.x, q.y)
@@ -448,6 +444,7 @@ export class Planet extends World {
     ferry = false,
   ) {
     this.actionFx.reset()
+    this.bridge.visible = false
     this.landing.update(m, selected, now, ferry)
     this.models.charge.value = 0
     this.models.activeSide.value = -1
@@ -469,7 +466,7 @@ export class Planet extends World {
       end = flying
         ? impactMs(play) / 1000
         : play?.kind === 'hop'
-          ? walkMs(play.from, play.to, play.ferry) / 1000
+          ? (play.march?.ms ?? walkMs(play.from, play.to, play.ferry)) / 1000
           : 0,
       boom = age - end
     const data = boom < 0 && previous ? previous : m
@@ -491,8 +488,18 @@ export class Planet extends World {
         )
       }
     }
+    const step = play?.march && age < end ? positionAt(play.march, age * 1000) : undefined
+    if (step && play?.march?.bridge) {
+      if (this.crossing !== play.march) {
+        this.crossing = play.march
+        layBridge(this.bridge, play.march, this.surface)
+      }
+      this.bridge.visible = true
+    }
     if (play?.kind === 'hop' && age < end && this.zoom > 1.5 && !reduce) {
-      this.centerOn(towards(play.from, play.to, angle(play.from, play.to) * clamp(age / end, 0, 1)))
+      this.centerOn(
+        step?.p ?? towards(play.from, play.to, angle(play.from, play.to) * clamp(age / end, 0, 1)),
+      )
     }
     this.update(dt, undefined, 0, undefined, () => {
       const { camera: c, ctx } = this
@@ -512,7 +519,11 @@ export class Planet extends World {
         const pulse = reduce ? 0 : Math.sin(this.clock * 3 + id)
         obj.position
           .copy(v)
-          .multiplyScalar(this.earth.support(v) + size * (id < 6 ? 0.57 + 0.07 * pulse : 0.5))
+          .multiplyScalar(
+            1 +
+              (this.surface.elevation(v) - 1) * this.earth.uniforms.relief.value +
+              size * (id < 6 ? 0.42 + 0.035 * pulse : 0.22),
+          )
         if (id < 6) {
           const { x, y } = this.project(obj.position)
           this.crates.push({ x, y, r: Math.max(14, size * this.r * 0.54), at: p })
@@ -534,8 +545,7 @@ export class Planet extends World {
           ctx.stroke()
           ctx.restore()
         }
-        obj.quaternion.copy(c.quaternion)
-        obj.rotateY(id < 6 ? 0.26 + 0.12 * pulse : 0.38 + 0.25 * pulse)
+        obj.quaternion.setFromRotationMatrix(transform(v, 1, 1, Math.PI))
         obj.scale.setScalar(size)
         this.fx.stamp(v, size * 0.6, this.earth.support(v))
       }
@@ -548,8 +558,9 @@ export class Planet extends World {
           walking = false
         if (play?.kind === 'hop' && play.unit === i && age < end) {
           walking = true
-          p = towards(play.from, play.to, angle(play.from, play.to) * clamp(age / end, 0, 1))
-          if (i === selected) this.route(p, play.to)
+          p = step?.p ?? towards(play.from, play.to, angle(play.from, play.to) * clamp(age / end, 0, 1))
+          if (i === selected) this.route(p, play.to, play.march, step?.index)
+          if (play.march?.bridge) rise = arch(clamp(age / end, 0, 1))
         } else if (previous && play?.damage[i] && boom >= 0 && boom < 0.67) {
           const f = 1 - (1 - boom / 0.67) ** 2,
             a = previous.crew[i].at
@@ -561,10 +572,11 @@ export class Planet extends World {
         const a = this.screen(scale(p, ground + rise))
         if (a.z < 0) continue
         const afloat = walking && play?.ferry && !continent(p)
-        const s = clamp((i === selected ? 40 : 34) / this.r, 0.024, 0.091)
+        const crossing = walking && this.bridge.visible
+        const s = clamp((i === selected ? 40 : 34) / this.r, 0.024, crossing ? 0.043 : 0.091)
         const facing =
           walking && play
-            ? bearingTo(play.from, play.to)
+            ? bearingTo(step?.from ?? play.from, step?.to ?? play.to)
             : i === selected
               ? bearing
               : side(i)
@@ -575,22 +587,40 @@ export class Planet extends World {
         else {
           const base = transform(v, 1, s, yaw).clone()
           for (const [j, rank] of ranks.entries()) {
-            const foot = new T.Vector3([0, -0.51, 0.51][j], 0, [0.4, -0.31, -0.23][j])
+            const foot = new T.Vector3([0.22, -0.06, 0.59][j], 0, [0.55, -0.43, -0.21][j])
               .applyMatrix4(base)
               .normalize()
-            if (!continent(foot.toArray()) || pitAt(data, foot.toArray())) foot.lerp(v, 0.65).normalize()
-            const z = 1 + (this.surface.elevation(foot) - 1) * this.earth.uniforms.relief.value
+            for (
+              let k = 0;
+              !crossing && k < 5 && (!continent(foot.toArray()) || pitAt(data, foot.toArray()));
+              k++
+            )
+              foot.lerp(v, 0.48).normalize()
+            const z = crossing
+              ? this.surface.elevation(v)
+              : 1 + (this.surface.elevation(foot) - 1) * this.earth.uniforms.relief.value
             this.models.put(
               rank,
               side(i),
               foot,
               z + rise + 0.002,
-              s * 0.8,
+              s * 0.72,
               yaw + [0, 0.24, -0.24][j],
               0.48,
               walking,
             )
           }
+          const axle = new T.Vector3(-0.57, 0, 0.055).applyMatrix4(base).normalize()
+          for (
+            let k = 0;
+            !crossing && k < 5 && (!continent(axle.toArray()) || pitAt(data, axle.toArray()));
+            k++
+          )
+            axle.lerp(v, 0.48).normalize()
+          const floor = crossing
+            ? this.surface.elevation(v)
+            : 1 + (this.surface.elevation(axle) - 1) * this.earth.uniforms.relief.value
+          this.models.vehicle(i, axle, floor + rise + 0.001, s * 0.63, yaw, walking)
         }
         this.fx.stamp(v, s * 1.1, ground - 0.003, side(i) ? 0x96281d : 0x225d72)
         this.fx.light.add(

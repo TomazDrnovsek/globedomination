@@ -1423,3 +1423,119 @@
 .squad {
   isolation: isolate;
 }
+
+.arcade:has(#arena.onFoot) #map.walkable:not(:active) {
+  cursor:
+    url('./walk.svg') 2 2,
+    crosshair;
+}
+#compass {
+  display: none;
+  position: absolute;
+  top: calc(100% + 35px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(292px, 70vw);
+  height: 31px;
+  overflow: hidden;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, #0a222cde 15% 85%, transparent);
+  mask-image: linear-gradient(90deg, transparent, black 16% 84%, transparent);
+}
+#arena.field #compass {
+  display: block;
+}
+#compass div {
+  position: absolute;
+  left: 50%;
+  display: flex;
+  width: 260%;
+  background: repeating-linear-gradient(90deg, #f3eacc97 0 1px, transparent 1px calc(100% / 78))
+    bottom/100% 4px no-repeat;
+}
+#compass span {
+  flex: 1;
+  text-align: center;
+  font: 700 14px/21px var(--head);
+  padding-bottom: 6px;
+  background: linear-gradient(currentColor, currentColor) center bottom/2px 6px no-repeat;
+}
+#compass .north {
+  color: #ff926c;
+}
+#compass:after {
+  content: '';
+  position: absolute;
+  left: calc(50% - 6px);
+  bottom: 0;
+  width: 12px;
+  height: 10px;
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+  background: var(--signal);
+}
+#kit[aria-expanded='false']::after {
+  content: '';
+  position: absolute;
+  top: 17%;
+  right: 15%;
+  width: 8px;
+  height: 8px;
+  border: solid var(--signal);
+  border-width: 2px 2px 0 0;
+  transform: rotate(-45deg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  #kit:enabled::after {
+    animation: more-gear 2.8s ease-in-out infinite;
+  }
+  @keyframes more-gear {
+    0%,
+    28%,
+    100% {
+      translate: 0 0;
+    }
+    14% {
+      translate: 0 -4px;
+    }
+  }
+}
+#unlocks {
+  position: absolute;
+  right: 3%;
+  bottom: calc(100% + 9px);
+  padding: 10px 14px;
+  max-width: 31%;
+  text-align: center;
+  pointer-events: none;
+  background: var(--panel);
+  border-bottom: 3px solid var(--signal);
+  color: var(--signal);
+  font: 700 16px/1.1 var(--head);
+  letter-spacing: 0.035em;
+  clip-path: polygon(8px 0, 100% 0, 100% 100%, 0 100%, 0 8px);
+}
+@media (max-width: 739px), (max-height: 540px) {
+  #compass {
+    top: calc(100% + 22px);
+    height: 26px;
+    width: min(226px, 63vw);
+  }
+  #compass span {
+    font-size: 12px;
+    line-height: 17px;
+  }
+  #unlocks {
+    bottom: calc(100% + var(--rise) + 5px);
+    right: 50%;
+    transform: translateX(50%);
+    width: max-content;
+    max-width: 100%;
+    font-size: 14px;
+    padding: 6px 12px;
+  }
+  #kit[aria-expanded='false']::after {
+    right: 11%;
+    width: 6px;
+    height: 6px;
+  }
+}

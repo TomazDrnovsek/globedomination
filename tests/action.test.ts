@@ -28,6 +28,7 @@ import {
   landing,
   reach,
   hopRange,
+  walkMs,
   type Match,
   type V,
 } from '../src/action/rules'
@@ -198,7 +199,8 @@ test('Walk duration is charged to the current turn and cannot go past its deadli
   const order = { kind: 'hop' as const, unit: 0, turn: 0, at: place(-90, 36) }
   assert(!apply(m, 0, order, m.until - 20))
   assert(apply(m, 0, order, 0))
-  assert(m.begins > 2500 && m.begins < 4000)
+  assert.equal(m.begins, walkMs(place(-110, 36), order.at))
+  assert(m.begins > 5000 && m.begins < 6500)
   assert(!apply(m, 0, { ...order, at: place(-91, 36) }, m.begins - 1))
 })
 test('Overcharge retains complete orbits on both clients and ends on the simulated impact', () => {
