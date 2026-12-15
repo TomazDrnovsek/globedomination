@@ -264,7 +264,7 @@ try {
   const b = await join(390, 844),
     B = b.page
   await A.click('#net')
-  await A.getByText('Practice while searching').click()
+  await A.getByText('Practice while waiting').click()
   await ready(A)
   if (process.argv.includes('--full') && !process.env.URL_GAME) {
     // Drop an unconfirmed guest. The searching player's local turn must
@@ -288,7 +288,7 @@ try {
     assert.equal(a.searches(), 2)
     assert(await A.isVisible('#soldier1.chosen'))
     assert(Number(await A.textContent('#secs')) < time)
-    assert.match(await A.innerText('#info'), /practice.*searching/i)
+    assert.match(await A.innerText('#info'), /waiting for opponent/i)
     assert(await A.isEnabled('#shoot'))
     console.log('Action requeued after a failed pairing without resetting practice')
   }

@@ -9,7 +9,7 @@ async function guest(width, height) {
   const page = await browser.newPage({ viewport: { width, height }, hasTouch: width < 600 })
   const frames = []
   const queued = page
-    .waitForEvent('websocket')
+    .waitForEvent('websocket', (s) => s.url().endsWith('/queue'))
     .then((socket) =>
       socket.waitForEvent(
         'framereceived',

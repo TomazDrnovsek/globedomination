@@ -1,3 +1,5 @@
+import { multiplayer } from '../ui/multiplayer'
+import { setPlaying } from '../ui/presence'
 import { chooser } from '../ui/modes'
 import { direction, steer, type Step } from './steering'
 import { rewards, cardsMarkup } from './cards'
@@ -192,8 +194,7 @@ export async function start(action: boolean) {
   let loft = 45,
     bearing = 90,
     expanded = false,
-    equipped = 0,
-    searching = false
+    equipped = 0
   const keys = new Set<string>()
   const loadout = [0, 0]
   if (action) btn('guideA').onclick = () => show('Action', instructions, [['Got it', () => {}]])
@@ -250,7 +251,7 @@ export async function start(action: boolean) {
   const link = new Link(
     (state, fresh) => {
       if (fresh) {
-        searching = false
+        waiting!.close()
         mode = 'online'
         begin(state)
         return
@@ -267,21 +268,25 @@ export async function start(action: boolean) {
       changed()
     },
     (text, end) => {
-      if (searching && !end) {
-        if (world.menu) sheet.querySelector('p')!.textContent = text
-        else tell(text)
-        return
-      }
-      if (end && searching && !world.menu) {
-        searching = false
-        tell('Search ended · practice continues')
+      if (waiting?.active && !end) {
+        if (!world.menu) tell(text)
         return
       }
       if (end && done) return
       if (end || world.menu || done) show(text, '', [['Back', home]])
       else tell(text)
     },
+    (state) => waiting!.status(state),
   )
+  const waiting = action
+    ? multiplayer('action', {
+        queue: () => link.open(null),
+        join: (seat) => link.join(seat),
+        cancel: () => link.stop(),
+        notify: tell,
+        practice: () => local('bot'),
+      })
+    : undefined
   document.addEventListener('pointerdown', unlock, { once: true })
   const soldier = (i: number) => m.crew[i].at
   let charging: { start: number; source: number | 'space'; turn: number } | undefined
@@ -361,6 +366,7 @@ export async function start(action: boolean) {
   let ready = false
   function begin(g: Match) {
     sheet.close()
+    setPlaying(true)
     stopFlight?.()
     prizes.reset()
     paused = 0
@@ -404,16 +410,11 @@ export async function start(action: boolean) {
   }
   if (action) btn('solo').onclick = () => local('bot')
   if (action) btn('passplay').onclick = () => local('pass')
-  const connect = () => {
-    searching = true
-    show('Finding a rival', 'Waiting for another Action player…', [
-      ['Practice while searching', () => local('bot')],
-      ['Cancel', home],
-    ])
-    link.open()
+  if (waiting) {
+    const resume = !!sessionStorage.getItem('actionSeat')
+    waiting.start(resume)
+    if (resume) link.open()
   }
-  if (action) btn('net').onclick = connect
-  if (action && sessionStorage.getItem('actionSeat')) connect()
   function issue(order: Command) {
     if (online()) {
       link.send(order)
@@ -460,12 +461,11 @@ export async function start(action: boolean) {
         },
       ],
     ]
-    if (searching)
+    if (waiting?.active)
       actions.push([
-        'Cancel search',
+        'Cancel waiting',
         () => {
-          link.stop()
-          searching = false
+          waiting.stop()
           resume()
         },
       ])
@@ -489,6 +489,7 @@ export async function start(action: boolean) {
   btn('options').onclick = pause
   function finish() {
     done = true
+    setPlaying(false)
     paused = 0
     const win = m.result === -1 ? 'Draw!' : squad[m.result] + ' wins!'
     sound(mode === 'pass' || m.result === (online() ? link.seat : 0) ? 'win' : 'lose')
@@ -1057,8 +1058,10 @@ export async function start(action: boolean) {
     const status = m.sea ? (sailing ? 'Boat · Water only' : 'High tide') + ' / −10 HP' : text
     set(
       'info',
-      searching
-        ? 'Practice · Searching for rival'
+      waiting?.active
+        ? waiting.privateMatch
+          ? 'Practice · Waiting for friend'
+          : 'Practice · Waiting for opponent'
         : countdown
           ? 'Rival found · Get ready'
           : anim

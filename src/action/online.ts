@@ -1,3 +1,4 @@
+import type { QueueStatus, Ticket } from '../ui/multiplayer'
 import type { Command, Match } from './rules'
 export class Link {
   private socket?: WebSocket
@@ -11,13 +12,17 @@ export class Link {
   constructor(
     private receive: (game: Match, fresh: boolean) => void,
     private status: (s: string, end: boolean) => void,
+    private queueStatus: (state: QueueStatus) => void,
   ) {}
+  join(seat: Ticket) {
+    const t = JSON.stringify({ ...seat, pending: true })
+    sessionStorage.setItem('actionSeat', t)
+    this.open(t)
+  }
   open(ticket = sessionStorage.getItem('actionSeat')) {
     clearTimeout(this.retry)
     const old = this.socket
-    const seat: { room: string; key: string; pending?: boolean } | null = ticket
-      ? JSON.parse(ticket)
-      : null
+    const seat: (Ticket & { pending?: boolean }) | null = ticket ? JSON.parse(ticket) : null
     const s = (this.socket = new WebSocket(
       (location.protocol === 'https:' ? 'wss://' : 'ws://') +
         location.host +
@@ -38,23 +43,27 @@ export class Link {
         this.status('Room closed', true)
         return
       }
+      if (seat?.pending && seat.private && e.code === 4001) {
+        this.stop()
+        this.queueStatus('failed')
+        return
+      }
       const requeue = !seat || (seat.pending && e.code === 4001)
       if (requeue) sessionStorage.removeItem('actionSeat')
       this.waiting = true
-      this.status(requeue ? 'Retrying search…' : 'Reconnecting…', false)
+      if (requeue) this.queueStatus('retry')
+      else this.status('Reconnecting…', false)
       const delay = Math.min(5000, 650 * 2 ** Math.min(this.attempts++, 3))
       this.retry = window.setTimeout(() => this.open(), delay)
     }
     s.onmessage = (e) => {
       if (s !== this.socket) return
       const f = JSON.parse(e.data)
-      if (f.type === 'search' || f.type === 'waiting') {
-        this.status(f.type === 'search' ? 'Searching for a rival…' : 'Waiting for rival to join…', false)
-      }
+      if (f.type === 'search') this.queueStatus('ready')
+      if (f.type === 'waiting') this.queueStatus('pairing')
       if (f.type === 'offer') {
-        const t = JSON.stringify({ room: f.room, key: f.key, pending: true })
-        sessionStorage.setItem('actionSeat', t)
-        this.open(t)
+        this.queueStatus('pairing')
+        this.join({ room: f.room, key: f.key })
       }
       if (f.type === 'reject') {
         this.waiting = false

@@ -30,6 +30,9 @@ export default {
       req.headers.get('Origin') !== u.origin
     )
       return new Response('Same-origin WebSocket required', { status: 403 })
+    if (u.pathname === '/presence') return env.QUEUE.getByName('presence').fetch(req)
+    if (/^\/(action\/)?invite(\/host)?$/.test(u.pathname))
+      return env.QUEUE.getByName('invites').fetch(req)
     if (u.pathname === '/action/queue') return env.QUEUE.getByName('action').fetch(req)
     if (/^\/action\/[a-f0-9]{64}$/.test(u.pathname)) {
       try {
@@ -50,40 +53,113 @@ export default {
     return new Response('Room unavailable', { status: 404 })
   },
 }
+// Separate named instances of the existing namespace own public queues,
+// private invitations and the game-wide presence channel.
+type Invite = { action: boolean; expires: number }
+const inviteLifetime = 10 * 60 * 1000
 export class Matchmaker extends DurableObject<Env> {
+  private update?: ReturnType<typeof setTimeout>
+  private counts() {
+    // Coalesce bursts of joins and mode changes. Store only a playing flag
+    // on each hibernating socket, never a list of player identities.
+    if (this.update) return
+    this.update = setTimeout(() => {
+      this.update = undefined
+      const clients = this.ctx.getWebSockets('presence').filter(live)
+      const playing = clients.filter((s) => s.deserializeAttachment() === true).length
+      for (const s of clients) {
+        if (!s.deserializeAttachment()) send(s, { type: 'presence', online: clients.length, playing })
+      }
+    }, 250)
+  }
   async fetch(req: Request) {
     const pair = new WebSocketPair(),
       ws = pair[1]
-    this.ctx.acceptWebSocket(ws)
-    const kv = this.ctx.storage.kv
-    const serial = (kv.get<number>('fifo') || 0) + 1
-    kv.put('fifo', serial)
-    ws.serializeAttachment(serial)
-    send(ws, { type: 'search', serial })
-    const waiting = this.ctx
-      .getWebSockets()
-      .filter((s) => live(s) && s.deserializeAttachment() > 0)
-      .sort((a, b) => a.deserializeAttachment() - b.deserializeAttachment())
-    if (waiting.length >= 2) {
-      const two = waiting.slice(0, 2)
-      for (const s of two) s.serializeAttachment(0)
-      const pool = new URL(req.url).pathname === '/action/queue' ? this.env.ACTION : this.env.ROOMS
-      const id = pool.newUniqueId()
-      const keys = [crypto.randomUUID(), crypto.randomUUID()]
-      try {
-        await pool.get(id).prepare(keys)
-        two.forEach((s, i) => send(s, { type: 'offer', room: id.toString(), key: keys[i] }))
-      } finally {
-        for (const s of two) s.close(1000, 'Handoff')
-      }
+    const path = new URL(req.url).pathname
+    const action = path.startsWith('/action/')
+    if (path === '/presence') {
+      this.ctx.acceptWebSocket(ws, ['presence'])
+      ws.serializeAttachment(false)
+      this.counts()
+    } else if (path.endsWith('/invite/host')) {
+      const token = crypto.randomUUID()
+      const expires = Date.now() + inviteLifetime
+      this.ctx.acceptWebSocket(ws, [token])
+      ws.serializeAttachment({ action, expires })
+      if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(expires)
+      send(ws, { type: 'invite', token, lifetime: inviteLifetime })
+    } else if (path.endsWith('/invite')) {
+      this.ctx.acceptWebSocket(ws, ['guest'])
+      ws.serializeAttachment({ action })
+    } else {
+      this.ctx.acceptWebSocket(ws)
+      const kv = this.ctx.storage.kv
+      const serial = (kv.get<number>('fifo') || 0) + 1
+      kv.put('fifo', serial)
+      ws.serializeAttachment(serial)
+      send(ws, { type: 'search', serial })
+      const waiting = this.ctx
+        .getWebSockets()
+        .filter((s) => live(s) && s.deserializeAttachment() > 0)
+        .sort((a, b) => a.deserializeAttachment() - b.deserializeAttachment())
+      if (waiting.length >= 2) await this.pair(waiting[0], waiting[1], action)
     }
     return upgrade(pair[0])
   }
-  webSocketMessage(s: WebSocket, msg: string | ArrayBuffer) {
+  private async pair(host: WebSocket, guest: WebSocket, action: boolean) {
+    const two = [host, guest]
+    // Consume both slots before yielding. Two simultaneous joins cannot win.
+    for (const s of two) s.serializeAttachment(0)
+    const pool = action ? this.env.ACTION : this.env.ROOMS
+    const id = pool.newUniqueId()
+    const keys = [crypto.randomUUID(), crypto.randomUUID()]
+    try {
+      await pool.get(id).prepare(keys)
+      two.forEach((s, i) => send(s, { type: 'offer', room: id.toString(), key: keys[i] }))
+    } finally {
+      for (const s of two) s.close(1000, 'Handoff')
+    }
+  }
+  async webSocketMessage(s: WebSocket, msg: string | ArrayBuffer) {
+    if (this.ctx.getTags(s).includes('presence')) {
+      if (msg !== 'playing' && msg !== 'menu') return s.close(1008)
+      if (s.deserializeAttachment() !== (msg === 'playing')) {
+        s.serializeAttachment(msg === 'playing')
+        this.counts()
+      }
+      return
+    }
+    if (this.ctx.getTags(s).includes('guest')) {
+      const pending = s.deserializeAttachment()
+      if (!pending) return
+      if (typeof msg === 'string' && msg.length === 36 && /^[a-f0-9-]+$/.test(msg)) {
+        const host = this.ctx.getWebSockets(msg).find(live)
+        const invite: Invite | undefined = host?.deserializeAttachment()
+        if (host && invite && invite.action === pending.action && invite.expires > Date.now())
+          return this.pair(host, s, invite.action)
+      }
+      send(s, { type: 'unavailable' })
+      return s.close(1000)
+    }
     if (msg === 'ping') send(s, { type: 'pong', now: Date.now() })
     else s.close(1000, 'Cancelled')
   }
+  async alarm() {
+    let next = Infinity
+    for (const s of this.ctx.getWebSockets()) {
+      const expires = s.deserializeAttachment()?.expires
+      if (!expires || !live(s)) continue
+      if (expires > Date.now()) next = Math.min(next, expires)
+      else {
+        s.serializeAttachment(0)
+        send(s, { type: 'unavailable' })
+        s.close(1000)
+      }
+    }
+    if (Number.isFinite(next)) await this.ctx.storage.setAlarm(next)
+  }
   webSocketClose(s: WebSocket) {
+    if (this.ctx.getTags(s).includes('presence')) this.counts()
     s.close()
   }
 }

@@ -120,7 +120,7 @@ The authoritative simulation advances in 100 ms ticks. It resolves strategic imp
 
 - Destroying all rival bases wins immediately. Mutual destruction in the same tick draws.
 - When time runs out (currently 300 seconds), resolve the last tick, then compare combined surviving base HP. If tied, the side with more linked sites wins. If both scores tie, draw. Later arrivals have no effect.
-- Online guests confirm readiness automatically and start after a shared 3-2-1 countdown. Searching can coexist with practice across rounds. A failed pairing preserves practice and requeues the guest.
+- Online guests confirm readiness automatically and start after a shared 3-2-1 countdown. Practice stays available while waiting. Failed public pairings requeue automatically. For a [private duel](README.md#online-play), press **Invite** and send the link to one friend.
 - Surrender awards the opponent a win. Reconnect in the same tab within 25 seconds while the battle continues. If both are absent at a disconnect ruling the result is a draw.
 - A rematch needs both votes within 90 seconds of the result. The next front starts with reset armies, cooldowns, orders and clock.
 

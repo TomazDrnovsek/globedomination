@@ -75,7 +75,7 @@ try {
     await p.getByText('End practice').click()
     await context.setOffline(false)
     await p.click('#online')
-    await p.getByText('Play Bot Now').click()
+    await p.getByText('Practice while waiting').click()
     await p.click('#cancel')
     await p.waitForSelector('#cancel', { state: 'hidden' })
     assert.equal((await p.innerText('#mode')).toLowerCase(), 'practice')

@@ -1,9 +1,12 @@
 import './ui/theme.css'
 import './ui/modes.css'
 import './ui/rewards.css'
+import './ui/multiplayer.css'
+import { trackPlayers } from './ui/presence'
 import { identify } from './ui/modes'
 const mode = new URLSearchParams(location.search).get('mode')
 identify(mode)
+trackPlayers()
 if (mode === 'strategy') void import('./main')
 else
   void import('./action/start')

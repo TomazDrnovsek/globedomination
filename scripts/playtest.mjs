@@ -29,7 +29,7 @@ try {
   const A = a.page,
     B = b.page
   await A.click('#online')
-  await A.getByText('Play Bot Now').click()
+  await A.getByText('Practice while waiting').click()
   await A.waitForSelector('#cancel')
   await A.waitForTimeout(1400)
   console.log(await A.locator('#mode').textContent())

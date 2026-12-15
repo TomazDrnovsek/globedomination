@@ -416,14 +416,6 @@ button:disabled {
     transition: none !important;
   }
 }
-.search:after {
-  animation: search 1.1s linear infinite;
-}
-@keyframes search {
-  to {
-    background-position: 26px;
-  }
-}
 #battle {
   pointer-events: none;
   position: absolute;

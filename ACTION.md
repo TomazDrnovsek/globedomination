@@ -1,6 +1,6 @@
 # Action
 
-Choose **Action** at the shared opening screen. Play against a bot, share one device with **Pass & play**, or queue online. Each team has three squads with 100 HP each. Each formation shares one health bar. The last team with a surviving squad wins. Losing both teams on the same turn ends in a draw.
+Choose **Action** at the shared opening screen. Play against a bot, share one device with **Pass & play**, wait for a public opponent with **Play Online**, or [invite a friend](README.md#online-play). Each team has three squads with 100 HP each. Each formation shares one health bar. The last team with a surviving squad wins. Losing both teams on the same turn ends in a draw.
 
 ## Your first turn
 

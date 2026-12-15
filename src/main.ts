@@ -1,3 +1,5 @@
+import { multiplayer } from './ui/multiplayer'
+import { setPlaying } from './ui/presence'
 import { orderArt } from './render/orderArt'
 import './ui/strategy.css'
 import { strategyCards, strategyMarkup, record } from './ui/strategyCards'
@@ -189,12 +191,24 @@ async function start() {
   let frames = 0,
     lastMeter = 0,
     slow = 0
-  const link = new Link((frame, fresh) => {
-    if (fresh) {
-      reset('duel', frame.game, frame.side)
-      help = !localStorage.getItem('trainedModern')
-    } else controls.game = g = frame.game
-  }, notice)
+  const link = new Link(
+    (frame, fresh) => {
+      if (fresh) {
+        waiting.close()
+        reset('duel', frame.game, frame.side)
+        help = !localStorage.getItem('trainedModern')
+      } else controls.game = g = frame.game
+    },
+    notice,
+    (state) => waiting.status(state),
+  )
+  const waiting = multiplayer('strategy', {
+    queue: () => link.search(),
+    join: (seat) => link.search(seat),
+    cancel: () => link.cancel(),
+    notify: notice,
+    practice,
+  })
   const controls = new Controls(world, command, notice)
   const overview = new Overview(controls)
   const cards = strategyCards((id) => {
@@ -261,6 +275,8 @@ async function start() {
     $('notice').classList.remove('show')
     drill = false
     screen = state
+    setPlaying(!!next)
+    if (!next) waiting.restore()
     g = next
     side = player
     controls.game = g
@@ -420,11 +436,7 @@ async function start() {
   $('learn').onclick = guide
   $('settings').onclick = $('pause').onclick = playMenu
   $('bot').onclick = practice
-  $('online').onclick = () => {
-    if (link.searching) link.cancel()
-    else link.search()
-  }
-  $('cancel').onclick = () => link.cancel()
+  $('cancel').onclick = () => waiting.stop()
   $('center').onclick = () => {
     overview.reset()
     world.home()
@@ -576,6 +588,7 @@ async function start() {
   function results() {
     if (!g || finished) return
     finished = true
+    setPlaying(false)
     controls.clear()
     controls.enabled = false
     const draw = g.result === -1,
@@ -760,13 +773,15 @@ async function start() {
           : link.frame?.gone[other(side)]
             ? 'Rival offline'
             : 'Online'
-        : link.searching
-          ? 'Practice · Searching'
+        : waiting.active
+          ? waiting.privateMatch
+            ? 'Practice · Waiting for friend'
+            : 'Practice · Waiting for opponent'
           : drill
             ? 'Barrage drill'
             : 'Practice',
     )
-    $('cancel').hidden = !link.searching
+    $('cancel').hidden = !waiting.active
     const ready = incoming().some((s) => s.end - t <= INTERCEPT) && cd(p.block) <= 0
     for (const id of ['move', 'air', 'fort', 'fire', 'nuke'])
       $(id).classList.toggle('active', mode === id && selected >= 0)
@@ -909,13 +924,6 @@ async function start() {
     cards.render(g, side, selected, controls.enabled, drill || field.active || finished)
   }
   function menu() {
-    const search = link.searching
-    if ($('online').dataset.search !== String(search)) {
-      $('online').dataset.search = String(search)
-      label('online', search ? 'Cancel Search' : 'Play Online')
-      label('bot', search ? 'Play Bot Now' : 'Practice vs Bot')
-      $('online').classList.toggle('search', search)
-    }
     const lon = (((world.lon % 360) + 540) % 360) - 180
     label(
       'location',
@@ -931,6 +939,7 @@ async function start() {
   $('loading').hidden = true
   reset('menu')
   link.resume()
+  waiting.start(link.online)
   let prev = performance.now()
   function loop(now: number) {
     const dt = Math.min(0.1, (now - prev) / 1000)
@@ -1009,6 +1018,7 @@ async function start() {
       if (drill && !field.active && !g.contacts.length && g.reports.length && !finished) {
         const r = g.reports.at(-1)!
         finished = true
+        setPlaying(false)
         controls.enabled = false
         dialog(
           '<h2>' +

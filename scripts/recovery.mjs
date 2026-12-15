@@ -22,7 +22,7 @@ async function join() {
 try {
   const a = await join(),
     A = a.page
-  await A.click('#bot')
+  await A.click('#matchPrimary')
   await A.waitForSelector('#cancel')
   // A guest receives an offer but never connects to the room.
   const failed = await browser.newPage()
@@ -40,7 +40,7 @@ try {
   await A.waitForTimeout(14500)
   assert.ok(a.history.some((m) => m.type === 'expired'))
   assert.equal(a.history.filter((m) => m.type === 'search').length, 2)
-  assert.equal(await A.innerText('#mode'), 'PRACTICE · SEARCHING')
+  assert.equal(await A.innerText('#mode'), 'PRACTICE · WAITING FOR OPPONENT')
   assert.ok((await A.innerText('#timer')).includes('4:4'))
   console.log('Timeout preserved practice and requeued')
   const b = await join(),

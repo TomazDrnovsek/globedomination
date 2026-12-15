@@ -52,7 +52,7 @@ try {
     await snap('lobby')
     assert.equal(await p.innerText('#identity b'), mode.toUpperCase())
     const centers = await Promise.all(
-      ['h1', '#identity b', '#identity span', '#lobby .big:first-child'].map(async (selector) => {
+      ['h1', '#identity b', '#identity span', '#lobby .duelRow'].map(async (selector) => {
         const { x, width } = await p.locator(selector).boundingBox()
         return x + width / 2
       }),
@@ -62,8 +62,8 @@ try {
       'Mode title and buttons must share a centerline at ' + width + 'px',
     )
     for (const id of (mode === 'strategy'
-      ? ['online', 'bot', 'campaign', 'learn', 'settings']
-      : ['net', 'solo', 'passplay', 'guideA']
+      ? ['online', 'invite', 'bot', 'campaign', 'learn', 'settings']
+      : ['net', 'invite', 'solo', 'passplay', 'guideA']
     ).concat(['modes', 'audio'])) {
       const box = await p.locator('#' + id).boundingBox()
       assert(

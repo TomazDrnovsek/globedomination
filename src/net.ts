@@ -1,3 +1,4 @@
+import type { QueueStatus, Ticket } from './ui/multiplayer'
 import { type Game, type Side, type Order } from './sim/game'
 export interface Frame {
   round: number
@@ -9,7 +10,6 @@ export interface Frame {
   rematch: boolean[]
   gone: number[]
 }
-type Ticket = { room: string; key: string }
 type Phase = 'idle' | 'queue' | 'pairing' | 'live' | 'recovering'
 export class Link {
   phase: Phase = 'idle'
@@ -27,10 +27,8 @@ export class Link {
   constructor(
     private receive: (f: Frame, fresh: boolean) => void,
     private notice: (s: string) => void,
+    private queueStatus: (state: QueueStatus) => void,
   ) {}
-  get searching() {
-    return this.phase === 'queue' || this.phase === 'pairing'
-  }
   get time() {
     return Date.now() + this.delta
   }
@@ -51,8 +49,9 @@ export class Link {
     this.match = true
     this.open()
   }
-  search() {
+  search(seat?: Ticket) {
     if (this.phase !== 'idle') return
+    this.ticket = seat
     this.open()
   }
   private drop() {
@@ -90,6 +89,7 @@ export class Link {
     const t = this.ticket
     this.phase = this.match ? 'recovering' : t ? 'pairing' : 'queue'
     if (!navigator.onLine) {
+      if (!this.match) this.queueStatus('retry')
       this.notice('Offline · retrying when connected')
       this.retry = window.setTimeout(() => this.open(), 4000)
       return
@@ -106,12 +106,18 @@ export class Link {
       if (this.socket !== ws) return
       this.drop()
       if (!this.match) {
+        if (t?.private) {
+          this.cancel()
+          this.queueStatus('failed')
+          return
+        }
+        this.queueStatus('retry')
         this.ticket = undefined
         this.phase = 'queue'
       } else this.phase = 'recovering'
       this.attempt++
       if (this.attempt === 2)
-        this.notice(this.match ? 'Reconnecting to battle…' : 'Retrying search · practice is available')
+        this.notice(this.match ? 'Reconnecting to battle…' : 'Reconnecting · practice is available')
       this.retry = window.setTimeout(() => this.open(), Math.min(4500, 450 * this.attempt))
     }
     this.timer = window.setInterval(() => {
@@ -130,7 +136,9 @@ export class Link {
       this.last = Date.now()
       const m = JSON.parse(e.data)
       if (!t) {
+        if (m.type === 'search') this.queueStatus('ready')
         if (m.type === 'offer') {
+          this.queueStatus('pairing')
           this.ticket = { room: m.room, key: m.key }
           this.open()
         }
@@ -161,6 +169,7 @@ export class Link {
       } else if (m.type === 'expired' || m.type === 'replaced') {
         if (this.match) {
           this.cancel()
+          this.queueStatus('closed')
           this.notice(m.type === 'expired' ? 'Duel expired' : 'Duel resumed in another tab')
         } else recover()
       } else if (m.type === 'reject') {

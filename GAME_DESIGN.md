@@ -6,6 +6,7 @@ The goal is a quick, legible 1v1 game with time to think, visible consequences a
 
 - Open on a live globe between two equally weighted choices. **Strategy · Real time** sits on the left with a knight. **Action · Turn based** sits on the right with a lightning bolt. Give them equal color emphasis. Red is reserved for meaningful actions and danger.
 - Animate the transition into a mode. Center its name and pace between mirrored wings, aligned with the logo and menu buttons. Keep a clear way back to Modes. Both offer online play, bot practice and help. Strategy adds Campaign. Action adds Pass & play.
+- **Play Online** immediately shows **Waiting for opponent** with practice and cancellation. **Invite** creates a private link for this mode, consumed on the first confirmed join. Keep the two paths separate. Show connected tabs and the subset playing across both modes on the chooser and in both lobbies. Include practice and count each tab once.
 - Keep the custom faceted title, rotating Earth inside the O, orbit, flame, embers and occasional blasts. Preserve contrast and reduced motion. The star, dotted grunge, plain shadowed font, duration marketing and extra genre copy were rejected. The later decision explicitly restored the two short pace labels.
 
 ## Art direction
