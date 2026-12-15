@@ -4,6 +4,7 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
+          if (id.endsWith('/action/land.generated.ts')) return 'action-atlas'
           if (id.includes('node_modules/three/build/three.core')) return 'core'
           if (id.includes('node_modules/three/')) return 'webgl'
         },

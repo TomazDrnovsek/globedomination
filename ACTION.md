@@ -18,7 +18,7 @@ Each squad travels with its own vehicle. The buggy, carrier and tank share their
 
 There are 20 achievements. Earned cards appear on the right of the map. Each achievement is awarded once per match. You can earn one card per turn. The first qualifying action earns it, with rarer feats taking priority when that action meets several conditions. The other achievements stay open to both sides. Each has a fixed reward. For example, **Columbus, Apparently** earns another crossing for striking a different continent, **Laika a Boss** earns a Meteor shower for a complete rocket orbit, and **Finders Keepers** earns eight seconds for picking up supplies. Continent scoring uses approximate geographic divisions over the game's land mask.
 
-Select your squad, then tap a card to use it. You can spend one card per turn. Any remaining cards stay in your hand. If your hand fills up, tap the chevrons to cycle through your rewards. This spends the card without ending your turn. The shield protects the selected squad. Time and movement boosts apply to this turn. Equipment cards add and select one charge, even if the normal unlock comes later. The extra boat goes into the team's supply. Using cards keeps the clock running.
+Select your squad, then tap a card to use it. You can spend one card per turn. Any remaining cards stay in your hand. The arrow cycles through the remaining cards for free. Playing a card does not end your turn. The shield protects the selected squad. Time and movement boosts apply to this turn. Equipment cards add and select one charge, even if the normal unlock comes later. The extra boat goes into the team's supply. Using cards keeps the clock running.
 
 ## Weather and high water
 
@@ -53,7 +53,7 @@ The weapon panel shows the equipped item in gold. A number prefixed by × is the
 | 6 | Shockwave | Knocks squads into others for extra damage |
 | 6 | Orbital nuke | Creates the largest crater with a rising plume and shockwave. Can circle the planet |
 
-The first four items have unlimited stock. Items 5–12 start with two charges each, later unlocks with one. Both teams gain the same equipment each round. The inventory resets on rematch. Keys 1–4 select an item in the visible row. Power builds over 2.45 seconds. The red mark on the power meter shows the start of overcharge on the two orbit-capable items.
+The first four items have unlimited stock. Items 5–12 start with two charges each, later unlocks with one. Both teams gain the same equipment each round. The inventory resets on rematch. Power builds over 2.45 seconds. The red mark on the power meter shows the start of overcharge on the two orbit-capable items.
 
 ## Design research
 
@@ -64,6 +64,6 @@ The first four items have unlimited stock. Items 5–12 start with two charges e
 
 ## Implementation and limits
 
-The simulation uses great-circle distances, a stylized arc and lateral wind. The server derives the endpoint from the squad’s position, item, heading, elevation and power. No shot accepts a target position. Craters are persistent chipped cuts with tapered walls. Overlapping rims can intersect. Surface decorations and mountain meshes are visual details and do not individually obstruct shots. Tunnels are paired radial openings. Orbits and return arcs use stylized motion and seeded variation. The map and the match server use connected land regions from the same coastline grid. Narrow channels and isthmuses are limited by the atlas resolution.
+The simulation uses great-circle distances, a stylized arc and lateral wind. The server derives the endpoint from the squad’s position, item, heading, elevation and power. No shot accepts a target position. Craters have irregular rims and different floor widths. Repeated nearby hits merge into a wider, deeper basin. Surface decorations and mountain meshes are visual details and do not individually obstruct shots. Tunnels are paired radial openings. Orbits and return arcs use stylized motion and seeded variation. The map and the match server use connected land regions from the same coastline grid. Narrow channels and isthmuses are limited by the atlas resolution.
 
-The Action queue and rooms use separate Durable Object instances from Strategy. A reconnect uses a same-tab ticket. A disconnected player has 30 seconds to return. Both players must vote for a rematch. Local matches live in the current page only.
+The Action queue and rooms use separate Durable Object instances from Strategy. A failed pairing returns you to the queue and keeps your practice game running. Both players see the same start countdown when a match is ready. A reconnect uses a same-tab ticket. A disconnected player has 30 seconds to return. Both players must vote for a rematch. Local matches live in the current page only.

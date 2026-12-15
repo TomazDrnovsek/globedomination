@@ -131,8 +131,7 @@ export async function start(action: boolean) {
       line('solo', 'bot', 'Practice vs bot') +
       line('passplay', 'users', 'Pass &amp; play') +
       '<button class="text" id="guideA"><i data-i="book"></i>How to play</button>'
-    : line('strategy', 'map', 'Strategy<small>Real-time</small>') +
-      line('action', 'aim', 'Action<small>Turn-based</small>', true)
+    : line('strategy', 'map', 'Strategy') + line('action', 'aim', 'Action', true)
   el('modes').hidden = !action
   el('settings').hidden = true
   el('location').hidden = true
@@ -177,7 +176,7 @@ export async function start(action: boolean) {
     btn('action').onclick = () => location.assign('?mode=action')
   }
   el('menu').hidden = false
-  const world = new Planet(...(await Promise.all([makeEarth(), loadCanopy()])))
+  const world = new Planet(...(await Promise.all([makeEarth('action'), loadCanopy()])))
   el('loading').hidden = true
   btn('center').onclick = () => world.home()
   btn('plus').onclick = () => world.smoothZoom(1.3)
@@ -214,6 +213,7 @@ export async function start(action: boolean) {
     if (!sheet.open) sheet.showModal()
   }
   const arena = el('arena')
+  const touch = matchMedia('(pointer: coarse)')
   const home = () => {
     link.stop()
     location.assign('?mode=action')
@@ -264,6 +264,11 @@ export async function start(action: boolean) {
       changed()
     },
     (text, end) => {
+      if (searching && !end) {
+        if (world.menu) sheet.querySelector('p')!.textContent = text
+        else tell(text)
+        return
+      }
       if (end && searching && !world.menu) {
         searching = false
         tell('Search ended · practice continues')
@@ -911,6 +916,10 @@ export async function start(action: boolean) {
     if (m.result !== -2 && now >= m.begins && !done) finish()
     beginFieldCharge()
     stride(dt)
+    // Use the server start time on both clients, including rematches.
+    const countdown = online() && m.turn === 0 && !m.last && now < m.begins && m.result === -2
+    el('countdown').hidden = !countdown
+    if (countdown) set('countdown', String(Math.ceil((m.begins - now) / 1000)))
     const left = Math.max(0, Math.ceil((m.until - Math.max(now, m.begins)) / 1000)),
       anim = now < m.begins
     const active = can(),
@@ -977,13 +986,15 @@ export async function start(action: boolean) {
     el('watch').classList.toggle('urgent', left < 6 && !anim)
     set(
       'whose',
-      anim && play
-        ? squad[side(play.unit)]
-        : mode === 'pass'
-          ? squad[who]
-          : myTurn()
-            ? 'Your turn'
-            : 'Rival',
+      countdown
+        ? 'Ready'
+        : anim && play
+          ? squad[side(play.unit)]
+          : mode === 'pass'
+            ? squad[who]
+            : myTurn()
+              ? 'Your turn'
+              : 'Rival',
     )
     const a = m.last
     const damage = a?.damage.reduce((x, y) => x + y, 0)
@@ -1025,13 +1036,15 @@ export async function start(action: boolean) {
       'info',
       searching
         ? 'Practice · Searching for rival'
-        : anim
-          ? text
-          : imminent
-            ? 'Sea rises after next shot'
-            : conditions
-              ? conditions + ' / ' + (m.sea ? status : 'Wind ' + wind(m))
-              : status,
+        : countdown
+          ? 'Rival found · Get ready'
+          : anim
+            ? text
+            : imminent
+              ? 'Sea rises after next shot'
+              : conditions
+                ? conditions + ' / ' + (m.sea ? status : 'Wind ' + wind(m))
+                : status,
     )
     const viewer = mode === 'pass' ? who : online() ? link.seat : 0
     prizes.render(inventory, viewer, now, active, unit, mode === 'pass')
@@ -1158,14 +1171,16 @@ export async function start(action: boolean) {
           ? a?.kind === 'fire'
             ? tools[a.tool].desc
             : a?.kind === 'hop'
-              ? a.ferry
-                ? 'Crossing by boat'
-                : a.march?.bridge
-                  ? 'Deploying a temporary bridge'
-                  : a.march
-                    ? (a.march.length > angle(a.from, a.to) + 0.001 ? 'Detour · ' : 'Moving · ') +
-                      terrain(positionAt(a.march, now - a.at).p)
-                    : 'Moving to destination…'
+              ? sailing
+                ? 'Sailing · Water only'
+                : a.ferry
+                  ? 'Crossing by boat'
+                  : a.march?.bridge
+                    ? 'Deploying a temporary bridge'
+                    : a.march
+                      ? (a.march.length > angle(a.from, a.to) + 0.001 ? 'Detour · ' : 'Moving · ') +
+                        terrain(positionAt(a.march, now - a.at).p)
+                      : 'Moving to destination…'
               : 'Changing sides…'
           : !myTurn()
             ? 'Rival is plotting…'
@@ -1175,17 +1190,19 @@ export async function start(action: boolean) {
                 ? ferry
                   ? 'Boat · Green shows reachable land'
                   : sailing
-                    ? 'Click water or use WASD to sail'
+                    ? touch.matches
+                      ? 'Tap water to sail'
+                      : 'Click water or use WASD to sail'
                     : remaining() <= 0.001
                       ? 'Movement spent · press Fire to open sights'
-                      : world.mobile
+                      : world.mobile || touch.matches
                         ? 'Tap land to move · Fire opens sights'
                         : 'Click or WASD · Q/E fine turn · Shift small steps'
                 : charging
                   ? strength > 0.85 && (tool === 0 || tool === 19)
                     ? 'Overcharge · Orbit range unpredictable'
                     : (throwing ? 'Release to throw · ' : 'Release to fire · ') + tools[tool].desc
-                  : world.mobile
+                  : world.mobile || touch.matches
                     ? 'Drag to aim · Hold for power, release to launch'
                     : 'Drag or WASD to aim · Hold mouse or Space for power',
     )

@@ -1,7 +1,15 @@
 import * as T from 'three'
 import { unit, ll, W, H, Geography } from './geo'
 import { random } from '../sim/bot'
-export async function makeEarth() {
+// Strategy draws both atlas layers. Action draws its own river banks and
+// must never compile the political overlay, regardless of shader formatting.
+const strategyOverlay = `
+  float cartography=texture2D(detail,tc).r-.502;
+  albedo=mix(albedo,vec3(.96,.88,.68),regional*.46*edge(-cartography,.22,clamp(fwidth(cartography)*.6,.01,.16)));
+  albedo=mix(albedo,vec3(.055,.447,.58),(.57+.43*regional)*edge(cartography,.34,clamp(fwidth(cartography)*.6,.01,.14)));
+`
+
+export async function makeEarth(mode: 'strategy' | 'action' = 'strategy') {
   const file = await fetch('/earth.bin')
   if (!file.ok) throw Error('Missing local atlas')
   const bin = await new Response(file.body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
@@ -11,12 +19,13 @@ export async function makeEarth() {
     uv = new Uint16Array(bin, start, 2 * n),
     height = new Uint8Array(bin, start + 4 * n, n)
   const ind = new Uint32Array(bin.slice(start + 5 * n, start + 5 * n + indices * 4))
-  const detail = new T.DataTexture(
-    new Uint8Array(bin, bin.byteLength - 4096 * 2048),
-    4096,
-    2048,
-    T.RedFormat,
-  )
+  const ink = new Uint8Array(bin, bin.byteLength - 4096 * 2048)
+  // Remove border coverage before filtering or generating mipmaps. Each
+  // globe owns its decoded buffer, so Strategy keeps its original atlas.
+  if (mode === 'action') {
+    for (let i = 0; i < ink.length; i++) if (ink[i] < 128) ink[i] = 128
+  }
+  const detail = new T.DataTexture(ink, 4096, 2048, T.RedFormat)
   detail.magFilter = T.LinearFilter
   detail.minFilter = T.LinearMipmapLinearFilter
   detail.generateMipmaps = true
@@ -203,9 +212,7 @@ export async function makeEarth() {
   float gloss=max(.001,dot(waterN,normalize(sun+vec3(0.,0.,1.))));
   vec3 reflection=vec3(.054,.147,.179)*pow(gloss,12.)+vec3(.52,.56,.47)*pow(gloss,144.);
   reflection+=vec3(.011,.062,.071)*(broad.x+.51*swell.z+.26*fine.y);
-  float cartography=texture2D(detail,tc).r-.502;
-  albedo=mix(albedo,vec3(.96,.88,.68),regional*.46*edge(-cartography,.22,clamp(fwidth(cartography)*.6,.01,.16)));
-  albedo=mix(albedo,vec3(.055,.447,.58),(.57+.43*regional)*edge(cartography,.34,clamp(fwidth(cartography)*.6,.01,.14)));
+  ${mode === 'strategy' ? strategyOverlay : ''}
   float mountain=smoothstep(.145,.36,rock)*island;
   float slope=1.-clamp(dot(normal,n),0.,1.);
   float snowline=.701-.0021*lat+.117*slope+.038*(tone-.5);

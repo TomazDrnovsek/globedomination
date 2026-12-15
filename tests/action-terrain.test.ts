@@ -2,6 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
+import { makeEarth } from '../src/render/earth'
+import { paintFaces } from '../src/action/landscape'
 import { Canopy } from '../src/action/canopy'
 import { Vector3 } from 'three'
 import { sculpture } from '../src/action/sculptures'
@@ -21,6 +23,27 @@ import {
   walkMs,
   type Pit,
 } from '../src/action/rules'
+
+test('Action strips every border texel and shader pass, preserving rivers and Strategy', async (t) => {
+  const file = readFileSync('public/earth.bin')
+  t.mock.method(globalThis, 'fetch', async () => new Response(file))
+  const action = await makeEarth('action')
+  const strategy = await makeEarth()
+  const original = strategy.uniforms.detail.value.image.data!
+  const rivers = action.uniforms.detail.value.image.data!
+  assert(original.some((v) => v < 128))
+  assert(original.some((v) => v > 128))
+  assert(rivers.every((v, i) => v === Math.max(128, original[i])))
+  const canopy = new Canopy(gunzipSync(readFileSync('src/action/canopy.bin')))
+  paintFaces(action.earth.material, action.geo, canopy)
+  const shader = action.earth.material.fragmentShader
+  assert(!shader.includes('cartography'))
+  assert.match(shader, /float river=/)
+  assert.match(shader, /float mountain=/)
+  assert.match(shader, /waveBand\(/)
+  assert(rivers.every((v) => v >= 128))
+  assert.match(strategy.earth.material.fragmentShader, /edge\(-cartography/)
+})
 
 test('Forest atlas locates rainforests, northern woodland and deserts on both hemispheres', () => {
   const grid = gunzipSync(readFileSync('src/action/canopy.bin'))
@@ -42,6 +65,17 @@ test('Forest atlas locates rainforests, northern woodland and deserts on both he
     [130, -25],
   ])
     assert.ok(canopy.density(lon, lat) < 0.05)
+  // Visually dense Amazon and Congo cells previously used unrelated noise.
+  for (const [x, y] of [
+    [-65, -4],
+    [-60, -5],
+    [-62, -5],
+    [21, -1],
+    [114, 1],
+  ]) {
+    assert.equal(terrain(place(x, y)), 'Forest')
+  }
+  assert.equal(terrain(place(-100, 36)), 'Plains')
   assert.equal(canopy.density(-180, 62), canopy.density(180, 62))
 })
 
@@ -103,7 +137,7 @@ test('Identical walking distances take progressively longer over rougher ground'
   for (const [lon, lat, kind] of [
     [-100, 36, 'Plains'],
     [6, 22, 'Sand'],
-    [70, 55, 'Forest'],
+    [-65, -4, 'Forest'],
     [16, 21, 'Hills'],
     [86, 28, 'Mountain'],
   ] as const) {

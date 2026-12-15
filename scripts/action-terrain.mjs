@@ -12,6 +12,16 @@ const browser = await chromium.launch({
 const p = await browser.newPage({ viewport: { width: 1280, height: 800 } })
 p.setDefaultTimeout(7500)
 const errors = []
+// Check what WebGL actually receives after every shader customization.
+await p.addInitScript(() => {
+  const proto = WebGL2RenderingContext.prototype
+  const original = proto.shaderSource
+  window.earthShaders = []
+  proto.shaderSource = function (shader, source) {
+    if (source.includes('float aaRiver=')) window.earthShaders.push(source)
+    return original.call(this, shader, source)
+  }
+})
 p.on('pageerror', (e) => {
   errors.push(e.message)
   console.error(e)
@@ -48,6 +58,9 @@ try {
     [35, 32, -4, 1700, 'kibo'],
     [36, -115, 37, 1700, 'arch'],
     [37, -24, 63.4, 1700, 'volcano'],
+    [38, 22, 23, 1400, 'sahara'],
+    [39, 12, 48, 1450, 'europe'],
+    [40, -110, 49, 1460, 'prairies'],
   ]) {
     const game = match(7, 0)
     game.crew[0].at = place(lon, lat)
@@ -160,6 +173,9 @@ try {
   await p.locator('#bearing').fill('1')
   await wait(120)
   assert((await north()) < 3)
+  const shaders = await p.evaluate(() => window.earthShaders.map((s) => /cartography/.test(s)))
+  assert(shaders.length, 'Expected a compiled Action globe')
+  assert(!shaders.some(Boolean), 'Political overlay reached the Action globe')
   assert.deepEqual(errors, [])
   console.log('Verified unlock, cursor, detour, bridge, relief, forest and north wrap')
 } finally {

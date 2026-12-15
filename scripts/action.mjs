@@ -11,6 +11,7 @@ async function join(width, height) {
   const page = await browser.newPage({ viewport: { width, height }, hasTouch: width < 900 })
   page.setDefaultTimeout(11500)
   const frames = []
+  let searches = 0
   page.on('pageerror', (e) => errors.push(String(e)))
   page.on('console', (e) => {
     if (e.type() === 'error') errors.push(e.text())
@@ -19,15 +20,18 @@ async function join(width, height) {
     s.on('framereceived', ({ payload }) => {
       const msg = JSON.parse(payload)
       if (msg.type === 'state') frames.push(msg)
+      if (msg.type === 'search') searches++
     }),
   )
   await page.goto(process.env.URL_GAME || 'http://127.0.0.1:8787/')
   await page.waitForSelector('#action')
+  assert.equal(await page.textContent('#action'), 'Action')
+  assert.equal(await page.textContent('#strategy'), 'Strategy')
   await page.waitForTimeout(2240)
   await page.screenshot({ path: '/tmp/modes-' + width + '.png' })
   await page.click('#action')
   await page.waitForSelector('#solo')
-  return { page, last: () => frames.at(-1) }
+  return { page, last: () => frames.at(-1), searches: () => searches }
 }
 const ready = (p) => p.waitForSelector('#shoot:enabled')
 async function move(p, mobile, game) {
@@ -213,9 +217,44 @@ try {
   await A.click('#net')
   await A.getByText('Practice while searching').click()
   await ready(A)
+  if (process.argv.includes('--full') && !process.env.URL_GAME) {
+    // Drop an unconfirmed guest. The searching player's local turn must
+    // survive the pairing timeout, and the next guest must still match.
+    await A.click('#soldier1')
+    const time = Number(await A.textContent('#secs'))
+    const guest = await browser.newPage()
+    await guest.goto('http://127.0.0.1:8787/?mode=action')
+    await guest.evaluate(
+      () =>
+        new Promise((resolve, reject) => {
+          const ws = new WebSocket('ws://' + location.host + '/action/queue')
+          ws.onmessage = ({ data }) => {
+            if (JSON.parse(data).type === 'offer') resolve(true)
+          }
+          window.setTimeout(() => reject(Error('Missing offer')), 5500)
+        }),
+    )
+    await guest.close()
+    for (let n = 0; n < 220 && a.searches() < 2; n++) await A.waitForTimeout(100)
+    assert.equal(a.searches(), 2)
+    assert(await A.isVisible('#soldier1.chosen'))
+    assert(Number(await A.textContent('#secs')) < time)
+    assert.match(await A.innerText('#info'), /practice.*searching/i)
+    assert(await A.isEnabled('#shoot'))
+    console.log('Action requeued after a failed pairing without resetting practice')
+  }
   await B.click('#net')
   await B.waitForSelector('#arena:not([hidden])', { state: 'attached' })
+  await Promise.all(
+    [A, B].map(async (p) => {
+      await p.waitForSelector('#countdown:visible')
+      assert.match(await p.textContent('#countdown'), /^[123]$/)
+      assert(await p.isDisabled('#shoot'))
+    }),
+  )
   await ready(A)
+  assert(await A.isHidden('#countdown'))
+  await B.waitForSelector('#countdown', { state: 'hidden' })
   assert.equal(a.last().seat, 0)
   assert.deepEqual(a.last().m, b.last().m)
   await A.click('#shoot')

@@ -1,6 +1,20 @@
 // Label connected land runs in the exact coast grid used by the globe.
 // Store only run boundaries, so the room never needs Three.js or the full atlas.
 import { writeFileSync, readFileSync, existsSync } from 'node:fs'
+import { gunzipSync } from 'node:zlib'
+
+// Generate one bit per land-cover cell for both the browser and the room.
+// Keep the full density field for the renderer and use 50% cover for travel.
+function woodland() {
+  const canopy = gunzipSync(readFileSync('src/action/canopy.bin'))
+  if (canopy.length !== 640 * 320) throw Error('Incomplete forest atlas')
+  const mask = Buffer.alloc(canopy.length / 8)
+  for (let i = 0; i < canopy.length; i++) {
+    if (canopy[i] >= 16) mask[i >> 3] |= 1 << (i & 7)
+  }
+  return mask.toString('base64')
+}
+
 // Bake the final sculpted triangles (including authored summits) at half-degree
 // spacing. Quantized heights keep the worker independent of the WebGL renderer.
 function relief(pts, mesh, elev) {
@@ -80,6 +94,7 @@ export function actionLand(grid, w, h, pts, mesh, elev) {
   })
   const file = 'src/action/land.generated.ts'
   const code =
+    "export const woodland = '" + woodland() + "'\n" +
     "export const relief = '" +
     relief(pts, mesh, elev) +
     "'\n" +

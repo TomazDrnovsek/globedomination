@@ -40,8 +40,11 @@ export class Field {
       .projectOnPlane(up)
       .normalize()
     const c = this.camera
-    c.aspect = width / h
-    c.updateProjectionMatrix()
+    // In short landscape windows the Fire control covers the lower
+    // middle. Shift the lens sideways, preserving the horizon and heading.
+    const short = width > h && h < 476
+    const shift = short ? Math.min(82, width * 0.15, (476 - h) * 0.66) : 0
+    c.setViewOffset(width, h, shift, 0, width, h)
     // Keep the formation in the lower third as the camera settles.
     if (!this.elapsed) this.clearance = 0
     this.elapsed += dt
@@ -58,7 +61,8 @@ export class Field {
       .multiplyScalar(level + rise)
       .addScaledVector(forward, -back)
     const right = new T.Vector3().crossVectors(forward, up)
-    const offset = Math.min(0.071, 0.033 * c.aspect)
+    // Pull the vehicle away from the screen edge in narrow portrait.
+    const offset = Math.min(0.071, 0.033 * c.aspect) * T.MathUtils.smoothstep(c.aspect, 0.48, 0.86)
     c.position.addScaledVector(right, offset)
     // A ridge behind the squad can cut across the camera boom. Lift just
     // enough to clear it and ease back down when rotating into open ground.
@@ -191,7 +195,7 @@ export class Field {
     ctx.shadowColor = '#081621'
     ctx.shadowBlur = 4
     ctx.fillStyle = ctx.strokeStyle = aim.power ? '#ffd36e' : '#fffbdd'
-    const ceiling = Math.min(h * 0.26, 135)
+    const ceiling = short ? 69 : Math.min(h * 0.26, 135)
     let last: { x: number; y: number } | undefined
     for (let i = 0; i <= 150; i++) {
       const t = i / 150

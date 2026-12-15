@@ -6,7 +6,7 @@ const browser = await chromium.launch({
   executablePath: process.env.CHROME,
   args: process.env.GPU ? ['--enable-gpu', '--use-angle=metal'] : ['--enable-unsafe-swiftshader'],
 })
-const p = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+const p = await browser.newPage({ hasTouch: true, viewport: { width: 1440, height: 900 } })
 p.setDefaultTimeout(7500)
 const errors = []
 p.on('pageerror', (e) => {
@@ -34,6 +34,21 @@ try {
   await ready()
   await wait(800)
   await snap('opening')
+  const verifyTargets = async () => {
+    const small = await p.locator('#arena button:visible, #arena input:visible').evaluateAll((nodes) =>
+      nodes
+        .filter((b) => {
+          const { width, height } = b.getBoundingClientRect()
+          return width < 43.95 || height < 43.95
+        })
+        .map((b) => b.id),
+    )
+    assert.deepEqual(
+      small,
+      [],
+      'Undersized controls at ' + p.viewportSize().width + ': ' + small.join(', '),
+    )
+  }
   const verifyRack = async () => {
     const fire = await p.locator('#shoot').boundingBox()
     const row = await p.locator('#rack').boundingBox()
@@ -106,20 +121,30 @@ try {
     [390, 844],
     [844, 390],
     [320, 640],
+    [568, 320],
     [1024, 768],
   ]) {
     await p.setViewportSize({ width, height })
     await wait(300)
     await verifyRack()
+    await verifyTargets()
     await snap('layout-' + width)
     await click('kit')
     await p.waitForSelector('#slots.open')
     await wait(250)
+    await verifyTargets()
     await snap('armory-' + width)
     await click('tool8')
     await p.waitForSelector('.quick.chosen:visible')
     assert.match(await p.innerText('.quick.chosen:visible'), /EMP/i)
     assert.equal(await p.locator('.quick:visible').count(), width < 900 ? 4 : 8)
+    await click('shoot')
+    await p.waitForSelector('#arena.field')
+    await verifyTargets()
+    await wait(750)
+    await snap('field-layout-' + width)
+    await click('moveA')
+    await p.waitForSelector('#arena:not(.field)')
   }
   assert.deepEqual(errors, [])
 } finally {

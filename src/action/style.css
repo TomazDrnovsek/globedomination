@@ -1,11 +1,10 @@
 @import '@fontsource/barlow/latin-800-italic.css';
 @import '@fontsource/barlow-condensed/latin-700-italic.css';
-.arcade #lobby small {
-  display: block;
-  text-align: left;
-  font-size: clamp(10px, 1vw, 13px);
-  margin-top: 2px;
-  letter-spacing: 0.07em;
+.arcade #countdown {
+  top: 46%;
+  transform: translate(-50%, -50%);
+  color: #ffda82;
+  font-size: clamp(60px, 16vh, 132px);
 }
 .arcade #lobby:has(#strategy) {
   grid-template-columns: 1fr 1fr;
@@ -452,7 +451,7 @@
 }
 #commandLine button {
   padding: 0 12px;
-  min-height: clamp(36px, 4vh, 46px);
+  min-height: clamp(44px, 4vh, 46px);
   font-size: clamp(14px, 1.08vw, 18px);
   gap: 6px;
 }
@@ -480,7 +479,8 @@
   flex: 1;
   cursor: pointer;
   margin: 0;
-  height: 36px;
+  height: 44px;
+  min-width: 44px;
   --handle: polygon(25% 0, 75% 0, 100% 32%, 100% 68%, 75% 100%, 25% 100%, 0 68%, 0 32%);
   --handle-color: linear-gradient(135deg, #fff1b1 25%, var(--signal) 26% 64%, #e59739 65%);
   appearance: none;
@@ -806,6 +806,7 @@
   --shape: polygon(0 86%, 12% 4%, 14% 0, 86% 0, 88% 4%, 100% 82%, 98% 100%, 2% 100%);
   width: 82%;
   height: calc(86% - 1px);
+  min-height: 44px;
   align-self: end;
   color: #fff9eb;
   border: 0;
@@ -1117,13 +1118,12 @@
   #commandLine button {
     font-size: 12px;
     gap: 4px;
-    min-height: 38px;
   }
   #moveA span {
     display: none;
   }
-  #moveA {
-    min-width: 38px;
+  #arena #moveA {
+    min-width: 44px;
   }
   #lens,
   #arena #options {
@@ -1258,15 +1258,14 @@
     font-size: 10px;
   }
   #deck {
-    --rise: 40px;
+    --rise: 46px;
     --cap: 198px;
     width: 80vw;
     --inset: max(4px, env(safe-area-inset-bottom));
     --bevel: 10px;
   }
   #arena #shoot {
-    height: 38px;
-    min-height: 38px;
+    height: 44px;
     font-size: 18px;
   }
   #arena.field #shoot:not(.charging) {
@@ -1296,7 +1295,6 @@
   }
   #commandLine button {
     font-size: 12px;
-    min-height: 31px;
   }
   #slots {
     max-height: calc(100dvh - 118px);
@@ -1314,7 +1312,7 @@
     width: min(660px, 94vw);
   }
   #teams {
-    --height: 43px;
+    --height: 44px;
     --wing: 2%;
     --flag: 0px;
   }
@@ -1712,11 +1710,6 @@
     padding: 0 7px;
   }
 }
-@media (max-width: 739px) and (orientation: portrait) {
-  #travel #boat {
-    min-height: 35px;
-  }
-}
 .arcade:has(#arena.sailing) #map:not(:active) {
   cursor:
     url('./sail.svg') 2 2,
@@ -1890,6 +1883,7 @@
 }
 #arena #cycleReward {
   margin-top: 5px;
+  min-height: 44px;
   gap: 6px;
 }
 #arena #cycleReward:hover {
@@ -2040,9 +2034,6 @@
   #rewardLimit {
     font-size: 12px;
   }
-  #arena #cycleReward {
-    min-height: 39px;
-  }
   #earned {
     width: min(374px, 61vw);
     top: calc(100% + 32px);
@@ -2123,10 +2114,37 @@
   #lens {
     top: auto;
     bottom: 6px;
-    width: 42px;
+    width: 44px;
     display: grid;
   }
   #lens button {
-    width: 42px;
+    width: 44px;
+  }
+}
+
+/* Fit six 44px squad targets around the clock on narrow phones. */
+@media (max-width: 359px) and (orientation: portrait) {
+  #teams {
+    --wing: 0%;
+    width: 100vw;
+    grid-template-columns: 1fr 48px 1fr;
+  }
+  #teams .squad {
+    padding-inline: 0;
+  }
+  #teams .squad > div {
+    gap: 2px;
+  }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  #aimControls {
+    gap: 6px;
+  }
+}
+
+@media (max-height: 475px) and (orientation: landscape) {
+  #compass {
+    left: calc(100% - 76px);
+    width: 168px;
   }
 }

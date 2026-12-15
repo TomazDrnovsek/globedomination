@@ -52,7 +52,7 @@ const sea = `
 export function oceanSurface(mat: ShaderMaterial) {
   const source = mat.fragmentShader
   const start = source.indexOf('vec3 ocean=normalize(wp);')
-  const end = source.indexOf('float cartography=', start)
+  const end = source.indexOf('float mountain=', start)
   if (start < 0 || end < 0) throw Error('Missing globe water shader')
   mat.fragmentShader = (source.slice(0, start) + sea + source.slice(end))
     .replace('uniform float seaClock;', 'uniform float seaClock;' + waves)

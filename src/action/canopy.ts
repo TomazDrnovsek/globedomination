@@ -23,7 +23,7 @@ export function nearRiver(map: T.DataTexture, lon: number, lat: number, margin: 
 }
 
 // NASA MODIS IGBP land-cover classes averaged into 640 × 320 bins.
-// Keep this display layer independent of the authoritative movement rules.
+// The build also derives the shared movement mask from these same cells.
 export async function loadCanopy() {
   const file = await fetch(new URL('./canopy.bin', import.meta.url))
   if (!file.ok) throw Error('Missing local forest atlas')

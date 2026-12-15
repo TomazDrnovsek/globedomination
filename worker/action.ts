@@ -50,7 +50,7 @@ export class ActionRoom extends DurableObject {
   }
   private start() {
     const r = this.room!
-    r.m = match(crypto.getRandomValues(new Uint32Array(1))[0], Date.now() + 1500)
+    r.m = match(crypto.getRandomValues(new Uint32Array(1))[0], Date.now() + 3000)
     r.started = true
     r.id++
     r.votes = [false, false]
