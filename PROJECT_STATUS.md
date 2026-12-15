@@ -2,7 +2,9 @@
 
 **15 December 2026** · Shared globe and Strategy command cards on `main`. Check the current Git log for later work.
 
-The chooser, both lobbies and both battlefields now use the same sculpted Earth. Strategy retains its borders, routes, teams and real-time controls. Its achievements and cards are part of practice, campaign and online duels. Action rules are unchanged. Deployment and Vercel setup remain with the owner.
+The chooser, both lobbies and both battlefields now use the same sculpted Earth. Strategy retains its borders, routes, teams and real-time controls. Its achievements and cards are part of practice, campaign and online duels. Action rules are unchanged. Leave Vercel setup to the owner.
+
+**First public release.** The owner deployed [Globe Domination](https://globe-domination.globedomination.workers.dev/) on Cloudflare Workers on 15 December 2026 from `867892f`. The two modes have separate public queues. Both players choose the same mode and select **Play Online**. There are no private invites. Leave [future deployments](README.md#deploy-to-cloudflare-workers-free) to the owner.
 
 ## What changed most recently
 
@@ -14,7 +16,7 @@ The chooser, both lobbies and both battlefields now use the same sculpted Earth.
 | `38d2087` | Removed political lines from Action at both data and shader level. Aligned forest travel, fixed failed pairing and improved touch layouts. |
 | `107c6cb` and `50ae032` | Equal mode picker, refreshed animated title, Action parachute Airlift and centered lobby labels. These supersede the older label-removal entry in [the audit](SESSION-AUDIT.md). |
 | `96898a4` | Integrated natural formations into the terrain, grounded scenery, improved forest and village placement, refined steep coasts and kept squads together on small islands. |
-| After `7248b0a` | Shared terrain, scenery, HUD styling, card art and audio. Added Strategy achievements and command cards, updated bot decisions and reran the balance study. |
+| `867892f` | Shared terrain, scenery, HUD styling, card art and audio. Added Strategy achievements and command cards, updated bot decisions and reran the balance study. |
 
 ## Where to work
 
@@ -56,12 +58,14 @@ In another terminal, with Playwright Chromium installed, run `npm run verify:act
 
 **Verification.** Production build, 96 Node tests and both browser suites passed locally. Coverage included both modes, offline practice, handoff, reconnect, Barrage, results, rematches, all six fronts and card use at five viewport sizes. A full two-client Strategy match verified card persistence across reload, use on both clients and reset at rematch. Phones were emulated.
 
+**Live verification.** The public HTML matched the local build. Two isolated Chromium sessions per mode tested practice during search, synchronized starts, commands, reload and results. Strategy finished by surrender. Action also covered a boat crossing, card redemption, sudden death by passing turns, rematch and an Airlift across reconnect. Use the local preview for routine tests to avoid matching real players.
+
 **Balance.** In [2,520 seeded duels](BALANCE.md), bots played 12.1 cards per game on average. Rush won 60.6% of its games, up from 56.3% before cards. The side behind at 120 seconds won 31.1% of games with a deficit. Check early pressure with human players before adjusting rewards.
 
 ## Next review, if requested
 
 1. Compare the same spot from orbit, mid-zoom and field view. Useful locations include Kilimanjaro and the neighboring caldera, Amazon tributaries and clearings, Fuji and Shikoku, and the Utah arch. Inspect tight shorelines for vehicle overhang, steep slopes for contact gaps, and small screens for HUD overlap. The original Mac has local captures under `~/.codex/visualizations/2026/12/15/`. Look for `Action-landscape-zoom.mp4`, `land-tanzania-top.png`, `land-tanzania.png`, `action-centered.png` and `strategy-centered-phone.png`. They are outside Git.
-2. Measure real phone performance, thermal behavior and touch handling before claiming device coverage. Phone layouts so far were emulated. Production traffic, latency and Cloudflare capacity remain untested.
+2. Measure real phone performance, thermal behavior and touch handling before claiming device coverage. Phone layouts so far were emulated. The public checks used two sessions on one Mac. Real cellular latency and capacity under load remain untested.
 3. Keep the limits clear. Starts use regional presets with one close pair. Continent scoring is approximate. Elevation is exaggerated. Narrow channels depend on grid resolution. Flight and tunnel travel use game rules. Individual trees, buildings and mountain faces do not block shots. Match-length presets remain an idea.
 
 ## Starter for a new chat
