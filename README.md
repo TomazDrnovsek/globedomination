@@ -1,6 +1,6 @@
 # Globe Domination
 
-Choose **Strategy** for real-time command or **[Action](ACTION.md)** for a timed, turn-based squad duel. Both share the same miniature Earth. Action includes local pass-and-play, bot practice and online matchmaking. Drag from your soldier to set heading, adjust elevation, then hold and release Fire or Space for power.
+Choose **Strategy** for real-time command or **[Action](ACTION.md)** for a timed, turn-based squad duel. Both share the same miniature Earth. Action includes local pass-and-play, bot practice and online matchmaking. Click land or use WASD to move. Choose a weapon to enter the squad’s 3D view. Drag to turn and tilt, then hold and release Fire or Space for power.
 
 ## Strategy
 

@@ -1,3 +1,4 @@
+import { actionLand } from './action-land.mjs'
 import { fronts } from '../src/sim/fronts.ts'
 import { ridges, ranges } from '../src/sim/ranges.ts'
 import { detail } from './detail.mjs'
@@ -470,3 +471,5 @@ console.log(
     (data.length / 1024).toFixed(0) +
     ' KiB',
 )
+
+actionLand(grid, w, h)

@@ -6,3 +6,5 @@ public/earth.bin
 .dev.vars*
 .DS_Store
 *.log
+
+src/action/land.generated.ts

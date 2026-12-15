@@ -8,6 +8,7 @@ import {
   Swords,
   BookOpen,
   Footprints,
+  Ship,
   LocateFixed,
   Plus,
   Minus,
@@ -25,11 +26,12 @@ import { sound, unlock, mute, muted } from '../ui/audio'
 import { Planet } from './planet'
 import { Link } from './online'
 import {
-  bearingTo,
-  shot,
+  FERRY_RANGE,
+  boatReady,
+  walkMs,
+  impactMs,
   apply,
   role,
-  landing,
   wind,
   unlocked,
   hopRange,
@@ -38,7 +40,6 @@ import {
   expire,
   match,
   names,
-  pitAt,
   robot,
   side,
   squad,
@@ -76,11 +77,11 @@ ${squad
 <div id="panelA">
 <div id="aimControls">
 <label>Heading <output id="heading"></output><input id="bearing" aria-label="Heading" type="range" min="0" max="359" value="90"/></label>
-<label>Angle <output id="degrees"></output><input id="loft" aria-label="Angle" type="range" min="15" max="75" value="45"/></label>
+<label>Angle <output id="degrees"></output><input id="loft" aria-label="Angle" type="range" min="5" max="89" value="45"/></label>
 </div>
-<div id="walkInfo" hidden></div>
+<div id="travel"><div id="walkInfo"></div><button id="boat"><i data-i="ship"></i><span id="boatLabel"></span></button></div>
 <div id="rack">
-<button id="moveA"><i data-i="moveA"></i>Move</button>
+<button id="moveA"><i data-i="moveA"></i><span id="moveText">Move</span></button>
 <div id="slots">${tools.map((u, i) => `<button id="tool${i}" title="${u.desc}"><img alt="">${u.name}<span id="stock${i}"></span></button>`).join('')}</div>
 <button id="kit" aria-expanded="false"><i data-i="kit"></i><span id="kitCount"></span></button>
 <button id="shoot" class="hot">Hold fire</button>
@@ -113,6 +114,7 @@ export async function start(action: boolean) {
     Swords,
     Book: BookOpen,
     MoveA: Footprints,
+    Ship,
     Center: LocateFixed,
     Plus,
     Minus,
@@ -152,7 +154,8 @@ export async function start(action: boolean) {
   const dial = el('bearing') as HTMLInputElement,
     angleBar = el('loft') as HTMLInputElement
   const instructions =
-    'Select a soldier on the globe or the roster. Choose Move and tap the ground, or walk with WASD. The first step commits that soldier. Collect gold crates for supplies. Pick a tool. Drag from your soldier to point it. Adjust heading and angle with the sliders or arrow keys. Hold Fire or Space to build power. Release to launch. Drag elsewhere to orbit and pinch or scroll to zoom. Four more tools unlock each round. Drill the same crater twice with Core Hog to open a tunnel. After 20 turns, everyone loses 10 HP per turn.'
+    'Each turn lasts 45 seconds. Pick a squad, then click land or use WASD to walk. The first step commits that squad. One landing craft per team unlocks in round two for a crossing to another landmass. Choose a weapon to enter field view. Drag to turn and tilt, or use arrows. Hold Fire or Space for power, then release. Map returns to movement. Overcharge a rocket for orbit. Two deep impacts open a tunnel. After 20 turns everyone loses 10 HP per turn.'
+  let ferry = false
   let loft = 45,
     bearing = 90,
     expanded = false,
@@ -187,7 +190,7 @@ export async function start(action: boolean) {
     previous: Match | undefined,
     mode = 'bot',
     unit = 0,
-    tool = 0
+    tool = -1
   let last = performance.now(),
     done = false,
     paused = 0,
@@ -237,9 +240,11 @@ export async function start(action: boolean) {
   const soldier = (i: number) => m.crew[i].at
   let charging: { start: number; source: number | 'space'; turn: number } | undefined
   function lineUp(first = false) {
-    tool = 0
-    loft = 45
-    bearing = 90
+    tool = -1
+    hover = undefined
+    ferry = false
+    loft = 32
+    bearing = m.crew[unit].heading ?? 90
     page = 0
     expanded = false
     charging = undefined
@@ -257,14 +262,20 @@ export async function start(action: boolean) {
     noteEnd = 0
     charging = undefined
     if (!a) return
+    ferry = false
     unit = a.unit
+    if (a.kind !== 'hop') {
+      tool = -1
+      keys.clear()
+      expanded = false
+    }
     if (a.kind === 'fire') {
       expanded = false
       sound('fire')
     }
     if (a.kind === 'hop') {
       if (a.bonus) tell(a.bonus)
-      if (world.zoom > 1.5) world.centerOn(a.to)
+      if (a.ferry) world.centerOn(a.to, 1.15)
     }
   }
   let ready = false
@@ -294,6 +305,7 @@ export async function start(action: boolean) {
     world.setHoles(m)
     prepare()
     if (m.last && m.begins > clock()) changed()
+    else if (m.last && world.focus) world.seek(world.focus, true)
     sound('bell')
   }
   function local(type: string) {
@@ -399,7 +411,7 @@ export async function start(action: boolean) {
     )
   }
   function pick(i: number) {
-    if (!can() || charging || !m.crew[i].hp || side(i) !== m.turn % 2) return
+    if (!can() || charging || tool >= 0 || !m.crew[i].hp || side(i) !== m.turn % 2) return
     if (m.moved !== -1 && i !== unit) {
       tell('Finish with ' + names[unit])
       return
@@ -414,8 +426,11 @@ export async function start(action: boolean) {
   names.forEach((_, i) => (btn('soldier' + i).onclick = () => pick(i)))
   function select(id: number) {
     if (!can() || charging || id >= unlocked(m.turn) || (id >= 0 && !m.ammo[m.turn % 2][id])) return
+    keys.clear()
+    ferry = false
     if (id === -1) world.centerOn(soldier(unit), Math.max(1.8, world.zoom))
     else page = Math.floor(id / 4)
+    hover = undefined
     tool = id
     expanded = false
     noteEnd = 0
@@ -427,19 +442,35 @@ export async function start(action: boolean) {
   btn('kit').onclick = () => {
     if (!charging) expanded = !expanded
   }
-  const remaining = () => Math.max(0, hopRange(unit) - m.spent)
+  btn('boat').onclick = () => {
+    if (!can() || !boatReady(m) || tool >= 0) return
+    ferry = !ferry
+    expanded = false
+    keys.clear()
+    noteEnd = 0
+    world.centerOn(soldier(unit), ferry ? 1.05 : 1.75)
+  }
+  const remaining = () => Math.max(0, (ferry ? FERRY_RANGE : hopRange(unit)) - m.spent)
   function walk(at: V) {
-    const problem = check(m, at, unit, -1)
+    const problem = check(m, at, unit, -1, 45, ferry)
     if (problem) return tell(problem)
-    issue({ unit, turn: m.turn, kind: 'hop', at })
+    if (clock() + walkMs(soldier(unit), at, ferry) > m.until) return tell('Too far for the time left')
+    issue({ unit, turn: m.turn, kind: 'hop', at, ferry })
   }
   const trigger = btn('shoot')
   const power = () =>
-    charging ? Math.max(0.05, Math.min(1, (performance.now() - charging.start) / 1900)) : 0
+    charging ? Math.max(0.05, Math.min(1, ((performance.now() - charging.start) / 2450) ** 1.65)) : 0
+  const quickTool = () =>
+    Math.max(
+      0,
+      tools.findIndex(
+        (_, i) => Math.floor(i / 4) === page && i < unlocked(m.turn) && m.ammo[m.turn % 2][i] !== 0,
+      ),
+    )
   function charge(source: number | 'space') {
     if (!can() || expanded || charging) return
     if (tool < 0) {
-      select(0)
+      select(quickTool())
       return
     }
     charging = { start: performance.now(), source, turn: m.turn }
@@ -478,6 +509,10 @@ export async function start(action: boolean) {
   btn('minusZ').onclick = () => world.smoothZoom(1 / 1.3)
   const map = el('map')
   const pointers = new Map<number, [number, number]>()
+  let hover: [number, number] | undefined
+  map.onpointerleave = () => {
+    hover = undefined
+  }
   let down = [0, 0],
     drag = false,
     aiming = false
@@ -486,34 +521,37 @@ export async function start(action: boolean) {
     return m.crew[i].hp && a.z > 0 && Math.hypot(x - a.x, y - a.y) < Math.max(30, world.r * 0.019)
   }
   map.onpointerdown = (e) => {
+    hover = undefined
     map.setPointerCapture(e.pointerId)
     pointers.set(e.pointerId, [e.clientX, e.clientY])
     drag = pointers.size > 1
     down = [e.clientX, e.clientY]
-    aiming = !drag && can() && tool >= 0 && !!near(unit, e.clientX, e.clientY)
+    aiming = can() && tool >= 0
     if (aiming) {
       world.focus = undefined
       world.zoomMomentum = 0
     }
   }
   map.onpointermove = (e) => {
+    if (!pointers.size && e.pointerType === 'mouse' && tool < 0 && can()) hover = [e.clientX, e.clientY]
     const p = pointers.get(e.pointerId)
     if (!p) return
     const x = e.clientX,
       y = e.clientY
     if (Math.hypot(x - down[0], y - down[1]) > 5) drag = true
-    if (pointers.size === 2) {
+    if (aiming) {
+      if (drag && can() && tool >= 0 && pointers.size === 1 && !expanded) {
+        bearing = (((bearing + (x - p[0]) * (world.mobile ? 0.44 : 0.24)) % 360) + 360) % 360
+        loft = Math.max(5, Math.min(89, loft + (p[1] - y) * 0.18))
+        noteEnd = 0
+      }
+    } else if (pointers.size === 2) {
       const q = Array.from(pointers.values()).find((v) => v !== p)!
       world.zoomBy(
         Math.hypot(x - q[0], y - q[1]) / Math.max(1, Math.hypot(p[0] - q[0], p[1] - q[1])),
         (x + q[0]) / 2,
         (y + q[1]) / 2,
       )
-    } else if (drag && aiming && can() && tool >= 0) {
-      const a = soldier(unit)
-      const direction = world.pick(x, y) ?? world.step(a, x - down[0], down[1] - y, 0.5)
-      bearing = Math.round(bearingTo(a, direction)) % 360
-      noteEnd = 0
     } else if (drag) world.orbit(x - p[0], y - p[1])
     pointers.set(e.pointerId, [x, y])
   }
@@ -530,8 +568,7 @@ export async function start(action: boolean) {
     const x = e.clientX,
       y = e.clientY
     if (tool >= 0) {
-      for (const i of m.crew.keys()) if (side(i) === m.turn % 2 && near(i, x, y)) return pick(i)
-      tell('Drag from ' + names[unit] + ' to aim · Hold Fire and release')
+      tell('Drag left or right to turn · Up or down for angle')
       return
     }
     const p = world.pick(x, y)
@@ -542,14 +579,15 @@ export async function start(action: boolean) {
   }
   map.onwheel = (e) => {
     e.preventDefault()
+    if (tool >= 0 && !world.menu) return
     world.smoothZoom(Math.exp(-e.deltaY * 0.0015), e.clientX, e.clientY)
   }
   function stride() {
-    if (!can() || charging || expanded || !keys.size) return
+    if (!can() || charging || expanded || tool >= 0 || ferry || !keys.size) return
     const x = Number(keys.has('d')) - Number(keys.has('a')),
       y = Number(keys.has('w')) - Number(keys.has('s'))
     if ((x || y) && remaining() > 0.001)
-      walk(world.step(soldier(unit), x, y, Math.min(0.08, 48 / world.r, remaining())))
+      walk(world.step(soldier(unit), x, y, Math.min(0.025, 40 / world.r, remaining())))
   }
   window.onblur = () => {
     keys.clear()
@@ -567,12 +605,14 @@ export async function start(action: boolean) {
     if (e.key === 'Escape') {
       if (charging) charging = undefined
       else if (expanded) expanded = false
+      else if (tool >= 0 && can()) select(-1)
+      else if (ferry) btn('boat').click()
       else pause()
       return
     }
     if (!can()) return
     const k = e.key.toLowerCase()
-    if (/^[wasd]$/.test(k)) {
+    if (/^[wasd]$/.test(k) && tool < 0 && !ferry) {
       keys.add(k)
       if (!e.repeat) stride()
       return
@@ -581,7 +621,7 @@ export async function start(action: boolean) {
       e.preventDefault()
       const delta = (/Up|Right/.test(e.key) ? 1 : -1) * (e.shiftKey ? 5 : 1)
       if (/left|right/.test(k)) bearing = (bearing + delta + 360) % 360
-      else loft = Math.max(15, Math.min(75, loft + delta))
+      else loft = Math.max(5, Math.min(89, loft + delta))
       noteEnd = 0
       return
     }
@@ -612,10 +652,11 @@ export async function start(action: boolean) {
     const active = can(),
       who = m.turn % 2
     const play = m.last
-    const inFlight = play?.kind === 'fire' && now - play.at < (play.exit ? 2360 : 1360)
+    const inFlight = play?.kind === 'fire' && now - play.at < impactMs(play)
     for (const [i, g] of (inFlight && previous ? previous : m).crew.entries()) {
       const b = btn('soldier' + i)
-      b.disabled = !active || !g.hp || side(i) !== who || !!charging || (m.moved >= 0 && m.moved !== i)
+      b.disabled =
+        !active || tool >= 0 || !g.hp || side(i) !== who || !!charging || (m.moved >= 0 && m.moved !== i)
       b.classList.toggle('readout', side(i) !== (mode === 'pass' ? who : online() ? link.seat : 0))
       b.classList.toggle('chosen', i === unit)
       const txt = !g.hp
@@ -636,7 +677,10 @@ export async function start(action: boolean) {
         'team' + i,
         squad[i] + (mode === 'pass' ? '' : (online() ? link.seat : 0) === i ? ' · You' : ' · Rival'),
       )
-    set('secs', anim ? '…' : String(left))
+    set(
+      'secs',
+      anim && play?.kind !== 'hop' ? '…' : String(Math.max(0, Math.ceil((m.until - now) / 1000))),
+    )
     el('watch').classList.toggle('urgent', left < 6 && !anim)
     set(
       'whose',
@@ -649,7 +693,12 @@ export async function start(action: boolean) {
         ? a.kind === 'pass'
           ? 'Turn passed'
           : a.kind === 'hop'
-            ? (a.bonus ?? names[a.unit] + ' moving')
+            ? (a.bonus ??
+              names[a.unit] +
+                (a.ferry ? ' crossing' : ' moving') +
+                ' · ' +
+                Math.ceil((m.begins - now) / 1000) +
+                's')
             : now < m.begins - 1160
               ? names[a.unit] + ' · ' + tools[a.tool].name
               : a.opened
@@ -670,6 +719,16 @@ export async function start(action: boolean) {
               role[unit % 3]
     set('info', searching ? 'Practice · Searching for rival' : text)
     const moving = tool === -1
+    el('lens').hidden = !moving
+    el('travel').hidden = !moving
+    arena.classList.toggle('field', !moving)
+    set('moveText', moving ? 'Move' : 'Map')
+    set(
+      'boatLabel',
+      m.turn < 2 ? 'Boat · Round 2' : !m.boats[who] ? 'Boat used' : ferry ? 'Cancel boat' : 'Boat ×1',
+    )
+    btn('boat').disabled = !active || !boatReady(m) || !!charging || m.spent >= hopRange(unit)
+    btn('boat').classList.toggle('chosen', ferry)
     const strength = power()
     if (!active) charging = undefined
     const limit = unlocked(m.turn)
@@ -679,31 +738,40 @@ export async function start(action: boolean) {
       button.classList.toggle('chosen', j === tool)
       const stock = m.ammo[who][j]
       button.disabled = !active || !!charging || j >= limit || !stock
-      set('stock' + j, j >= limit ? 'R' + (1 + Math.floor(j / 4)) : stock < 0 ? '' : '×' + stock)
+      set('stock' + j, j >= limit ? 'R' + (2 + Math.floor((j - 10) / 2)) : stock < 0 ? '' : '×' + stock)
     }
     btn('kit').disabled = !active || !!charging
-    set('kitCount', expanded ? 'Close' : 'Kit ' + limit)
+    set('kitCount', expanded ? 'Close' : 'All ' + limit)
     btn('kit').setAttribute('aria-expanded', String(expanded))
     el('slots').classList.toggle('open', expanded)
-    btn('moveA').classList.toggle('chosen', moving)
+    btn('moveA').classList.toggle('chosen', moving && !ferry)
     btn('moveA').disabled = !active || !!charging
     trigger.disabled = !active || expanded
     trigger.classList.toggle('charging', !!charging)
     trigger.style.setProperty('--charge', Math.round(strength * 100) + '%')
-    set('shoot', moving ? 'Aim' : charging ? Math.round(strength * 100) + '%' : 'Hold to fire')
+    set(
+      'shoot',
+      moving
+        ? 'Aim ' + tools[quickTool()].name
+        : charging
+          ? Math.round(strength * 100) + '%'
+          : 'Hold to fire',
+    )
     el('aimControls').hidden = moving
     el('walkInfo').hidden = !moving
     if (moving)
       set(
         'walkInfo',
-        Math.round((remaining() / hopRange(unit)) * 100) + '% movement left · Tap ground or use WASD',
+        ferry
+          ? 'Tap another landmass to cross'
+          : Math.round((remaining() / hopRange(unit)) * 100) + '% move · Click land or WASD',
       )
     else {
       dial.disabled = angleBar.disabled = !active
       dial.value = String(bearing)
       angleBar.value = String(loft)
-      set('heading', bearing + '°')
-      set('degrees', loft + '°')
+      set('heading', (Math.round(bearing) % 360) + '°')
+      set('degrees', Math.round(loft) + '°')
     }
     set(
       'hint',
@@ -714,27 +782,46 @@ export async function start(action: boolean) {
           : !myTurn()
             ? 'Rival is plotting…'
             : expanded
-              ? 'Four tools unlock each round'
+              ? 'Choose a weapon · Two more unlock each round'
               : moving
-                ? 'Choose a tool when ready'
+                ? ferry
+                  ? 'One crossing · Uses all remaining movement'
+                  : 'Choose a weapon to enter field view'
                 : charging
-                  ? 'Release to fire · ' + tools[tool].desc
-                  : 'Drag from ' + names[unit] + ' to aim · Hold Fire, then release',
+                  ? strength > 0.85 && (tool === 0 || tool === 19)
+                    ? 'Overcharge · Orbit range unpredictable'
+                    : 'Release to fire · ' + tools[tool].desc
+                  : 'Drag to aim · Hold Fire or Space, then release',
     )
   }
   function frame(time: number) {
     const dt = Math.max(0, Math.min(0.06, (time - last) / 1000))
     last = time
     if (!world.menu) update()
-    world.draw(dt, m, clock(), unit, bearing, previous)
-    if (can()) {
+    const active = can() || !!paused
+    const aim =
+      tool >= 0 && (active || (online() && link.waiting)) ? { tool, loft, power: power() } : undefined
+    world.draw(dt, m, clock(), unit, bearing, previous, aim)
+    if (can() && tool < 0) {
       const from = soldier(unit)
-      if (tool < 0) world.walkGuide(from, remaining())
-      else {
-        const target = shot(from, tool, bearing, loft, power() || 0.48)
-        const end = landing(m, unit, target, tool, loft)
-        world.guide(from, end, loft, power())
-        if (charging && pitAt(m, end)?.through) set('hint', 'Tunnel lined up · Release to fire through')
+      world.walkGuide(from, remaining())
+      if (hover && !expanded) {
+        const p = world.pick(...hover)
+        if (
+          p &&
+          !m.crew.some((_, i) => i !== unit && side(i) === side(unit) && near(i, hover![0], hover![1]))
+        ) {
+          const ms = walkMs(from, p, ferry)
+          const problem =
+            check(m, p, unit, -1, 45, ferry) ||
+            (clock() + ms > m.until ? 'Too far for the time left' : '')
+          world.route(
+            from,
+            p,
+            problem || (ferry ? 'Cross' : 'Walk') + ' · ' + (ms / 1000).toFixed(1) + 's',
+            !problem,
+          )
+        }
       }
     }
     requestAnimationFrame(frame)

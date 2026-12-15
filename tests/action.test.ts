@@ -1,6 +1,11 @@
 import test from 'node:test'
+import { continent } from '../src/action/land'
 import assert from 'node:assert/strict'
 import {
+  trace,
+  rim,
+  pitAt,
+  shot,
   bearingTo,
   match,
   angle,
@@ -42,11 +47,11 @@ function fire(m: Match, tool: number, at: V, unit = 0, loft = 45) {
     ),
   )
 }
-test('Both teams get four tools per round, limited stock and the same turn length', () => {
+test('Both teams get ten starters, then two unlocks per round, limited stock and the same turn length', () => {
   const m = match(83, 100)
   for (let t = 0; t < 10; t++) {
-    assert.equal(unlocked(t), 4 + 4 * Math.floor(t / 2))
-    assert.equal(m.until - m.begins, 25000)
+    assert.equal(unlocked(t), 10 + 2 * Math.floor(t / 2))
+    assert.equal(m.until - m.begins, 45000)
     pass(m)
   }
   assert.equal(m.ammo[0][19], 1)
@@ -63,7 +68,7 @@ test('Movement is incremental, commits a unit and consumes time and distance', (
     apply(m, 0, { kind: 'hop', turn: 0, unit: 0, at: towards(origin, dest, d) }, m.begins)
   assert(step(0.06))
   assert(step(0.12))
-  assert.equal(m.until, 25000)
+  assert.equal(m.until, 45000)
   assert(Math.abs(m.spent - 0.12) < 1e-6)
   assert(check(m, dest, 1, 1))
   assert(!step(hopRange(0) + 0.03))
@@ -99,7 +104,8 @@ test('Two deep hits open opposite ends of a tunnel and a third shot exits on the
   pass(m)
   m.crew[3].at = towards(antipode(entry), spot, 0.29)
   fire(m, 0, entry)
-  assert(angle(m.last!.exit!, antipode(entry)) < 0.00001)
+  assert(angle(m.last!.emergence!, antipode(entry)) < 0.00001)
+  assert(angle(m.last!.exit!, antipode(entry)) > 0.2)
   assert(m.last!.damage[3] > 0)
 })
 test('Reject out of turn, malformed, locked, late and excessive range input', () => {
@@ -113,7 +119,7 @@ test('Reject out of turn, malformed, locked, late and excessive range input', ()
     { turn: -1 },
     { at: [0, 0, 0] as V },
     { unit: 3 },
-    { tool: 8 },
+    { tool: 10 },
     { loft: 0 },
     { loft: Infinity },
     { at: antipode(m.crew[0].at) },
@@ -129,7 +135,7 @@ test('All 20 tools produce the previewed landing and carve the globe', () => {
   assert.equal(tools.length, 20)
   for (const i of tools.keys()) {
     const m = match(99, 0)
-    m.turn = 8
+    m.turn = 10
     const at = towards(m.crew[0].at, m.crew[3].at, 0.79)
     const target = landing(m, 0, at, i, 54)
     fire(m, i, at, 0, 54)
@@ -148,8 +154,75 @@ test('Repeated passes end in a draw and 300 seeded bot duels terminate with vali
       const cmd = robot(g)
       assert(apply(g, g.turn % 2, cmd, g.begins), JSON.stringify({ seed, cmd }))
       assert(g.holes.length <= 96)
+      assert(g.crew.every((u) => !u.hp || (continent(u.at) && !pitAt(g, u.at))))
       assert(g.crew.every((p) => p.hp >= 0 && p.hp <= 100 && p.at.every(Number.isFinite)))
     }
     assert.notEqual(g.result, -2)
   }
+})
+
+test('Water blocks walking and only the single landing craft can cross between separate landmasses', () => {
+  const m = match(158, 0)
+  const from = place(2, 49),
+    at = place(0, 52)
+  m.crew[0].at = from
+  const crossing = { kind: 'hop' as const, unit: 0, turn: 0, at, ferry: true }
+  assert(!apply(m, 0, crossing, 0))
+  pass(m)
+  pass(m)
+  crossing.turn = m.turn
+  assert(!apply(m, 0, { ...crossing, ferry: false }, m.begins))
+  assert(!apply(m, 0, { ...crossing, at: place(0, 50.4) }, m.begins))
+  assert(!apply(m, 0, { ...crossing, at: place(11, 47) }, m.begins))
+  const time = m.begins
+  assert(apply(m, 0, crossing, time))
+  assert(m.begins > time)
+  assert.deepEqual(m.boats, [0, 1])
+  assert.equal(m.spent, hopRange(0))
+  assert(angle(m.crew[0].at, at) < 1e-6)
+  assert(m.last!.ferry)
+  pass(m)
+  pass(m)
+  assert(!apply(m, 0, { ...crossing, turn: m.turn, at: from }, m.begins))
+})
+test('Walk duration is charged to the current turn and cannot go past its deadline', () => {
+  const m = match(12, 0)
+  m.crew[0].at = place(-110, 36)
+  m.crew[3].at = place(-65, -12)
+  const order = { kind: 'hop' as const, unit: 0, turn: 0, at: place(-90, 36) }
+  assert(!apply(m, 0, order, m.until - 20))
+  assert(apply(m, 0, order, 0))
+  assert(m.begins > 2500 && m.begins < 4000)
+  assert(!apply(m, 0, { ...order, at: place(-91, 36) }, m.begins - 1))
+})
+test('Overcharge retains complete orbits on both clients and ends on the simulated impact', () => {
+  for (const tool of [0, 19]) {
+    const m = match(435, 0)
+    m.turn = 10
+    const copy = structuredClone(m)
+    const c = { kind: 'fire' as const, unit: 0, turn: m.turn, tool, loft: 45, power: 1, bearing: 260 }
+    assert(apply(m, 0, c, 0))
+    assert(apply(copy, 0, c, 0))
+    assert.deepEqual(copy, m)
+    const a = m.last!,
+      f = a.flight!
+    assert(f.distance > 4 * Math.PI)
+    assert(f.duration > 4500)
+    assert(angle(trace(a.from, f, Math.PI / f.distance), antipode(a.from)) < 0.05)
+    assert(angle(trace(a.from, f, 1), a.to) < 1e-6)
+    assert(m.begins > f.duration)
+  }
+})
+test('Seeded chipped rims and collision boundaries agree at different bearings', () => {
+  const m = match(159, 0)
+  fire(m, 0, towards(m.crew[0].at, m.crew[3].at, 0.65))
+  const h = m.holes[0]
+  const radii = []
+  for (let a = 0; a < 360; a += 10) {
+    const r = rim(h, (a * Math.PI) / 180)
+    radii.push(r)
+    assert(pitAt(m, shot(h.at, 0, a, 45, (0.99 * r) / reach(0))))
+    assert(!pitAt(m, shot(h.at, 0, a, 45, (1.01 * r) / reach(0))))
+  }
+  assert(Math.max(...radii) - Math.min(...radii) > 0.25 * h.r)
 })

@@ -442,3 +442,95 @@
     font-size: 13px;
   }
 }
+#travel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding-bottom: 6px;
+}
+#travel #walkInfo {
+  margin: 0;
+  padding: 0;
+  min-height: 0;
+}
+#boat {
+  gap: 6px;
+  font: 700 14px var(--head);
+  height: 34px;
+  padding: 0 10px;
+  width: auto;
+}
+#boat svg {
+  height: 17px;
+  width: 17px;
+}
+#boat.chosen {
+  color: var(--ink);
+  background: var(--gold);
+}
+.arcade:has(#arena.field) #map {
+  cursor: crosshair;
+}
+#slots.open {
+  z-index: 3;
+  grid-template-columns: repeat(5, 1fr);
+}
+#slots button {
+  line-height: 1;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+#slots button img {
+  max-height: 30px;
+}
+#rack #shoot {
+  padding-inline: 3px;
+}
+#rack:has(.open) #kit {
+  grid-column: 2/4;
+}
+#rack:has(.open) #shoot {
+  grid-column: 4;
+}
+#arena:has(#slots.open) #info {
+  display: none;
+}
+@media (max-width: 740px) {
+  #travel {
+    gap: 6px;
+  }
+  #travel #walkInfo,
+  #boat {
+    font-size: 12px;
+  }
+  #boat {
+    padding: 0 5px;
+  }
+  #slots.open {
+    grid-template-columns: repeat(4, 1fr);
+  }
+  #rack {
+    grid-template-columns: 1fr 4.65fr 1fr 1.19fr;
+  }
+  #rack #shoot {
+    font-size: 13px;
+  }
+  #slots button img {
+    max-height: 24px;
+  }
+}
+@media (max-height: 540px) {
+  #travel {
+    padding-bottom: 2px;
+  }
+  #boat {
+    height: 27px;
+  }
+  #slots button img {
+    max-height: 18px;
+  }
+  #rack button {
+    font-size: 11px;
+  }
+}
