@@ -61,6 +61,30 @@ try {
   assert.ok(a.frames.at(-1).game.tick > 5)
   console.log('resumed round', a.frames.at(-1).round)
   if (process.argv.includes('--full')) {
+    await A.waitForSelector('#cardToggle', { timeout: 24000 })
+    await B.waitForSelector('#earned')
+    const first = a.frames.at(-1).game.claims[0]
+    assert.equal(first.side, a.frames.at(-1).side)
+    assert.deepEqual(first, b.frames.at(-1).game.claims[0])
+    // Reload with the card still in hand. Spend an order to leave space for
+    // the depot reward, then select the home base for a forest or ridge card.
+    await A.reload()
+    await A.waitForSelector('#cardToggle')
+    await send(A, crimson ? 13 : 1, crimson ? 10 : 4)
+    await A.locator('#schematic button')
+      .nth(crimson ? 13 : 1)
+      .click()
+    await A.click('#cardToggle')
+    await A.waitForSelector('#hand button')
+    await A.waitForTimeout(360)
+    await A.screenshot({ path: '/tmp/strategy-online-hand.png' })
+    await A.click('#hand button')
+    await A.waitForSelector('#cardToggle', { state: 'hidden', timeout: 4500 })
+    await B.waitForTimeout(500)
+    const used = a.frames.at(-1).game.claims[0]
+    assert.ok(used.used >= used.at)
+    assert.deepEqual(used, b.frames.at(-1).game.claims[0])
+    console.log('Card persisted and spent on both clients', used.id)
     await A.waitForSelector('#reply', {
       state: 'attached',
       timeout: a.frames[0].game.limit * 100 + 25000,
@@ -78,6 +102,7 @@ try {
     assert.equal(a.frames.at(-1).round, 2)
     assert.equal(a.frames.at(-1).game.limit, a.frames[0].game.limit)
     assert.equal(a.frames.at(-1).game.front, (a.frames[0].game.front + 1) % 6)
+    assert.deepEqual(a.frames.at(-1).game.claims, [])
     console.log('rematch', a.frames.at(-1).game.tick)
   }
   await A.click('#pause')

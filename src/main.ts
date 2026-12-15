@@ -1,7 +1,12 @@
+import { orderArt } from './render/orderArt'
+import './ui/strategy.css'
+import { strategyCards, strategyMarkup, record } from './ui/strategyCards'
+import { loadCanopy } from './action/canopy'
 import './ui/theme.css'
 import {
   createIcons,
   Swords,
+  Layers,
   Globe2,
   Map as MapIcon,
   Pause,
@@ -31,6 +36,7 @@ import {
 import { makeEarth } from './render/earth'
 import { World } from './render/world'
 const icons = {
+  Cards: Layers,
   Globe: Globe2,
   Map: MapIcon,
   Pause,
@@ -58,6 +64,7 @@ const icons = {
   Atom: Radiation,
   Shield,
 }
+document.getElementById('battle')!.insertAdjacentHTML('beforeend', strategyMarkup)
 createIcons({ icons, nameAttr: 'data-i' })
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 import {
@@ -143,7 +150,10 @@ const rules = `<h2>Field manual</h2>
 <h3>05 &nbsp; Meet on the road</h3>
 <p>Barrage starts where two columns meet. Tap the rival squad to fire. Tap a red shot in flight to block it. Your squad banks two shots and reloads one every 2.6 seconds. Its shield takes 1.6 seconds to recover. These actions cost no orders.</p>
 <p>The clash lasts up to 30 seconds, including two seconds to get ready. Ridges force high arcs and water slows shots. Each hit you lead by weakens the rival squad, up to 25% at four hits. The larger surviving force advances. Hits break a tie. Retreat returns you to the last site if you still own it.</p>
-<p>The match stays live. Tap Map to give orders or Barrage to return. Intercept still works here. A strike on a skirmish hits both squads.</p><p><a href="/terrain.txt" target="_blank" rel="noopener">Terrain credits</a></p>`
+<p>The match stays live. Tap Map to give orders or Barrage to return. Intercept still works here. A strike on a skirmish hits both squads.</p>
+<h3>06 &nbsp; Earn command cards</h3>
+<p>Claim each achievement first to earn its card. Open Cards on the right, then tap a card to play it. Cycle for free. Troops and armor go to a selected, linked site free of suppression. Other cards apply immediately. Each play starts a 12-second cooldown. Cards reset each duel.</p>
+${record()}<p><a href="/terrain.txt" target="_blank" rel="noopener">Terrain credits</a></p>`
 function dialog(html: string, actions: [string, () => void][]) {
   modal.innerHTML = '<div class="scroll">' + html + '</div><footer></footer>'
   for (const [name, fn] of actions) {
@@ -159,7 +169,8 @@ function dialog(html: string, actions: [string, () => void][]) {
   modal.querySelector('.scroll')!.scrollTop = 0
 }
 async function start() {
-  const world = new World(await makeEarth())
+  const world = new World(...(await Promise.all([makeEarth(), loadCanopy()])))
+  orderArt(world)
   type Screen = 'menu' | 'practice' | 'duel'
   let screen: Screen = 'menu',
     g: Game | undefined,
@@ -186,6 +197,10 @@ async function start() {
   }, notice)
   const controls = new Controls(world, command, notice)
   const overview = new Overview(controls)
+  const cards = strategyCards((id) => {
+    if (g && controls.enabled && !drill && !field.active)
+      cards.use(g, side, id, controls.selected, command)
+  }, notice)
   const field = new Skirmish(
     world,
     controls,
@@ -209,7 +224,10 @@ async function start() {
   function selectFront(index: number) {
     chosen = index
     localStorage.setItem('front', String(index))
-    label('campaign', 'Campaign · ' + fronts[index].name + '  ' + wonFronts.size + '/' + fronts.length)
+    set(
+      $('campaign').querySelector('small')!,
+      fronts[index].name + ' · ' + wonFronts.size + '/' + fronts.length,
+    )
   }
   selectFront(chosen)
   $('campaign').onclick = () => {
@@ -238,6 +256,7 @@ async function start() {
   function reset(state: Screen, next?: Game, player: Side = 0) {
     modal.close()
     field.reset()
+    cards.reset(next)
     clearTimeout(noticeTimer)
     $('notice').classList.remove('show')
     drill = false
@@ -596,7 +615,12 @@ async function start() {
           '</p>'
         : '')
     dialog(
-      '<h2>' + (draw ? 'Draw' : won ? 'Victory' : 'Defeat') + '</h2>' + detail + '<p id="reply"></p>',
+      '<h2>' +
+        (draw ? 'Draw' : won ? 'Victory' : 'Defeat') +
+        '</h2>' +
+        detail +
+        record(g, side) +
+        '<p id="reply"></p>',
       [
         [
           screen === 'practice'
@@ -702,6 +726,9 @@ async function start() {
           '<b>' +
           (id ? '◆' : '●') +
           '</b><span>' +
+          '<em>' +
+          (id ? 'Crimson' : 'Ivory') +
+          ' · </em>' +
           txt +
           '</span><div>' +
           g.sites
@@ -719,6 +746,7 @@ async function start() {
       }
     }
     label('timer', format(cd(g.limit)))
+    $('timer').style.setProperty('--time', ((100 * (g.limit - g.tick)) / g.limit).toFixed(2) + '%')
     set($('timer').querySelector('small')!, front.name)
     $('think').hidden = human
     label('think', planning ? 'Resume' : 'Plan')
@@ -878,6 +906,7 @@ async function start() {
     if (noAir || (active && trouble)) btn('commit').disabled = true
     alerts()
     tutorial()
+    cards.render(g, side, selected, controls.enabled, drill || field.active || finished)
   }
   function menu() {
     const search = link.searching

@@ -1,3 +1,4 @@
+import { cardIssue, remaining, targeted } from './medals'
 import { PREP, duration } from './contact'
 import { fronts } from './fronts'
 import {
@@ -91,11 +92,26 @@ export function bot(side: Side, style: Style, seed: number, persona = seed % 3, 
       if (rng() < trait.block + (incoming.nuke ? 0.3 : 0))
         return void order(g, side, { kind: 'block', id: incoming.id })
     }
-    if (fieldOnly || !p.points) return
+    if (fieldOnly) return
     const own = ids.filter((i) => sites[i].owner === side && sites[i].stun <= t)
     const inbound = Array(15).fill(0),
       foes = Array(15).fill(0)
     for (const m of g.armies) (m.side === side ? inbound : foes)[m.route.at(-1)!] += m.count
+    if (g.claims.length && !remaining(g, side)) {
+      for (const c of g.claims) {
+        if (c.side !== side || c.used !== undefined) continue
+        // Use the shared hand to protect bases and outnumbered garrisons first.
+        const score = (i: number) => 2 * foes[i] - sites[i].units + (sites[i].hp ? 30 : 0)
+        const site = targeted(c.id)
+          ? own
+              .filter((site) => !cardIssue(g, side, { kind: 'card', id: c.id, site }))
+              .sort((a, b) => score(b) - score(a))[0]
+          : undefined
+        const card = { kind: 'card' as const, id: c.id, site }
+        if (!cardIssue(g, side, card)) return void order(g, side, card)
+      }
+    }
+    if (!p.points) return
     const exposed = own.find(
       (i) =>
         foes[i] > sites[i].units + inbound[i] - 2 &&

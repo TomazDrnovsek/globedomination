@@ -1,3 +1,8 @@
+import type { Canopy } from '../action/canopy'
+import { Plume } from '../action/plume'
+import { Surface } from '../action/surface'
+import { highlands, paintFaces } from '../action/landscape'
+import { formations } from '../action/formations'
 import * as T from 'three'
 import { Wordmark } from './wordmark'
 import { makeEarth } from './earth'
@@ -72,11 +77,55 @@ export class World {
   lastEvent = 0
   scars: Event[] = []
   focus?: { lon: number; lat: number; zoom: number }
-  constructor(public earth: Awaited<ReturnType<typeof makeEarth>>) {
+  surface: Surface
+  protected plume = new Plume(this.scene)
+  protected clearing = { value: Array.from({ length: 15 }, () => new T.Vector4()) }
+  constructor(
+    public earth: Awaited<ReturnType<typeof makeEarth>>,
+    canopy: Canopy,
+  ) {
     this.scene.add(earth.earth, this.light, new T.HemisphereLight(0xfff9f1, 0x8292bb, 1.67))
     this.models = new Models(this.scene)
     this.mark = new Wordmark(this.scene, earth.uniforms.grid.value)
-    this.minis = new Miniatures(this.scene, earth.geo, earth.mode === 'action')
+    const mat = earth.earth.material
+    this.minis = new Miniatures(this.scene)
+    this.surface = new Surface(highlands(earth.earth.geometry, earth.geo))
+    paintFaces(mat, earth.geo, canopy)
+    formations(this.minis, this.surface, canopy, earth.geo, mat.uniforms.detail.value)
+    // Give sites and squads breathing room without changing the terrain underneath.
+    for (const material of [
+      this.minis.monuments,
+      this.minis.solid,
+      this.minis.regionalMat,
+      this.minis.shade,
+      this.minis.localShade,
+    ]) {
+      const prepare = material.onBeforeCompile.bind(material)
+      material.customProgramCacheKey = () => 'globe-clearing'
+      material.onBeforeCompile = (shader, renderer) => {
+        prepare(shader, renderer)
+        shader.uniforms.clearing = this.clearing
+        shader.uniforms.groundLift = mat.uniforms.relief
+        shader.vertexShader =
+          'uniform float groundLift; uniform vec4 clearing[15];\n' +
+          shader.vertexShader.replace(
+            '#include <project_vertex>',
+            `vec3 root=normalize(instanceMatrix[3].xyz);
+             float clearance=1.;
+             for(int i=0;i<15;i++){
+               vec3 delta=root-clearing[i].xyz;
+               float r=clearing[i].w;
+               clearance=min(clearance,smoothstep(.55*r*r,1.35*r*r+.000001,dot(delta,delta)));
+             }
+             transformed*=clearance;
+             // instanceMatrix stores full relief. Follow the same continuous radial
+             // morph as the terrain even when the canopy itself changes scale.
+             float deltaHeight=(length(instanceMatrix[3].xyz)-1.)*(groundLift-1.);
+             transformed.y+=deltaHeight/max(1e-6,length(instanceMatrix[1].xyz));
+             #include <project_vertex>`,
+          )
+      }
+    }
     this.renderer.setClearColor(0, 0)
     this.resize()
     addEventListener('resize', () => this.resize())
@@ -138,6 +187,8 @@ export class World {
     if (playing) this.frameFront()
     this.lastEvent = 0
     this.scars = []
+    this.plume.hide()
+    for (const c of this.clearing.value) c.setScalar(0)
     this.vx = this.vy = 0
     this.layout()
     this.home(true)
@@ -194,6 +245,7 @@ export class World {
         c.fillRect(x - 1, y - 1, 2, 2)
       }
     }
+    if (this.playing) this.stars()
     if (!this.playing) {
       const radius = this.r / this.zoom
       const glow = c.createRadialGradient(cx, cy, radius * 0.98, cx, cy, radius * 1.26)
@@ -297,6 +349,26 @@ export class World {
       }
     this.lastInput = this.clock
   }
+  private stars() {
+    // The same star field is visible beyond the limb and through Action tunnels.
+    const sky = this.sky.getContext('2d')!,
+      rng = random(4263)
+    sky.save()
+    for (let i = 0; i < (this.w * this.h) / 520; i++) {
+      const x = rng() * this.w,
+        y = rng() * this.h,
+        brightness = rng() ** 6
+      sky.fillStyle = 'rgba(204,236,255,' + (0.13 + 0.83 * brightness) + ')'
+      sky.fillRect(x, y, 1 + brightness, 1 + brightness)
+      if (brightness > 0.86) {
+        sky.globalAlpha = 0.46
+        sky.fillRect(x - 2, y + 0.5, 6, 1)
+        sky.fillRect(x + 0.5, y - 2, 1, 6)
+        sky.globalAlpha = 1
+      }
+    }
+    sky.restore()
+  }
   cameraUpdate() {
     const { camera: c, r, w, h, cx, cy } = this
     unit(this.lon, this.lat, c.position).multiplyScalar(4)
@@ -322,6 +394,12 @@ export class World {
     this.light.position.copy(u.sunView.value).applyQuaternion(c.quaternion)
     const warmth = 0.5 + 0.5 * Math.sin(hour - latitude)
     this.light.color.setRGB(1, 0.79 + 0.16 * warmth, 0.58 + 0.35 * warmth)
+  }
+  clearField(side: number, p: T.Vector3, radius: number) {
+    this.clearing.value[side].set(p.x, p.y, p.z, radius)
+  }
+  ground(p: T.Vector3, size: number) {
+    return 1 + (this.surface.elevation(p) - 1) * this.earth.uniforms.relief.value + size * 0.16
   }
   update(
     dt: number,
@@ -368,10 +446,11 @@ export class World {
     this.ctx.clearRect(0, 0, this.w, this.h)
     if (this.clock < this.freeze && !aim) return
     const { fx, models, earth } = this
-    const relief =
-      earth.mode === 'action'
-        ? 0.83 + 0.17 * T.MathUtils.smoothstep(this.r, 150, 2250)
-        : clamp(0.77 + (this.r - 200) / 1850, 0.69, 1.01)
+    const relief = 0.83 + 0.17 * T.MathUtils.smoothstep(this.r, 150, 2250)
+    if (g) {
+      this.plume.hide()
+      if (formation) for (const c of this.clearing.value) c.setScalar(0)
+    }
     earth.uniforms.relief.value = relief
     this.minis.update(this.clock, battle, this.r, this.camera, dt)
     earth.uniforms.regional.value = this.minis.relief
@@ -447,7 +526,8 @@ export class World {
             if (earth.geo.land(q.lon, q.lat) !== water) break
           }
         }
-        const level = water ? 1.009 : earth.support(p)
+        this.clearing.value[i].set(p.x, p.y, p.z, k * 1.91)
+        const level = water ? 1.009 : this.ground(p, k)
         const deck = water ? 'sea' + (s.hp ? 'Base' : 'Post') + (s.fort ? 'Fort' : '') : ''
         fx.stamp(p, k * 1.38, level - 0.007)
         if (s.ruin) models.put('ruin', 2, p, level - 0.007, size)
@@ -473,7 +553,7 @@ export class World {
             if (earth.geo.land(q.lon, q.lat) !== afloat) break
             troop.lerp(anchors[i], j === 6 ? 1 : 0.4).normalize()
           }
-          const ground = afloat ? 1.006 : earth.support(troop) + 0.003
+          const ground = afloat ? 1.006 : this.ground(troop, k * 0.72)
           models.put(
             afloat ? 'ship' : s.units === 1 ? 'leader' : s.units === 2 ? 'pair' : 'squad',
             s.owner,
@@ -503,7 +583,7 @@ export class World {
           : ship
             ? 0.0015 * Math.sin(phase * 0.3)
             : 0.001 * Math.sin(phase)
-        const ground = ship ? 1.006 : earth.support(v)
+        const ground = ship ? 1.006 : this.ground(v, size)
         const k = size * (m.air ? 0.87 : ship ? 0.82 : 1.04)
         models.put(
           m.air
@@ -527,6 +607,12 @@ export class World {
         )
         fx.stamp(v, k * 0.64, ground - 0.005)
       }
+      for (const c of g.claims) {
+        if (c.used === undefined || c.site === undefined || t < c.used || t >= c.used + 8) continue
+        const f = (t - c.used) / 8
+        const point = v.copy(anchors[c.site]).multiplyScalar(1.035)
+        fx.light.add(point, reduce ? 0.08 : 0.045 + 0.12 * f, 0x6affe1, 1 - f, 3)
+      }
       for (const s of g.shots) {
         const f = (t - s.start) / (s.end - s.start)
         fx.volley(
@@ -544,7 +630,10 @@ export class World {
         }
       }
       for (const e of g.events) {
-        fx.event(e, (t - e.t) / 10)
+        const age = (t - e.t) / 10
+        fx.event(e, age)
+        if (e.kind === 'blast' && age >= 0 && age < 3.2)
+          this.plume.draw(sphere(e, v).toArray(), age / 3.2, fx, clamp(240 / this.r, 0.08, 0.42))
         if (e.id > this.lastEvent) {
           if (t - e.t < 6) sound(e.kind, (this.project(sphere(e, v)).x - this.cx) / this.r)
           if (t - e.t < 6 && e.kind !== 'claim' && e.kind !== 'block') {
@@ -558,8 +647,9 @@ export class World {
       for (const scar of this.scars.slice(-120)) {
         const p = sphere(scar, v),
           r = scar.kind === 'blast' ? 0.096 : 0.035
-        fx.stamp(p, r, 1.011, 0x441d0c)
-        fx.stamp(p, r * 0.72, 1.012)
+        const h = this.ground(p, 0.012)
+        fx.stamp(p, r, h, 0x441d0c)
+        fx.stamp(p, r * 0.72, h + 0.001)
       }
       if (aim && Number.isFinite(aim.p.x))
         fx.volley(anchors[aim.from], sphere(aim.p, dest), 1, aim.big, true, this.camera, this.r)

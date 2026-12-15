@@ -98,6 +98,22 @@ Intensity is 1.55 × (1 − distance from impact / radius), clamped to 0–1. Lo
 
 At a claimed site one third of lost troops rounded down scatter to the adjacent friendly site with the fewest troops if one exists. Scatter arrives after the blast. Remaining losses are removed. Overlapping suppression keeps the later expiry. The lightning mark means a site cannot launch orders, recruit, receive reserves or use its defense bonus. It still fights and accepts reinforcements.
 
+## Achievements and command cards
+
+Each of the 16 achievements has one winner per duel. The first side to qualify gets the matching card. Each side can earn at most one card per 100 ms tick. When both sides qualify for the same capture achievement simultaneously, it remains open. See [the award order](src/sim/medals.ts) for overlapping captures. **How to play** lists the names and conditions. Results show who earned each card and whether they used it.
+
+Open **Cards** on the right. **Next** cycles for free. Select a site first for troops or armor, then tap the card. Other cards apply as soon as you tap. During Barrage, return to **Map** to use cards. Each successful play spends the card, costs no orders and starts a 12-second wait for your whole hand. An invalid play keeps the card. Reconnecting restores the hand and cooldown. A new duel clears both.
+
+| Card | Earn one for each of these achievements | When to play |
+|---|---|---|
+| +1 order | Capture a depot, capture a port, reconnect a cut-off site, or block a Barrage shot | With fewer than three orders |
+| +3 troops | Capture a forest, connect the relay, take a rival site while behind on base HP, or absorb a ground attack with armor | At your linked, unsuppressed site with at most 39 troops |
+| +4 armor | Capture a ridge, capture by airlift, survive a ground breach at a base, or advance after outscoring a rival in Barrage | At your linked, unsuppressed site with at most five armor |
+| Strike −5s | Link seven sites or intercept a strike | While Strike is recharging |
+| Intercept −8s | Destroy a rival base or hit at least ten enemy troops in one strike without losing your own | While Intercept is recharging |
+
+Time reductions stop at ready. Bots earn and play the same cards, prioritizing bases and threatened sites for reinforcement.
+
 ## Timing, victory and rematches
 
 The authoritative simulation advances in 100 ms ticks. It resolves strategic impacts in launch order, route encounters and Barrage hits, simultaneous arrivals, supply, recruitment, order points and victory. Commands take effect in receipt order. Rendering, debris, shake and hit-stop are independent.

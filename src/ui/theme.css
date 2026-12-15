@@ -851,11 +851,6 @@ footer button:first-child {
   #menu .caption {
     display: none;
   }
-  #menu #campaign {
-    font-size: 10px;
-    padding: 0 9px;
-    gap: 6px;
-  }
 }
 @media (min-width: 761px) and (max-width: 1100px) {
   #under {
@@ -902,18 +897,14 @@ footer button:first-child {
   }
 }
 
-#campaign {
-  font: 500 clamp(10px, 1vw, 13px) var(--mono);
-  letter-spacing: 0.045em;
-  justify-content: flex-start;
-  padding: 0 6%;
-  background: #10232ded;
+#campaign span {
+  display: grid;
+  text-align: left;
 }
-#campaign svg:first-child {
-  color: var(--gold);
-}
-#campaign svg:last-child {
-  margin-left: auto;
+#campaign small {
+  color: #ffda92;
+  font: 700 clamp(10px, 1.15vw, 14px)/1.1 var(--head);
+  letter-spacing: 0.06em;
 }
 #frontList {
   display: grid;
@@ -1210,17 +1201,11 @@ footer button:first-child {
     margin: 0;
     gap: 5px;
   }
-  #campaign {
-    font-size: 11px;
-  }
 }
 @media (max-height: 650px) and (orientation: landscape) {
   #lobby {
     gap: 4px;
     margin-top: 2vh;
-  }
-  #campaign {
-    font-size: 10px;
   }
   #tactical {
     left: 8px;

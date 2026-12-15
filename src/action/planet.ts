@@ -1,18 +1,14 @@
 import { squadFooting } from './footing'
 import type { Canopy } from './canopy'
-import { formations } from './formations'
-import { Plume } from './plume'
 import { Weather } from './weather'
 import { flooded } from './climate'
 import { impactAudio } from './sound'
 import { arch, makeBridge, layBridge } from './bridge'
-import { highlands, paintFaces } from './landscape'
 import { cutShader, profile } from './craters'
 import { positionAt, type March } from './march'
 import * as T from 'three'
 import { World, reduce } from '../render/world'
 import { ActionModels, ranks } from './squads'
-import { Surface } from './surface'
 import { transform } from '../render/models'
 import { ll } from '../render/geo'
 import { squadLabel } from './labels'
@@ -21,7 +17,6 @@ import { ActionEffects } from './effects'
 import { Parachute } from './parachute'
 import { Landing } from './landing'
 import { continent } from './land'
-import { random } from '../sim/bot'
 import { cargo, excavation, throat } from './art'
 import {
   scale,
@@ -45,7 +40,6 @@ const vec = (p: V) => new T.Vector3(...p)
 const clamp = T.MathUtils.clamp
 export class Planet extends World {
   override models = new ActionModels(this.scene)
-  surface = new Surface(highlands(this.earth.earth.geometry, this.earth.geo))
   override layout() {
     if (!this.playing) return super.layout()
     const { w, h } = this,
@@ -89,7 +83,6 @@ export class Planet extends World {
   )
   cuts = Array.from({ length: 96 }, () => new T.Vector4())
   field = new Field()
-  private plume = new Plume(this.scene)
   private bridge = makeBridge()
   private crossing?: March
   private weather: Weather
@@ -114,7 +107,6 @@ export class Planet extends World {
   }
   private actionFx = new ActionEffects(this.scene, this.fx)
   private pulse = this.ring.bind(this)
-  private clearing = { value: Array.from({ length: 12 }, () => new T.Vector4()) }
   private shafts = { value: Array.from({ length: 48 }, () => new T.Vector4()) }
   private shaftCount = { value: 0 }
   profiles = Array.from({ length: 96 }, () => new T.Vector3())
@@ -134,13 +126,11 @@ export class Planet extends World {
   private original: T.Matrix4[][]
 
   constructor(atlas: World['earth'], canopy: Canopy) {
-    super(atlas)
+    super(atlas, canopy)
     const mat = atlas.earth.material
     mat.uniforms.cuts = { value: this.cuts }
     mat.uniforms.profiles = { value: this.profiles }
-    paintFaces(mat, atlas.geo, canopy)
     this.weather = new Weather(mat)
-    formations(this.minis, this.surface, canopy, atlas.geo, mat.uniforms.detail.value)
     mat.uniforms.countCuts = this.cutCount
     mat.fragmentShader =
       'uniform vec4 cuts[96]; uniform vec3 profiles[96]; uniform int countCuts;\n' +
@@ -175,66 +165,9 @@ export class Planet extends World {
         }`,
         )
     }
-    // Give moving squads breathing room without changing the terrain underneath.
-    for (const material of [
-      this.minis.monuments,
-      this.minis.solid,
-      this.minis.regionalMat,
-      this.minis.shade,
-      this.minis.localShade,
-    ]) {
-      const prepare = material.onBeforeCompile.bind(material)
-      material.customProgramCacheKey = () => 'action-clearing'
-      material.onBeforeCompile = (shader, renderer) => {
-        prepare(shader, renderer)
-        shader.uniforms.clearing = this.clearing
-        shader.uniforms.groundLift = mat.uniforms.relief
-        shader.vertexShader =
-          'uniform float groundLift; uniform vec4 clearing[12];\n' +
-          shader.vertexShader.replace(
-            '#include <project_vertex>',
-            `vec3 root=normalize(instanceMatrix[3].xyz);
-             float clearance=1.;
-             for(int i=0;i<12;i++){
-               vec3 delta=root-clearing[i].xyz;
-               float r=clearing[i].w;
-               clearance=min(clearance,smoothstep(.55*r*r,1.35*r*r+.000001,dot(delta,delta)));
-             }
-             transformed*=clearance;
-             // instanceMatrix stores full relief. Follow the same continuous radial
-             // morph as the terrain even when the canopy itself changes scale.
-             float deltaHeight=(length(instanceMatrix[3].xyz)-1.)*(groundLift-1.);
-             transformed.y+=deltaHeight/max(1e-6,length(instanceMatrix[1].xyz));
-             #include <project_vertex>`,
-          )
-      }
-    }
     this.source = this.minis.packs.map((p) => p.items)
     this.original = this.source.map((items) => items.slice())
     this.reset(false)
-  }
-  override backdrop() {
-    super.backdrop()
-    if (!this.playing) return
-    // Draw distant stars on the actual sky layer, visible beyond the limb
-    // and through either entrance whenever the camera clears the walls.
-    const sky = this.sky.getContext('2d')!,
-      rng = random(4263)
-    sky.save()
-    for (let i = 0; i < (this.w * this.h) / 520; i++) {
-      const x = rng() * this.w,
-        y = rng() * this.h,
-        brightness = rng() ** 6
-      sky.fillStyle = 'rgba(204,236,255,' + (0.13 + 0.83 * brightness) + ')'
-      sky.fillRect(x, y, 1 + brightness, 1 + brightness)
-      if (brightness > 0.86) {
-        sky.globalAlpha = 0.46
-        sky.fillRect(x - 2, y + 0.5, 6, 1)
-        sky.fillRect(x + 0.5, y - 2, 1, 6)
-        sky.globalAlpha = 1
-      }
-    }
-    sky.restore()
   }
   icons() {
     const scene = new T.Scene(),

@@ -1,5 +1,6 @@
 import './ui/theme.css'
 import './ui/modes.css'
+import './ui/rewards.css'
 import { identify } from './ui/modes'
 const mode = new URLSearchParams(location.search).get('mode')
 identify(mode)

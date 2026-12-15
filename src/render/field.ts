@@ -66,7 +66,8 @@ export class Field {
     const x = -direction * (this.span + size * (arrival + leaving * 1.5))
     const y = -direction * this.offset
     const base = this.locate(x, y, this.start[side])
-    const level = w.earth.support(base)
+    const level = w.ground(base, size)
+    w.clearField(side, base, size * 2.45)
     let hit = Infinity
     for (const r of b.rounds)
       if (r.side !== side && !r.blocked && t >= r.end) hit = Math.min(hit, t - r.end)
@@ -82,7 +83,7 @@ export class Field {
       const q = ll(p)
       const atSea = w.earth.geo.openWater(q.lon, q.lat)
       const type = atSea ? 'ship' : i === 5 ? 'carrier' : i === 0 ? 'leader' : i % 2 ? 'guard' : 'scout'
-      const h = atSea ? 1.006 : w.earth.support(p)
+      const h = atSea ? 1.006 : w.ground(p, size)
       const falling = i === casualty && hit <= 12 && !reduce
       const down = falling ? T.MathUtils.smoothstep(hit, 0, 5) : 0
       const scale =

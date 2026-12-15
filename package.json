@@ -12,7 +12,7 @@
     "balance": "node --import tsx scripts/balance.ts",
     "deploy": "npm run build && wrangler deploy",
     "verify:action": "node scripts/modes.mjs && node scripts/title.mjs && node scripts/action-airlift.mjs && node scripts/action-input.mjs && node scripts/action-hud.mjs && node scripts/action-special.mjs && node scripts/action-terrain.mjs && node scripts/action.mjs --full",
-    "verify:browser": "node scripts/controls.mjs && node scripts/recovery.mjs && node scripts/playtest.mjs && node scripts/skirmish.mjs && node scripts/route-duel.mjs && node scripts/campaign.mjs"
+    "verify:browser": "node scripts/strategy-cards.mjs && node scripts/controls.mjs && node scripts/recovery.mjs && node scripts/playtest.mjs && node scripts/skirmish.mjs && node scripts/route-duel.mjs && node scripts/campaign.mjs"
   },
   "dependencies": {
     "@fontsource/anton": "^5.3.1",

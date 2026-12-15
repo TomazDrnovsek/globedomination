@@ -1,15 +1,9 @@
 import { honors, cardName, cardPlayed } from './honors'
 import { names, squad, side, type Match } from './rules'
 import { rewardArt } from './rewardArt'
-import { awardAudio } from './sound'
+import { awardAudio } from '../ui/mixer'
 
-export const cardsMarkup = `
-<aside id="rewards" aria-label="Earned rewards" hidden>
-  <div id="rewardLimit" hidden>Used · Next turn</div>
-  <div id="hand"></div>
-  <button id="cycleReward" aria-label="Show next reward" hidden><span></span><i data-i="next"></i></button>
-</aside>`
-
+export { cardsMarkup } from '../ui/hand'
 export function rewards(use: (id: number) => void) {
   const tray = document.querySelector<HTMLElement>('#rewards')!
   const hand = document.querySelector<HTMLDivElement>('#hand')!

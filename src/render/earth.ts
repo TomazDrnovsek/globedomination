@@ -1,16 +1,14 @@
 import * as T from 'three'
 import { unit, ll, W, H, Geography } from './geo'
 import { random } from '../sim/bot'
-// Strategy draws both atlas layers. Action draws its own river banks and
-// must never compile the political overlay, regardless of shader formatting.
+// Both modes draw the same river banks. Only Strategy compiles the border pass.
 const strategyOverlay = `
   float cartography=texture2D(detail,tc).r-.502;
   albedo=mix(albedo,vec3(.96,.88,.68),regional*.46*edge(-cartography,.22,clamp(fwidth(cartography)*.6,.01,.16)));
-  albedo=mix(albedo,vec3(.055,.447,.58),(.57+.43*regional)*edge(cartography,.34,clamp(fwidth(cartography)*.6,.01,.14)));
 `
 
 export async function makeEarth(mode: 'strategy' | 'action' = 'strategy') {
-  const file = await fetch(mode === 'action' ? '/action-earth.bin' : '/earth.bin')
+  const file = await fetch('/action-earth.bin')
   if (!file.ok) throw Error('Missing local atlas')
   const bin = await new Response(file.body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
   const [n, indices] = new Uint32Array(bin, 0, 2),
@@ -70,14 +68,9 @@ export async function makeEarth(mode: 'strategy' | 'action' = 'strategy') {
   indexed.setAttribute('position', new T.BufferAttribute(verts, 3))
   indexed.setAttribute('uv', new T.BufferAttribute(uv, 2, true))
   indexed.setAttribute('elevation', new T.BufferAttribute(height, 1, true))
-  if (mode === 'action') {
-    const startOfRock = start + 5 * n + indices * 4
-    if (ink.byteOffset - startOfRock !== n * 4) throw Error('Incomplete Action terrain')
-    indexed.setAttribute(
-      'strata',
-      new T.BufferAttribute(new Uint8Array(bin, startOfRock, n * 4), 4, true),
-    )
-  }
+  const startOfRock = start + 5 * n + indices * 4
+  if (ink.byteOffset - startOfRock !== n * 4) throw Error('Incomplete relief atlas')
+  indexed.setAttribute('strata', new T.BufferAttribute(new Uint8Array(bin, startOfRock, n * 4), 4, true))
   indexed.setIndex(new T.BufferAttribute(ind, 1))
   const geom = indexed.toNonIndexed(),
     rng = random(8822)
@@ -220,7 +213,6 @@ export async function makeEarth(mode: 'strategy' | 'action' = 'strategy') {
   float gloss=max(.001,dot(waterN,normalize(sun+vec3(0.,0.,1.))));
   vec3 reflection=vec3(.054,.147,.179)*pow(gloss,12.)+vec3(.52,.56,.47)*pow(gloss,144.);
   reflection+=vec3(.011,.062,.071)*(broad.x+.51*swell.z+.26*fine.y);
-  ${mode === 'strategy' ? strategyOverlay : ''}
   float mountain=smoothstep(.145,.36,rock)*island;
   float slope=1.-clamp(dot(normal,n),0.,1.);
   float snowline=.701-.0021*lat+.117*slope+.038*(tone-.5);
@@ -231,6 +223,7 @@ export async function makeEarth(mode: 'strategy' | 'action' = 'strategy') {
   granite=mix(granite,vec3(.595,.687,.748),.38*(1.-smoothstep(.0,.09,abs(rock-snowline))));
   vec3 stone=mix(granite,vec3(.852,.907,.98),snow);
   albedo=mix(albedo,stone,mountain);
+  ${mode === 'strategy' ? strategyOverlay : ''}
   float l=clamp(dot(mix(normal,n,.026+.21*island+.71*mountain),sun),-.42,1.);
   float weather=sin(21.*wp.y+7.*wp.x+seaClock*.034)+cos(16.*wp.z-12.*wp.x-seaClock*.047)+band;
   float shade=.83+.17*smoothstep(-1.73,.27,weather);

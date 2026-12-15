@@ -70,9 +70,10 @@ export class Plume {
     this.color.setRGB(heat, 0, 0)
     c.setColorAt(c.count++, this.color)
   }
-  draw(at: V, f: number, fx: Effects) {
+  draw(at: V, f: number, fx: Effects, scale = 1) {
     const cloud = this.cloud
     cloud.visible = true
+    cloud.scale.setScalar(scale)
     cloud.count = 0
     cloud.position.fromArray(at)
     cloud.quaternion.setFromUnitVectors(up, cloud.position)
@@ -114,33 +115,35 @@ export class Plume {
       const d = (0.11 + 0.59 * Math.sqrt(f)) * (0.96 + 0.12 * Math.sin(i * 7) + 0.09 * Math.cos(i * 2))
       const q = this.particle
         .set(Math.sin(a) * d, 0.045 + 0.028 * Math.sin(a * 7) - d * d * 0.5, Math.cos(a) * d)
+        .multiplyScalar(scale)
         .applyQuaternion(cloud.quaternion)
         .add(cloud.position)
       fx.haze.add(
         q,
-        (0.22 + 0.07 * Math.sin(a)) * (1 - 0.46 * f),
+        (0.22 + 0.07 * Math.sin(a)) * (1 - 0.46 * f) * scale,
         i % 3 ? 0xb59076 : 0x705349,
         0.6 * fade,
         1,
       )
       if (!reduce) {
-        fx.light.add(q, 0.19, 0xff8425, 0.25 * heat)
+        fx.light.add(q, 0.19 * scale, 0xff8425, 0.25 * heat)
         const b = (0.16 + 0.38 * Math.abs(Math.sin(i))) * growth
         q.set(
           Math.sin(a) * b,
           0.055 + (0.17 + 0.37 * Math.abs(Math.cos(i * 7))) * Math.sin(f * Math.PI) - b * b * 0.5,
           Math.cos(a) * b,
         )
+          .multiplyScalar(scale)
           .applyQuaternion(cloud.quaternion)
           .add(cloud.position)
-        fx.light.add(q, 0.017 + 0.009 * Math.sin(i * 6), 0xffbc53, heat)
+        fx.light.add(q, (0.017 + 0.009 * Math.sin(i * 6)) * scale, 0xffbc53, heat)
       }
     }
     this.puff(0, 0, top, 0.64 * spread, 0.8, heat)
     cloud.instanceMatrix.needsUpdate = true
     cloud.instanceColor!.needsUpdate = true
-    this.center.copy(cloud.position).multiplyScalar(1 + top * 0.73)
-    fx.light.add(this.center, 1.35, 0xff821b, heat * fade * (reduce ? 0.21 : 0.7))
-    if (!reduce) fx.light.add(cloud.position, 2.4, 0xffe6a8, 1 - smooth(f, 0, 0.2))
+    this.center.copy(cloud.position).multiplyScalar(1 + top * 0.73 * scale)
+    fx.light.add(this.center, 1.35 * scale, 0xff821b, heat * fade * (reduce ? 0.21 : 0.7))
+    if (!reduce) fx.light.add(cloud.position, 2.4 * scale, 0xffe6a8, 1 - smooth(f, 0, 0.2))
   }
 }

@@ -1,3 +1,4 @@
+import { claim, captureMedals, playCard, type Card, type Claim } from './medals'
 import { crossing } from './terrain'
 // Fixed 100 ms ticks. Coordinates are theater units, independent of the projection.
 export type Side = 0 | 1
@@ -28,7 +29,7 @@ export interface Site {
 export type Move = { kind: 'move'; from: number; to: number; count: number; air?: boolean }
 export type Fire = { kind: 'fire'; from: number; target: Point; nuke: boolean }
 export type Order =
-  FieldOrder | Move | Fire | { kind: 'fort'; from: number } | { kind: 'block'; id: number }
+  Card | FieldOrder | Move | Fire | { kind: 'fort'; from: number } | { kind: 'block'; id: number }
 interface Flight {
   id: number
   side: Side
@@ -64,6 +65,7 @@ export interface Game {
   reports: Report[]
   armies: Army[]
   shots: Shot[]
+  claims: Claim[]
   events: Event[]
   result: null | Side | -1
   reason: string
@@ -90,6 +92,7 @@ export function game(front = 0, limit = END): Game {
     reports: [],
     armies: [],
     shots: [],
+    claims: [],
     events: [],
     result: null,
     reason: '',
@@ -185,12 +188,17 @@ export function order(g: Game, side: Side, c: Order): string {
   if (!c || g.result !== null) return 'Battle closed'
   const p = g.players[side],
     t = g.tick
-  if (c.kind === 'barrage' || c.kind === 'withdraw' || c.kind === 'deflect')
-    return fieldOrder(g, side, c)
+  if (c.kind === 'card') return playCard(g, side, c)
+  if (c.kind === 'barrage' || c.kind === 'withdraw' || c.kind === 'deflect') {
+    const issue = fieldOrder(g, side, c)
+    if (!issue && c.kind === 'deflect') claim(g, side, 'block')
+    return issue
+  }
   if (c.kind === 'block') {
     const i = g.shots.findIndex((s) => s.id === c.id && s.side !== side)
     if (i < 0 || g.shots[i].end - t > INTERCEPT || p.block > t)
       return p.block > t ? 'Intercept recharging' : 'No incoming strike'
+    claim(g, side, 'intercept')
     event(g, 'block', side, g.shots[i].target)
     g.shots.splice(i, 1)
     p.block = t + 350
@@ -330,6 +338,7 @@ function explode(g: Game, shot: Shot) {
   }
   for (const b of g.contacts) for (const { army: m } of b.teams) strikeArmy(m, b)
   for (const m of g.armies) if (!m.air) strikeArmy(m, position(m, g.tick))
+  if (losses[other(side)] >= 10 && !losses[side]) claim(g, side, 'precision')
 }
 function arrive(g: Game, i: number, white: number, red: number) {
   const s = g.sites[i],
@@ -408,26 +417,34 @@ export function tick(g: Game) {
   if (g.shots.length) g.shots = g.shots.filter((s) => s.end > t)
   meet(g)
   if (g.contacts.length || g.reports.length) resolveContacts(g)
+  for (const r of g.reports) {
+    if (r.at === t && r.advance !== -1 && r.scores[r.advance] > r.scores[other(r.advance)])
+      claim(g, r.advance, 'advance')
+  }
   let check = false
   if (g.armies.length) {
+    const flights = new Set<number>()
     const arrivals = new Map<number, [number, number]>()
     for (const m of g.armies) {
       if (!m.count) continue
       const leg = m.arrivals.indexOf(t) + 1
       if (leg && (t === m.end || g.sites[m.route[leg]].owner !== m.side)) {
         const dest = m.route[leg]
+        if (m.air) flights.add(dest * 2 + m.side)
         if (!arrivals.has(dest)) arrivals.set(dest, [0, 0])
         arrivals.get(dest)![m.side] += m.count
         m.count = 0
       }
     }
     g.armies = g.armies.filter((m) => m.count > 0)
-    for (const [i, [w, r]] of arrivals) {
-      arrive(g, i, w, r)
+    if (arrivals.size) {
+      const before = g.sites.map((s) => ({ ...s }))
+      for (const [i, [w, r]] of arrivals) arrive(g, i, w, r)
       check = true
+      supply(g)
+      captureMedals(g, before, flights)
     }
   }
-  if (check) supply(g)
   if (t % 50 === 0) recruit(g)
   if (t % REGEN === 0) for (const p of g.players) p.points = Math.min(3, p.points + 1)
   if (check || t === g.limit) {

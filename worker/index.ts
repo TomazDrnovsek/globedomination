@@ -98,7 +98,12 @@ interface RecordState {
   gone: number[]
 }
 export class Duel extends DurableObject<Env> {
-  private state = this.ctx.storage.kv.get<RecordState>('room')
+  private state = this.restoreRoom()
+  private restoreRoom() {
+    const room = this.ctx.storage.kv.get<RecordState>('room')
+    if (room) room.g.claims ??= []
+    return room
+  }
   private loop?: ReturnType<typeof setInterval>
   async prepare(keys: string[]) {
     if (this.state) return

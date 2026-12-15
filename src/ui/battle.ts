@@ -176,6 +176,7 @@ export class Controls {
   private task: 'orbit' | 'order' | 'pinch' | 'select' = 'orbit'
   private touch = new Map<number, Point>()
   private last = 0
+  private dockTop = Infinity
   private pinch = 0
   private dragging = false
   private startNode = -1
@@ -188,6 +189,12 @@ export class Controls {
     private send: (c: Order) => void,
     private notice: (s: string) => void,
   ) {
+    const dock = document.getElementById('commands')!
+    const measure = () => {
+      this.dockTop = dock.getBoundingClientRect().top
+    }
+    new ResizeObserver(measure).observe(dock)
+    addEventListener('resize', measure)
     const el = w.hud
     el.oncontextmenu = (e) => {
       e.preventDefault()
@@ -401,6 +408,7 @@ export class Controls {
     const c = w.ctx,
       pos = anchors.map((p) => w.project(p))
     const small = w.w < 600 || w.h < 540
+    const dockTop = this.dockTop
     const end = this.pointer ? this.pick(this.pointer) : this.destination
     const path = selected >= 0 && mode === 'move' ? route(g, this.side, selected, end) : []
     const armyColors = [ivory, red]
@@ -435,7 +443,11 @@ export class Controls {
       const l = c.measureText(s).width / 2 + 8
       c.fillStyle = bg
       c.beginPath()
-      c.roundRect(p.x - l, p.y - 11, l * 2, 22, 4)
+      c.moveTo(p.x - l + 5, p.y - 11)
+      c.lineTo(p.x + l, p.y - 11)
+      c.lineTo(p.x + l - 5, p.y + 11)
+      c.lineTo(p.x - l, p.y + 11)
+      c.closePath()
       c.fill()
       c.fillStyle = ivory
       c.fillText(s, p.x, p.y)
@@ -555,7 +567,18 @@ export class Controls {
       else c.roundRect(-r, -r, r * 2, r * 2, 5)
       c.lineWidth = base ? 2.5 : 1.6
       c.strokeStyle = team === 1 ? '#ffc2ad' : color
-      c.fillStyle = i === selected ? gold : team === 1 ? '#bf1c35' : team === 0 ? ivory : '#11252dcc'
+      const face = c.createLinearGradient(0, -r, 0, r)
+      const [top, bottom] =
+        i === selected
+          ? ['#fff0af', gold]
+          : team === 1
+            ? ['#ef4e39', '#90152e']
+            : team === 0
+              ? ['#fffef2', '#efdbb3']
+              : ['#2b505b', '#0a2230']
+      face.addColorStop(0, top)
+      face.addColorStop(1, bottom)
+      c.fillStyle = face
       c.fill()
       c.stroke()
       c.shadowBlur = 0
@@ -589,9 +612,14 @@ export class Controls {
         c.stroke()
       }
       if (name || (text && (!small || w.zoom > 1.26 || site.fort || (!site.supplied && team >= 0)))) {
+        const below = r + (base ? 26 : 18)
+        const caption = (name ? places[i][0] + ' · ' : '') + text
+        // At the southern edge, tuck a label beside its token above the command bar.
+        const lateral = y + below + 12 > dockTop
+        const dx = (x > w.cx ? -1 : 1) * (r + 15 + c.measureText(caption).width / 2)
         tag(
-          { x: 0, y: r + (base ? 26 : 18) },
-          (name ? places[i][0] + ' · ' : '') + text,
+          lateral ? { x: dx, y: 0 } : { x: 0, y: below },
+          caption,
           team >= 0 && !site.supplied ? '#aa3926' : type === 'Relay' ? '#83501a' : '#071822e3',
         )
       }

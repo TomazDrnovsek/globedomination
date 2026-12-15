@@ -34,13 +34,24 @@ test('Action strips every border texel and shader pass, preserving rivers and St
   t.mock.method(globalThis, 'fetch', async (path: string) => new Response(readFileSync('public' + path)))
   const action = await makeEarth('action')
   const strategy = await makeEarth()
+  assert.deepEqual(
+    strategy.earth.geometry.attributes.strata.array,
+    action.earth.geometry.attributes.strata.array,
+  )
+  paintFaces(
+    strategy.earth.material,
+    strategy.geo,
+    new Canopy(gunzipSync(readFileSync('src/action/canopy.bin'))),
+  )
+  assert.match(strategy.earth.material.fragmentShader, /waveBand\(/)
+  assert.match(strategy.earth.material.fragmentShader, /float river=/)
   const original = strategy.uniforms.detail.value.image.data!
   const rivers = action.uniforms.detail.value.image.data!
   assert(original.some((v) => v < 128))
   assert(original.some((v) => v > 128))
-  assert(rivers.every((v, i) => v === Math.max(128, original[i])))
   const canopy = new Canopy(gunzipSync(readFileSync('src/action/canopy.bin')))
   paintFaces(action.earth.material, action.geo, canopy)
+  assert(rivers.every((v, i) => v === Math.max(128, original[i])))
   const shader = action.earth.material.fragmentShader
   assert(!shader.includes('cartography'))
   assert.match(shader, /float river=/)
@@ -293,7 +304,7 @@ test('Relief and ground contacts survive zoom and keep named formations on the t
   assert(at(86.93, 27.99) > 1.06, 'Himalayan summit')
   assert(at(138.73, 35.36) > 1.035, 'Fuji')
   assert(at(37.36, -3.07) > 1.04, 'Kibo')
-  const minis = new Miniatures(new Scene(), geo, true)
+  const minis = new Miniatures(new Scene())
   formations(minis, surface, canopy, geo, uniforms.detail.value)
   const natural = [
     'rock',
