@@ -3,54 +3,56 @@
 // Positions are analytic between inputs. A lost key-up expires automatically.
 import { clamp, interpolate, other, points, type Army, type Game, type Point, type Side } from './game'
 
-export const CONTACT = 260,
-  PREP = 20,
-  RELOAD = 26,
-  DASH = 43,
-  RADIUS = 12,
-  WIDTH = 18
-export const SPRINT = 4,
-  STEP = 0.86,
-  LEASE = 12
+export const CONTACT = 300,
+  PREP = 15,
+  DASH = 32,
+  SPRINT = 3,
+  STEP = 0.69,
+  LEASE = 10,
+  WIDTH = 11,
+  RADIUS = 6,
+  GRENADE = 64,
+  MAG = 8,
+  RELOAD = 14
 export type Spot = { x: number; z: number }
 export type FieldOrder =
   | { kind: 'withdraw'; id: number }
   | { kind: 'run'; id: number; dx: number; dz: number }
   | { kind: 'dash'; id: number; dx: number; dz: number }
-  | ({ kind: 'lob'; id: number; lift: number } & Spot)
-type Column = {
+  | { kind: 'burst'; id: number; z: number; h: number }
+  | { kind: 'grenade'; id: number; z: number; h: number }
+export type Round = Spot & {
+  from: Spot
+  side: Side
+  start: number
+  end: number
+  grenade: boolean
+  h: number
+  blocked: boolean
+  damage?: number
+}
+type Column = Spot & {
   army: Army
   leg: number
   back: number
   past: number
-  x: number
-  z: number
   dx: number
   dz: number
   sprint: boolean
   moved: number
-  fire: number
   dash: number
   leave: number
-}
-export type Volley = {
-  side: Side
-  start: number
-  end: number
-  x: number
-  z: number
-  from: Spot
-  lift: number
-  power: number
-  loss?: number
-  protected?: boolean
+  score: number
+  ready: number
+  rounds: number
+  grenade: number
 }
 export interface Contact extends Point {
   id: number
   start: number
   end: number
   teams: [Column, Column]
-  volleys: Volley[]
+  shots: Round[]
 }
 export type Report = Point & {
   seq: number
@@ -59,23 +61,27 @@ export type Report = Point & {
   advance: Side | -1
   left: number[]
   fallen: number[]
+  scores: number[]
 }
-export const onHalf = (x: number, side: Side) => (side ? clamp(x, 58, 90) : clamp(x, 10, 42))
-export const power = (n: number, lift: number) =>
-  1 + Math.min(4, Math.ceil(n / 9)) + Math.round(lift * 2)
-export const airTime = (from: Spot, target: Spot, lift: number) =>
-  5 + Math.round(0.075 * Math.hypot(target.x - from.x, target.z - from.z) + 7 * lift)
-export function fieldPos(col: Column, tick: number): Spot {
-  const d = clamp(tick - col.moved, 0, col.sprint ? SPRINT : LEASE) * (col.sprint ? 3.6 : STEP)
-  return { x: onHalf(col.x + d * col.dx, col.army.side), z: clamp(col.z + d * col.dz, -WIDTH, WIDTH) }
+// Local scene coordinates are abstract game units. Each runner has an open
+// strip of ground. The two central obstacles are shared by physics and art.
+export const coverZ = [-7.8, 7.8],
+  MID = 18,
+  COVER_RADIUS = 2.3
+export function fieldPos(c: Column, t: number): Spot {
+  const time = clamp(t - c.moved, 0, c.sprint ? SPRINT : LEASE)
+  const d = c.sprint ? 5.7 * (1 - (1 - time / SPRINT) ** 2) : STEP * time
+  return {
+    x: clamp(c.x + d * c.dx, c.army.side ? 24 : 3, c.army.side ? 33 : 12),
+    z: clamp(c.z + d * c.dz, -WIDTH, WIDTH),
+  }
 }
-export const moving = (c: Column, t: number) => {
-  const a = fieldPos(c, t),
-    b = fieldPos(c, t + 0.1)
-  return a.x !== b.x || a.z !== b.z
+export const activeBoost = (c: Column, t: number) => c.sprint && t < c.moved + SPRINT
+export function obstacle(from: Spot, to: Spot) {
+  const u = (MID - from.x) / (to.x - from.x)
+  const z = from.z + (to.z - from.z) * u
+  return coverZ.some((a) => Math.abs(a - z) < COVER_RADIUS) ? { x: MID, z } : null
 }
-export const cover = (p: Spot) => Math.hypot(Math.min(p.x, 100 - p.x) - 16, Math.abs(p.z) - 11) <= 6
-
 export function fieldOrder(g: Game, side: Side, c: FieldOrder) {
   const b = g.contacts.find((b) => b.id === c.id)
   if (!b) return 'Contact ended'
@@ -88,46 +94,83 @@ export function fieldOrder(g: Game, side: Side, c: FieldOrder) {
     return ''
   }
   const pos = fieldPos(team, t)
-  if (c.kind !== 'lob') {
-    if (!Number.isFinite(c.dx) || !Number.isFinite(c.dz) || Math.abs(c.dx) > 1 || Math.abs(c.dz) > 1)
-      return 'Invalid movement'
-    const d = Math.hypot(c.dx, c.dz)
-    if (team.sprint && t < team.moved + SPRINT) return 'Dodging'
-    if (c.kind === 'dash' && (d < 0.01 || t < team.dash)) return 'Dodge recovering'
-    team.x = pos.x
-    team.z = pos.z
-    team.sprint = c.kind === 'dash'
-    team.dx = c.dx / (team.sprint ? d : Math.max(1, d))
-    team.dz = c.dz / (team.sprint ? d : Math.max(1, d))
-    team.moved = t
-    if (team.sprint) team.dash = t + DASH
+  if (c.kind === 'burst' || c.kind === 'grenade') {
+    if (
+      !Number.isFinite(c.z) ||
+      Math.abs(c.z) > WIDTH + 4 ||
+      !Number.isFinite(c.h) ||
+      c.h < 0 ||
+      c.h > 6
+    )
+      return 'Aim inside the scene'
+    if (t < b.start + PREP) return 'Get ready'
+    const grenade = c.kind === 'grenade'
+    if (t < (grenade ? team.grenade : team.ready)) return 'Recovering'
+    const foe = fieldPos(b.teams[other(side)], t)
+    const target = { x: foe.x, z: c.z }
+    const hit = grenade ? null : obstacle(pos, target)
+    const end =
+      t + (grenade ? 13 : Math.max(2, Math.round(Math.hypot(target.x - pos.x, c.z - pos.z) * 0.14)))
+    if (end > b.end) return 'Too late to land'
+    b.shots.push({
+      from: pos,
+      side,
+      start: t,
+      end,
+      ...(hit ?? target),
+      h: grenade ? 0 : c.h,
+      blocked: !!hit,
+      grenade,
+    })
+    if (grenade) team.grenade = t + GRENADE
+    else {
+      team.rounds = (team.rounds + 1) % MAG
+      team.ready = t + (team.rounds === 0 ? RELOAD : 3)
+    }
     return ''
   }
-  if (t < team.fire) return 'Reloading'
-  if (
-    !Number.isFinite(c.lift) ||
-    c.lift < 0 ||
-    c.lift > 1 ||
-    !Number.isFinite(c.x) ||
-    !Number.isFinite(c.z) ||
-    Math.abs(c.z) > WIDTH ||
-    onHalf(c.x, other(side)) !== c.x
-  )
-    return 'Aim on the opposing side'
-  const end = t + airTime(pos, c, c.lift)
-  if (end > b.end) return 'Too late to land'
-  b.volleys.push({
-    side,
-    start: t,
-    end,
-    x: c.x,
-    z: c.z,
-    from: pos,
-    lift: c.lift,
-    power: power(team.army.count, c.lift),
-  })
-  team.fire = t + RELOAD
+  if (!Number.isFinite(c.dx) || !Number.isFinite(c.dz) || Math.abs(c.dx) > 1 || Math.abs(c.dz) > 1)
+    return 'Invalid movement'
+  if (activeBoost(team, t)) return 'Dodging'
+  const d = Math.hypot(c.dx, c.dz)
+  if (c.kind === 'dash' && (d < 0.01 || t < team.dash)) return 'Dodge recovering'
+  team.x = pos.x
+  team.z = pos.z
+  team.sprint = c.kind === 'dash'
+  team.dx = c.dx / (team.sprint ? d : Math.max(1, d))
+  team.dz = c.dz / (team.sprint ? d : Math.max(1, d))
+  team.moved = t
+  if (team.sprint) team.dash = t + DASH
   return ''
+}
+
+function contest(b: Contact, t: number) {
+  for (const s of b.shots) {
+    if (t !== s.end) continue
+    const target = fieldPos(b.teams[other(s.side)], t)
+    // Swept volume along the forward axis. Strafing and height set accuracy,
+    // movement in depth changes travel time and escapes a delayed grenade.
+    const d = Math.hypot(s.z - target.z, Math.max(0, Math.abs(s.h - 1.6) - 0.95))
+    s.damage = s.blocked
+      ? 0
+      : s.grenade
+        ? Math.round(
+            18 * clamp((RADIUS - Math.hypot(s.x - target.x, s.z - target.z)) / (RADIUS - 1.6), 0, 1),
+          )
+        : d < 0.46
+          ? 6
+          : d < 1.04
+            ? 4
+            : 0
+    b.teams[s.side].score += s.damage
+  }
+  while (b.shots.length && b.shots[0].end < t - 15) b.shots.shift()
+}
+
+// Compare total damage only after the exchange. A decisive round cannot
+// erase the strategic value of sending a bigger column.
+export function penalty(n: number, lead: number) {
+  return Math.min(Math.floor(n / 4), Math.round(n * clamp(lead / 48, 0, 1) * 0.25))
 }
 
 function legAt(m: Army, t: number) {
@@ -136,7 +179,7 @@ function legAt(m: Army, t: number) {
   return i
 }
 function column(m: Army, leg: number, fraction: number, t: number): Column {
-  const x = m.side ? 75 : 25
+  const x = m.side ? 27 : 9
   const duration = m.arrivals[leg] - (leg ? m.arrivals[leg - 1] : m.start)
   return {
     army: m,
@@ -149,7 +192,10 @@ function column(m: Army, leg: number, fraction: number, t: number): Column {
     dz: 0,
     sprint: false,
     moved: t,
-    fire: t + PREP,
+    score: 0,
+    ready: t,
+    rounds: 0,
+    grenade: t,
     dash: t,
     leave: 0,
   }
@@ -161,9 +207,9 @@ function begin(g: Game, a: Army, i: number, b: Army, j: number, fraction: number
     ...interpolate(points[u.back], points[v.back], fraction),
     id: ++g.id,
     start: g.tick,
+    shots: [],
     end: Math.min(g.limit, g.tick + CONTACT),
     teams: a.side === 0 ? [u, v] : [v, u],
-    volleys: [],
   })
 }
 // Find the precise intersection rather than relying on army centers sharing a tick.
@@ -251,23 +297,17 @@ export function resolveContacts(g: Game) {
   const t = g.tick
   for (let i = g.contacts.length - 1; i >= 0; i--) {
     const b = g.contacts[i]
-    for (const s of b.volleys) {
-      if (s.end !== t) continue
-      const target = b.teams[other(s.side)]
-      const at = fieldPos(target, t)
-      const distance = Math.hypot(at.x - s.x, at.z - s.z)
-      s.protected = cover(at)
-      s.loss = Math.min(
-        target.army.count,
-        Math.round(s.power * (s.protected ? 0.5 : 1) * clamp((RADIUS - distance) / 9, 0, 1)),
-      )
-      target.army.count -= s.loss
-    }
+    if (t > b.start) contest(b, t)
     const [a, d] = b.teams
     const retreat = (c: Column) => !!c.leave && c.leave <= t
     if (t < b.end && a.army.count && d.army.count && !retreat(a) && !retreat(d)) continue
+    const diff = a.score - d.score
+    const fallen = [penalty(a.army.count, -diff), penalty(d.army.count, diff)]
+    a.army.count -= fallen[0]
+    d.army.count -= fallen[1]
     const value = (c: Column) => (retreat(c) ? 0 : c.army.count)
-    const advance = value(a) === value(d) ? -1 : value(a) > value(d) ? 0 : 1
+    const margin = value(a) - value(d) || (value(a) > 0 ? diff : 0)
+    const advance = margin === 0 ? -1 : margin > 0 ? 0 : 1
     g.reports.push({
       seq: ++g.id,
       id: b.id,
@@ -276,9 +316,8 @@ export function resolveContacts(g: Game) {
       at: t,
       advance,
       left: b.teams.map((c) => c.army.count),
-      fallen: b.teams.map((_, side) =>
-        b.volleys.reduce((n, s) => n + (s.side !== side ? s.loss || 0 : 0), 0),
-      ),
+      fallen,
+      scores: [a.score, d.score],
     })
     release(g, a, advance === 0)
     release(g, d, advance === 1)

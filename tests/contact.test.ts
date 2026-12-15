@@ -11,7 +11,7 @@ import {
   type Side,
   type Order,
 } from '../src/sim/game'
-import { CONTACT, PREP, RELOAD, fieldPos, cover, airTime } from '../src/sim/contact'
+import { CONTACT, PREP, WIDTH, STEP, fieldPos, penalty, MAG, RELOAD, coverZ } from '../src/sim/contact'
 
 function advance(g: Game, n: number) {
   while (n-- > 0) tick(g)
@@ -122,67 +122,102 @@ test('reinforcement joins a held edge once. A global strike hits both columns bu
   assert.equal(g.sites[0].hp, 20)
   assert.deepEqual(g.events.at(-1)?.losses, [9, 8, 0])
 })
-test('reject forged, wrong-side, late, duplicate and out-of-bounds inputs without spending orders', () => {
+test('reject forged, duplicate and out-of-bounds inputs without spending orders', () => {
   const g = collide(),
     id = g.contacts[0].id
-  const shot = { kind: 'lob' as const, id, x: 75, z: 0, lift: 1 }
-  assert.ok(order(g, 0, shot))
-  advance(g, PREP)
+  const dash = { kind: 'dash' as const, id, dx: 1, dz: 0 }
   const before = structuredClone(g)
   for (const cmd of [
-    { ...shot, id: id + 1 },
-    { ...shot, x: 42 },
-    { ...shot, x: NaN },
-    { ...shot, lift: -0.1 },
-    { ...shot, lift: Infinity },
-    { ...shot, lift: '1' },
-    { kind: 'dash', id, x: 68 },
+    { ...dash, id: id + 1 },
+    { ...dash, dz: NaN },
+    { ...dash, dx: 0 },
+    { ...dash, dx: 2 },
+    { ...dash, dx: '1' },
+    { kind: 'lob', id, z: 1, held: 5 },
   ]) {
     assert.ok(order(g, 0, cmd as Order))
   }
-  assert.ok(order(g, 1, shot))
   assert.deepEqual(g, before)
-  assert.equal(order(g, 0, shot), '')
-  assert.ok(order(g, 0, shot))
-  assert.equal(g.contacts[0].teams[0].fire, g.tick + RELOAD)
+  assert.equal(order(g, 0, dash), '')
+  assert.ok(order(g, 0, dash))
   assert.deepEqual(g.players, before.players)
-  advance(g, CONTACT - PREP - 15)
+  advance(g, CONTACT)
+  assert.ok(order(g, 0, dash))
+})
+test('damage flips a close fight with deterministic replay but cannot erase a column', () => {
+  for (const [a, d, expected] of [
+    [10, 12, 0],
+    [1, 30, 1],
+    [1, 1, 0],
+  ]) {
+    const g = collide(a, d),
+      b = g.contacts[0]
+    const copy = structuredClone(g)
+    for (const state of [g, copy])
+      while (state.contacts.length) {
+        order(state, 0, { kind: 'burst', id: b.id, z: 0, h: 1.55 })
+        tick(state)
+      }
+    assert.deepEqual(g, copy)
+    const result = g.reports[0]
+    assert.equal(result.advance, expected)
+    assert.ok(result.scores[0] >= 48)
+    assert.deepEqual(result.left, [a, d - Math.floor(d / 4)])
+    assert.equal(g.armies.length, 2)
+  }
+  for (let n = 1; n < 80; n++) assert.ok(penalty(n, 100) <= n / 4)
+})
+test('validate aim, travel, reload and simultaneous hits', () => {
+  const g = collide(),
+    b = g.contacts[0]
+  const shot = { kind: 'burst' as const, id: b.id, z: 0, h: 1.5 }
+  advance(g, PREP)
+  for (const cmd of [
+    { ...shot, z: -17 },
+    { ...shot, h: NaN },
+    { ...shot, z: Infinity },
+    { ...shot, h: 7 },
+  ]) {
+    assert.ok(order(g, 0, cmd))
+  }
+  for (let i = 0; i < MAG; i++) {
+    for (const side of [0, 1] as const) {
+      assert.equal(order(g, side, shot), '')
+      assert.ok(order(g, side, shot))
+      assert.equal(b.teams[side].score, i * 6)
+    }
+    advance(g, 3)
+  }
+  assert.equal(b.teams[0].ready - g.tick, RELOAD - 3)
   assert.ok(order(g, 0, shot))
-})
-test('timed dodges evade a shot, precision can overturn numbers, and snapshots replay identically', () => {
-  const g = collide(9, 12),
-    b = g.contacts[0],
-    id = b.id
-  advance(g, PREP)
-  assert.equal(order(g, 0, { kind: 'lob', id, x: 75, z: 0, lift: 1 }), '')
-  assert.equal(order(g, 1, { kind: 'lob', id, x: 25, z: 0, lift: 1 }), '')
-  advance(g, 9)
-  assert.equal(order(g, 0, { kind: 'dash', id, dx: 0, dz: 1 }), '')
-  assert.ok(order(g, 0, { kind: 'dash', id, dx: 1, dz: 0 }))
-  assert.equal(fieldPos(b.teams[0], g.tick + 5).z, 14.4)
-  const restored = JSON.parse(JSON.stringify(g))
-  advance(g, 15)
-  assert.deepEqual(
-    b.volleys.map((v) => v.loss),
-    [4, 0],
-  )
+  advance(g, RELOAD - 3)
+  assert.equal(order(g, 0, { ...shot, h: 5 }), '')
   advance(g, b.end - g.tick)
-  assert.equal(g.reports[0].advance, 0)
-  assert.deepEqual(g.reports[0].left, [9, 8])
-  advance(restored, g.tick - restored.tick)
-  assert.deepEqual(g, restored)
-})
-test('simultaneous elimination leaves no armies and the duel continues', () => {
-  const g = collide(1, 1),
-    id = g.contacts[0].id
-  advance(g, PREP)
-  for (const side of [0, 1] as const)
-    assert.equal(order(g, side, { kind: 'lob', id, x: side ? 25 : 75, z: 0, lift: 0 }), '')
-  advance(g, 13)
-  assert.deepEqual(g.reports[0].left, [0, 0])
+  assert.deepEqual(g.reports[0].scores, [48, 48])
   assert.equal(g.reports[0].advance, -1)
-  assert.equal(g.armies.length, 0)
-  assert.equal(g.result, null)
+})
+test('cover stops shots, thrown grenades clear it and a dodge can avoid the blast', () => {
+  for (const dodge of [true, false]) {
+    const g = collide(),
+      b = g.contacts[0],
+      z = coverZ[0]
+    b.teams.forEach((c) => (c.z = z))
+    advance(g, PREP)
+    const shot = { kind: 'grenade' as const, id: b.id, z, h: 1.5 }
+    assert.equal(order(g, 0, { ...shot, kind: 'burst' }), '')
+    assert.ok(b.shots[0].blocked)
+    assert.equal(order(g, 0, shot), '')
+    assert.ok(order(g, 0, shot))
+    advance(g, 5)
+    assert.equal(b.teams[0].score, 0)
+    if (dodge) {
+      assert.equal(order(g, 1, { kind: 'dash', id: b.id, dx: 0, dz: 1 }), '')
+      advance(g, 3)
+      assert.equal(order(g, 1, { kind: 'run', id: b.id, dx: 0, dz: 1 }), '')
+      advance(g, 5)
+    } else advance(g, 8)
+    assert.equal(b.teams[0].score, dodge ? 0 : 18)
+  }
 })
 test('two lanes resolve separately and a global intercept needs no site', () => {
   const g = march()
@@ -218,12 +253,12 @@ test('steering is normalized, stops on lost input and never crosses bounds', () 
     b = g.contacts[0],
     id = b.id,
     col = b.teams[0]
-  const run = { kind: 'run' as const, id, dx: 1, dz: 1 }
+  const run = { kind: 'run' as const, id, dx: -1, dz: 1 }
   for (const dx of [1.01, Infinity, NaN]) assert.ok(order(g, 0, { ...run, dx }))
   assert.equal(order(g, 0, run), '')
   advance(g, 10)
   const pos = fieldPos(col, g.tick)
-  assert.ok(Math.abs(Math.hypot(pos.x - 25, pos.z) - 8.6) < 1e-8)
+  assert.ok(Math.abs(Math.hypot(pos.x - 9, pos.z) - STEP * 10) < 1e-8)
   assert.deepEqual(fieldPos(col, g.tick + 2), fieldPos(col, g.tick + 200))
   advance(g, 2)
   assert.equal(order(g, 0, { ...run, dx: 0, dz: 0 }), '')
@@ -232,20 +267,10 @@ test('steering is normalized, stops on lost input and never crosses bounds', () 
   assert.deepEqual(fieldPos(col, g.tick), at)
   assert.equal(order(g, 0, { kind: 'dash', id, dx: 0, dz: 1 }), '')
   advance(g, 4)
-  assert.equal(fieldPos(col, g.tick).z, 18)
+  assert.ok(fieldPos(col, g.tick).z > at.z)
+  advance(g, 4)
+  assert.equal(order(g, 0, { kind: 'run', id, dx: 0, dz: 1 }), '')
+  advance(g, 10)
+  assert.equal(fieldPos(col, g.tick).z, WIDTH)
   assert.ok(order(g, 0, { kind: 'dash', id, dx: 1, dz: 0 }))
-})
-test('using cover halves the hit and closing distance cuts flight time', () => {
-  const g = collide(),
-    b = g.contacts[0],
-    id = b.id
-  assert.equal(order(g, 1, { kind: 'run', id, dx: 1, dz: 1 }), '')
-  advance(g, PREP)
-  const near = fieldPos(b.teams[1], g.tick)
-  assert.ok(cover(near))
-  assert.ok(airTime({ x: 42, z: 0 }, near, 1) < airTime({ x: 10, z: 0 }, near, 1))
-  assert.equal(order(g, 0, { kind: 'lob', id, ...near, lift: 1 }), '')
-  advance(g, 20)
-  assert.equal(b.volleys[0].protected, true)
-  assert.equal(b.volleys[0].loss, 3)
 })

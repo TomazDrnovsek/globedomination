@@ -1,3 +1,4 @@
+import { ridges, major } from '../src/sim/ranges.ts'
 import { detail } from './detail.mjs'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { gzipSync } from 'node:zlib'
@@ -116,51 +117,6 @@ for (let i = 0; i < sz; i++) {
   const value = Math.min(127, Math.floor(4 * distance))
   grid[i] = grid[i] ? 128 + value : 127 - value
 }
-// Width in degrees and relative crest height. Secondary chains break the long ridges.
-const ridges = [
-  [3.1, 1, 65, 35, 73, 37, 77, 32, 84, 29, 91, 28, 96, 29, 99, 26, 102, 25],
-  [5, 0.63, 70, 37, 83, 34, 93, 33, 99, 35, 103, 30],
-  [2.5, 0.87, 67, 34, 73, 39, 80, 42, 88, 43, 91, 48, 98, 50],
-  [2, 0.7, 95, 22, 101, 17, 100, 10],
-  [2, 0.54, 108, 32, 114, 29, 119, 27],
-  [1.8, 0.7, 129, 32, 135, 35, 140, 38, 144, 44],
-  [2, 0.53, 120, 54, 130, 57, 139, 62, 151, 62, 161, 65],
-  [1.65, 0.88, 5, 44, 7, 46, 10, 47, 14, 47, 16, 48],
-  [1, 0.55, -2, 43, 1, 42.5, 3, 42.7],
-  [1.2, 0.53, 10, 44, 13, 42, 16, 38],
-  [1.5, 0.56, 16, 49, 22, 49, 25, 47, 24, 45, 19, 44, 16, 46],
-  [1.65, 0.83, 37, 45, 42, 43, 48, 41],
-  [1.8, 0.6, 27, 38, 35, 40, 41, 39, 45, 37, 50, 33, 56, 28],
-  [1.9, 0.65, 48, 39, 53, 36, 61, 36, 67, 34],
-  [1.4, 0.51, 33, 29, 36, 22, 43, 14],
-  [2.4, 0.68, -10, 30, -5, 32, 1, 35, 8, 35],
-  [1.4, 0.5, -9, 41, -5, 40, -2, 38],
-  [2, 0.55, 5, 59, 9, 62, 15, 66, 21, 69, 26, 70],
-  [1.3, 0.46, 56, 52, 59, 59, 60, 67],
-  [2.2, 0.68, 39, 14, 37, 9, 36, 3, 37, -3, 34, -9, 34, -17],
-  [1.9, 0.6, 30, 3, 29, -5, 27, -10],
-  [2.4, 0.46, 18, -34, 27, -32, 30, -28, 31, -23],
-  [2, 0.37, 11, 24, 17, 20, 20, 18],
-  [
-    2.6, 0.95, -71, 10, -75, 6, -78, 0, -78, -8, -72, -15, -67, -21, -70, -30, -70, -39, -73, -46, -70,
-    -55,
-  ],
-  [2, 0.78, -64, -18, -65, -24, -67, -31],
-  [2, 0.6, -74, 9, -83, 9, -87, 14, -95, 17, -100, 20],
-  [
-    3.3, 0.88, -105, 20, -109, 29, -110, 36, -106, 40, -113, 45, -117, 52, -126, 57, -140, 62, -149, 63,
-    -157, 61,
-  ],
-  [2, 0.74, -117, 33, -120, 38, -122, 43, -122, 49, -131, 55],
-  [1.8, 0.48, -85, 34, -80, 39, -75, 44, -67, 47],
-  [3, 0.77, -48, 61, -43, 67, -31, 73, -25, 80],
-  [2.4, 0.55, 143, -38, 149, -33, 151, -27, 146, -18],
-  [1.4, 0.84, 167, -46, 172, -42, 176, -38],
-  [2, 0.73, 134, -4, 143, -6, 149, -7],
-  [2, 0.6, 99, 5, 102, 0, 106, -7, 115, -8, 122, -8],
-  [3, 0.83, -60, -65, -71, -72, -87, -78],
-  [4, 0.7, 162, -71, 168, -78, 175, -83],
-]
 for (const [width, peak, ...path] of ridges) {
   for (let j = 2; j < path.length; j += 2) {
     const [a, b, c, d] = path.slice(j - 2, j + 2),
@@ -190,7 +146,7 @@ for (const [width, peak, ...path] of ridges) {
 }
 const pts = [],
   elev = []
-function add(x, y) {
+function add(x, y, crest = 0) {
   const i = Math.min(h - 1, Math.floor(y * h)) * w + (Math.floor(x * w) % w)
   pts.push([x, y])
   elev.push(
@@ -198,7 +154,12 @@ function add(x, y) {
       ? 0
       : Math.min(
           255,
-          Math.round(9 + Math.min(10, step[i] / 4) + rand() * 7 + height[i] * (0.61 + rand() * 0.65)),
+          Math.round(
+            9 +
+              Math.min(10, step[i] / 4) +
+              rand() * 7 +
+              Math.max(crest, height[i] * (0.51 + rand() * 0.4)),
+          ),
         ),
   )
 }
@@ -221,6 +182,39 @@ for (let level = 0; level < 3; level++) {
       if (level === 1 && step[k] > 36 && (grid[k] < 128 || rand() < 0.52)) continue
       if (level === 2 && step[k] > 16 && height[k] < 38) continue
       add((i + 0.14 + rand() * 0.72) / n, y + ((rand() - 0.5) * 1.5) / count)
+    }
+  }
+}
+// Pin the actual backbone into the Delaunay mesh, interleaving broken
+// buttresses, saddle vertices and both feet of each range. The old summit
+// props shrank below the globe at close zoom and left bare green terrain.
+for (const [width, peak, ...path] of major) {
+  let along = 0
+  for (let i = 2; i < path.length; i += 2) {
+    const [a, b, c, d] = path.slice(i - 2, i + 2),
+      cos = Math.cos((b + d) * 0.5 * rad)
+    const dx = (c - a) * cos,
+      dy = d - b,
+      len = Math.hypot(dx, dy)
+    const n = Math.ceil(len / (width * 0.32))
+    for (let j = 0; j < n; j++) {
+      const f = j / n,
+        swell = 0.84 + 0.16 * Math.cos(along * 4.2)
+      const lon = a + (c - a) * f,
+        lat = b + (d - b) * f
+      const peakHeight = peak * (0.68 + rand() * 0.32) * swell
+      for (const row of [0, -0.24, 0.24, -0.58, 0.58, -1, 1, -1.45, 1.45]) {
+        const shift = width * (row + (rand() - 0.5) * (row === 0 ? 0.105 : 0.21))
+        const skew = width * (rand() - 0.5) * 0.24
+        const x = lon + (skew * dx - shift * dy) / len / cos,
+          y = lat + (skew * dy + shift * dx) / len
+        const high =
+          row === 0
+            ? peakHeight
+            : peakHeight * Math.max(0.05, 1 - Math.abs(row) * (0.56 + rand() * 0.58))
+        add((x + 180) / 360, (y + 90) / 180, 234 * high)
+      }
+      along += len / n
     }
   }
 }

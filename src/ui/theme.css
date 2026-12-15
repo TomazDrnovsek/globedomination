@@ -1443,11 +1443,11 @@ footer button:first-child {
   color: #b6c8cc;
   cursor: default;
 }
-#defense.incoming #block {
+#battle #block.incoming {
   border-color: #ffb070;
   color: #ffc16b;
 }
-#defense #block.ready {
+#battle #block.ready {
   background: #ffe5a0;
   color: #141e25;
   box-shadow: 0 0 24px #ff8e4677;
@@ -1528,7 +1528,7 @@ footer button:first-child {
   display: none;
 }
 .engaged #map {
-  cursor: crosshair;
+  cursor: none;
 }
 .engaged #under:has(#cancel[hidden]) #mode {
   display: none;
@@ -1611,13 +1611,6 @@ footer button:first-child {
   letter-spacing: 0.04em;
   text-transform: uppercase;
   white-space: nowrap;
-}
-#abilities b:after {
-  content: '';
-  margin-top: 5px;
-  height: 4px;
-  display: block;
-  background: linear-gradient(90deg, var(--gold) var(--ready), #324650 var(--ready));
 }
 #battle:has(#draft:not([hidden])) #bar {
   display: none;
@@ -1814,9 +1807,7 @@ footer button:first-child {
   #under #mode {
     display: none;
   }
-  #battle:has(#draft:not([hidden])) #budget {
-    display: none;
-  }
+
   #draft #fraction button {
     font-size: 13px;
     padding: 1px;
@@ -1858,14 +1849,11 @@ footer button:first-child {
   #draft #commit {
     flex-basis: 100%;
   }
-  #commands:has(#draft:not([hidden])) #budget {
-    display: none;
-  }
 }
 #abilities {
   align-items: center;
 }
-#abilities #dashState {
+#abilities :is(#dashState, #grenade) {
   display: block;
   flex: 1;
   padding: 0 6px;
@@ -1873,11 +1861,11 @@ footer button:first-child {
   white-space: nowrap;
   letter-spacing: 0.015em;
 }
-#abilities #dashState:disabled {
+#abilities :is(#dashState, #grenade):disabled {
   opacity: 0.83;
   color: #c6d6dd;
 }
-#abilities #dashState:after {
+#abilities :is(#dashState, #grenade):after {
   content: '';
   display: block;
   height: 4px;
@@ -1924,7 +1912,7 @@ footer button:first-child {
     bottom: calc(var(--bot) + 111px);
     left: 13px;
   }
-  #abilities #dashState {
+  #abilities :is(#dashState, #grenade) {
     font-size: 14px;
   }
 }
@@ -1935,7 +1923,7 @@ footer button:first-child {
   #fieldActions button {
     height: 47px;
   }
-  #abilities #dashState {
+  #abilities :is(#dashState, #grenade) {
     font-size: 13px;
     padding: 0 2px;
   }
@@ -1952,7 +1940,132 @@ footer button:first-child {
   #fieldTools {
     width: min(calc(100vw - 210px), 520px);
   }
-  #abilities #dashState {
+  #abilities :is(#dashState, #grenade) {
     font-size: 14px;
+  }
+}
+
+#battle #block {
+  min-width: 76px;
+  max-width: 144px;
+  border-color: #6094ab;
+  color: #b6ecff;
+  background: #123543;
+  line-height: 1;
+  white-space: nowrap;
+}
+#block small {
+  margin-bottom: 4px;
+}
+#battle #block.incoming {
+  color: #ffe59c;
+  background: #782d22;
+  border-color: #ffd185;
+}
+#battle #block.incoming.ready {
+  color: #191e23;
+  background: #ffd36d;
+  border-color: white;
+}
+#fieldActions #block {
+  padding: 4px 9px;
+  font-size: 15px;
+}
+#budget #block {
+  margin-left: auto;
+  padding: 3px 9px;
+  font-size: 15px;
+}
+#budget #block small,
+#fieldActions #block small {
+  display: none;
+}
+#fieldTools {
+  width: min(96vw, 635px);
+}
+#abilities {
+  min-width: 0;
+}
+#bar #block {
+  flex: 1.28;
+}
+@media (max-width: 760px), (max-height: 540px) {
+  #bar button {
+    flex-direction: column;
+    gap: 3px;
+  }
+  #bar #block small,
+  #fieldActions #block svg,
+  #budget #block svg {
+    display: none;
+  }
+  #battle #block {
+    min-width: 55px;
+    padding: 1px 3px;
+    font-size: clamp(11px, 3.4vw, 14px);
+  }
+  #fieldActions button {
+    min-width: 44px;
+    padding: 0 4px;
+    font-size: 13px;
+  }
+  #fieldActions svg {
+    display: none;
+  }
+  #abilities {
+    gap: 3px;
+  }
+  #abilities b,
+  #abilities :is(#dashState, #grenade) {
+    font-size: clamp(11px, 3.4vw, 14px);
+  }
+  #fieldActions {
+    gap: 3px;
+    padding: 3px;
+  }
+  #fieldActions #block {
+    width: 20%;
+    white-space: normal;
+  }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  #fieldTools {
+    width: min(calc(100vw - 210px), 580px);
+  }
+}
+
+#abilities :is(#dashState, #grenade):not(:disabled) {
+  background: #f9c35d;
+  color: #081c26;
+  border-color: #ffe6a1;
+}
+#abilities :is(#dashState, #grenade):not(:disabled):after {
+  display: none;
+}
+
+#abilities #grenade:not(:disabled) {
+  background: #bd5033;
+  color: white;
+  border-color: #ffb889;
+}
+#abilities button {
+  touch-action: none;
+}
+#fieldHeader,
+#fieldActions {
+  background: linear-gradient(110deg, #28252af7, #393335f7);
+  border-color: #f6cb905e;
+}
+#fieldHeader {
+  border-top: 3px solid #ffc567;
+}
+@media (max-width: 460px) {
+  #fieldActions button,
+  #abilities :is(#dashState, #grenade) {
+    padding: 0 2px;
+    font-size: clamp(11px, 3.55vw, 14px);
+  }
+  #fieldActions #block {
+    width: auto;
   }
 }

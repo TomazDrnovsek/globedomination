@@ -1,7 +1,9 @@
+import { crossing } from '../sim/terrain'
 import { Vector3 } from 'three'
 import {
   clamp,
   blastRadius,
+  baseLoss,
   dist,
   RANGE,
   AIR_CAP,
@@ -101,9 +103,32 @@ export class Controls {
       type = fronts[g.front].terrain[j],
       n = this.count()
     const sec = (travel(g, this.path, n, this.mode === 'air').at(-1)! - g.tick) / 10
-    const dit = s.owner === this.side ? 'reinforce' : s.units + s.fort + guard(g, j) + ' defense'
+    const dit =
+      s.owner === this.side
+        ? s.supplied && this.mode !== 'air'
+          ? 'reinforce −30%'
+          : 'reinforce'
+        : s.units + s.fort + guard(g, j) + ' defense'
     const left = g.sites[i].units - n
-    return places[j][0] + ' · ' + type + ' · ' + dit + ' · ' + sec.toFixed(1) + 's · leave ' + left
+    const path = this.path
+    const belt =
+      this.mode === 'air'
+        ? ''
+        : path
+            .slice(1)
+            .map((v, k) => crossing(g.front, path[k], v).belt)
+            .find(Boolean)
+    return (
+      places[j][0] +
+      ' · ' +
+      (belt ? belt + ' pass' : type) +
+      ' · ' +
+      dit +
+      ' · ' +
+      sec.toFixed(1) +
+      's · leave ' +
+      left
+    )
   }
   confirm() {
     if (!this.enabled || !this.plan) return
@@ -599,18 +624,15 @@ export class Controls {
       c.fill()
       c.restore()
     }
-    // Project the same board-space damage disk used by the simulation. The
-    // front's curved links, unequal latitudes and diagonals distort a CSS circle.
+    // Keep an undistorted sight. Scale its area with projected local spacing.
+    // The target callout below checks the actual hit list in board coordinates.
     function zone(center: Point, big: boolean, fraction = 1, fill = false) {
-      const r = blastRadius(big) * fraction
-      c.beginPath()
-      for (let i = 0; i < 60; i++) {
-        const a = (tau * i) / 60
-        const local = { x: center.x + Math.cos(a) * r, y: center.y + Math.sin(a) * r }
-        const p = w.project(sphere(local, scratch))
-        c.lineTo(p.x, p.y)
-      }
-      c.closePath()
+      const r = blastRadius(big)
+      const p = w.project(sphere(center, scratch))
+      const h = w.project(sphere({ x: center.x + r, y: center.y }, scratch))
+      const v = w.project(sphere({ x: center.x, y: center.y + r }, scratch))
+      const size = Math.sqrt(Math.abs((h.x - p.x) * (v.y - p.y) - (h.y - p.y) * (v.x - p.x)))
+      circle(p, Math.max(19, size) * fraction)
       if (fill) {
         c.fillStyle = '#ffae381c'
         c.fill()
@@ -625,6 +647,8 @@ export class Controls {
         e.losses[other(this.side)] ? 'Rival −' + e.losses[other(this.side)] : '',
         e.losses[this.side] ? 'Yours −' + e.losses[this.side] : '',
         e.losses[2] ? 'Neutral −' + e.losses[2] : '',
+        e.structural?.[other(this.side)] ? 'Rival base −' + e.structural[other(this.side)] + ' HP' : '',
+        e.structural?.[this.side] ? 'Own base −' + e.structural[this.side] + ' HP' : '',
         e.cover ? 'Armor −' + e.cover : '',
       ].filter(Boolean)
       c.globalAlpha = clamp((23 - t + e.t) / 6, 0, 1)
@@ -668,11 +692,17 @@ export class Controls {
       const contact = g.contacts.some((b) => inside(b))
       const friendly =
         contact || troops.some((m) => m.side === this.side) || sites.some((s) => s.owner === this.side)
+      const hp = g.sites.reduce((v, s, i) => v + baseLoss(s.hp, dist(points[i], aim.p), aim.big), 0)
       const targets = [
-        sites.length ? 'Garrison' : '',
+        hp ? 'Base −' + hp + ' HP' : sites.length ? 'Garrison' : '',
         troops.length ? 'Squad' : '',
         contact ? 'Skirmish' : '',
       ].filter(Boolean)
+      for (let i = 0; i < points.length; i++) {
+        if (!inside(points[i])) continue
+        circle(pos[i], g.sites[i].hp ? 25 : 20)
+        c.stroke()
+      }
       for (const m of troops) {
         const at = w.project(sphere(position(m, g.tick + eta), scratch))
         circle(at, 9)

@@ -131,18 +131,19 @@ const rules = `<h2>Field manual</h2>
 <h3>01 &nbsp; Take your time</h3>
 <p>Start with two order points. Recover one every eight seconds and bank up to three. Use Plan in practice to freeze the clock and inspect routes. Giving an order resumes play. When short on points you can queue one move or fortification. Tap its pending label to cancel.</p>
 <h3>02 &nbsp; Choose a route</h3>
-<p>Ivory circles face crimson diamonds. Numbers show troops. Select a friendly site then a destination. Preview its defense and travel time, adjust the percentage, then send. Choose 100% for a faster march that leaves one behind. Dragging between sites also previews a move.</p>
+<p>Ivory circles face crimson diamonds. Numbers show troops. Select a friendly site then a destination. Preview its defense and travel time, adjust the percentage, then send. Reinforcements reach supplied friendly sites 30% sooner. On other links, 100% leaves one behind and cuts time by 15%. Dragging between sites also previews a move.</p>
 <p>The map button opens a second command view. Tap sites there to issue orders at any zoom. Switch to focus mode to fly to a site. Home centers the battle. Drag empty ground to rotate. Pinch or scroll to zoom.</p>
 <h3>03 &nbsp; Protect supply</h3>
-<p>Connected bases recruit two every five seconds, depots two and other sites one. Capturing a junction can cut recruits, strikes and construction off behind it. Ports speed travel. Ridges slow entry and give extra defense. Forests halve strike damage. Tap a neutral or rival site for details.</p>
+<p>Connected bases recruit two every five seconds, depots two and other sites one. Capturing a junction can cut recruits, strikes and construction off behind it. Ports speed travel. Ridges give extra defense. Crossing mountain passes adds up to 4.2s per leg, included in the trip time. Forests halve strike damage. Tap a neutral or rival site for details.</p>
 <p>Six defenders repel one extra attacker, twelve repel two and eighteen repel three. Ridges repel four with six defenders. The rest trade evenly. Each attacker past the garrison deals three base damage.</p>
 <h3>04 &nbsp; Spend an order</h3>
-<p>Move, Fortify and Strike each cost one point. Fortify trades two troops for nine armor instantly. Select Strike and drag to aim. The zone shows where the blast hits on release. Aim at garrisons or lead moving squads, even between sites. Both teams can lose troops. Base health only falls to ground attacks.</p>
+<p>Move, Fortify and Strike each cost one point. Fortify trades two troops for nine armor instantly. Select Strike and drag to aim. The circle estimates blast size. Highlighted sites are in range. Aim at garrisons or lead moving squads, even between sites. Both teams can lose troops. Direct hits take up to 3 base HP, or 7 for Atomic. Send troops to destroy the last point.</p>
 <p>Airlift costs two points and flies up to 16 directly to a friendly or neutral site. Connect the central relay to enable one atomic strike costing two points and nine troops. Your opponent sees 9.5 seconds of warning.</p>
-<p>Tap HQ Intercept from anywhere in the last 2.4 seconds. No selection required. It adds 6.5 seconds to strike reload and takes 35 seconds to recover. Tap the incoming alert to see the target.</p>
+<p>Tap Intercept in the bottom bar in the last 2.4 seconds. No selection required. It adds 6.5 seconds to strike reload and takes 35 seconds to recover. Tap the incoming alert to see the target.</p>
 <h3>05 &nbsp; Meet on the road</h3>
-<p>Opposing columns meet in a skirmish for up to 26 seconds. Use WASD, arrows or the touch stick to move. Click or tap to fire. Hold for more power and release to shoot. Lead moving targets. Move closer for a faster shot. Stand in a blue ring to halve incoming skirmish damage. Press Space or Dodge to burst in your direction of movement. Retreat sends survivors back to the last site. When time runs out the larger squad advances. A tie sends both back.</p>
-<p>The match stays live. Tap Map to give orders or Fight to return. HQ still works here. A strike on a skirmish hits both squads.</p>`
+<p>Outdamage your rival in a 30-second firefight. Move with WASD, arrows or the stick. Aim with the mouse and hold to shoot. On touch, drag to aim and fire. Eight shots trigger an automatic reload.</p>
+<p>Rocks and cargo block shots. Press G, right-click or tap Grenade to lob over cover. Dodge with Space or the button. The damage leader can take up to a quarter of the rival squad. The larger surviving force advances, with damage breaking ties. Retreat returns you to the last site if you still own it.</p>
+<p>The match stays live. Tap Map to give orders or Fight to return. Intercept still works here. A strike on a skirmish hits both squads.</p>`
 function dialog(html: string, actions: [string, () => void][]) {
   modal.innerHTML = '<div class="scroll">' + html + '</div><footer></footer>'
   for (const [name, fn] of actions) {
@@ -491,6 +492,10 @@ async function start() {
   $('nuke').onclick = () => weapon(true)
   function block() {
     const s = incoming()[0]
+    if (g && g.players[side].block > g.tick) {
+      notice('Intercept recharging · ' + Math.ceil((g.players[side].block - g.tick) / 10) + 's')
+      return
+    }
     if (!s || !g || s.end - g.tick > INTERCEPT) {
       notice('Intercept in the final 2.4 seconds')
       return
@@ -540,6 +545,8 @@ async function start() {
       selectFront(chosen)
     }
     sound(draw ? 'bell' : won ? 'win' : 'lose')
+    const next = fronts.map((_, i) => (chosen + 1 + i) % fronts.length).find((i) => !wonFronts.has(i))
+    const advance = won && next !== undefined
     const detail =
       '<p>' +
       fronts[g.front].name +
@@ -558,19 +565,28 @@ async function start() {
       '</p>' +
       (screen === 'practice'
         ? '<p>' +
-          (wonFronts.size === fronts.length
-            ? 'Campaign complete'
-            : wonFronts.size + ' of ' + fronts.length + ' fronts won') +
+          (won ? (advance ? 'Front secured' : 'Campaign complete') : 'Front unchanged') +
+          ' · ' +
+          wonFronts.size +
+          ' of ' +
+          fronts.length +
+          ' fronts won' +
           '</p>'
         : '')
     dialog(
       '<h2>' + (draw ? 'Draw' : won ? 'Victory' : 'Defeat') + '</h2>' + detail + '<p id="reply"></p>',
       [
         [
-          screen === 'practice' ? 'Next front' : 'Rematch',
+          screen === 'practice'
+            ? advance
+              ? 'Next · ' + fronts[next].name
+              : won
+                ? 'Replay front'
+                : 'Retry front'
+            : 'Rematch',
           () => {
             if (screen === 'practice') {
-              selectFront((chosen + 1) % fronts.length)
+              if (advance) selectFront(next)
               practice()
             } else {
               link.again()
@@ -578,7 +594,9 @@ async function start() {
             }
           },
         ],
-        ...(screen === 'practice' ? [['Replay front', practice] as [string, () => void]] : []),
+        ...(screen === 'practice' && advance
+          ? [['Replay front', practice] as [string, () => void]]
+          : []),
         ['Main menu', lobby],
       ],
     )
@@ -600,7 +618,13 @@ async function start() {
     const p = s ? sphere(s.target) : i !== undefined ? anchors[i] : undefined
     const at = p && world.project(p)
     const off =
-      at && (at.z <= 0 || at.x < 22 || at.x > world.w - 22 || at.y < 73 || at.y > world.h - 109)
+      at &&
+      (field.active ||
+        at.z <= 0 ||
+        at.x < 22 ||
+        at.x > world.w - 22 ||
+        at.y < 73 ||
+        at.y > world.h - 109)
     const key = s ? 's' + s.id : off ? 'm' + threat?.id : ''
     if (alertKey !== key) {
       alertKey = key
@@ -637,7 +661,7 @@ async function start() {
       'Tap a gray site. Check its defense, then press Send. Move costs one point.',
       'Bank three orders. One refills every eight seconds. Queue a move while you wait.',
       'Select a site. Fortify adds armor. Airlift skips routes for two points.',
-      'Strike garrisons or moving troops. Tap HQ to block in the last 2.4s from any view.',
+      'Strike garrisons or moving troops. Tap Intercept to block in the last 2.4s from any view.',
       'Link the relay to arm one atomic strike. Only troops break bases.',
     ]
     set($('tutorial').querySelector('small')!, 'Field guide  /  ' + Math.ceil((600 - g.tick) / 10) + 's')
@@ -704,13 +728,12 @@ async function start() {
     for (const id of ['move', 'air', 'fort', 'fire', 'nuke'])
       $(id).classList.toggle('active', mode === id)
     const incomingShot = incoming()[0]
-    btn('block').disabled = !ready || !controls.enabled
+    const dock = $(field.active ? 'fieldActions' : controls.plan ? 'budget' : 'bar')
+    if ($('block').parentElement !== dock) dock.appendChild($('block'))
+    btn('block').disabled = !controls.enabled
     $('block').classList.toggle('ready', ready)
-    $('defense').classList.toggle('incoming', !!incomingShot)
-    set(
-      $('block').querySelector('small')!,
-      ready ? 'HQ · Anywhere' : incomingShot ? 'HQ · Incoming' : 'HQ · Global',
-    )
+    $('block').classList.toggle('incoming', !!incomingShot)
+    set($('block').querySelector('small')!, incomingShot ? 'Incoming' : 'HQ · Global')
     const atomic = atomicReady(g, side)
     if (!atomic && mode === 'nuke') controls.change('move')
     $('nuke').hidden = !atomic
@@ -793,7 +816,7 @@ async function start() {
           : mode === 'air'
             ? 'Airlift · choose friendly or neutral · 2 orders'
             : controls.firing
-              ? 'Hit squads or garrisons · No base damage · Release to fire'
+              ? 'Hit squads or bases · Troops finish the last HP'
               : places[i][0] +
                 ' · ' +
                 front.terrain[i] +
@@ -911,11 +934,15 @@ async function start() {
         dialog(
           '<h2>' +
             (r.advance === 0 ? 'Route won' : r.advance === 1 ? 'Route lost' : 'Standoff') +
-            '</h2><p>Skirmish drill · ' +
+            '</h2><p>Damage · You ' +
+            r.scores[0] +
+            ' · Rival ' +
+            r.scores[1] +
+            '</p><p>Survivors · You ' +
             r.left[0] +
-            ' survived. Your squad took out ' +
-            r.fallen[1] +
-            ' rivals.</p>',
+            ' · Rival ' +
+            r.left[1] +
+            '</p><p>A 48-point damage lead costs your rival up to a quarter of their squad. The larger force advances.</p>',
           [
             ['Retry skirmish', training],
             ['Practice vs bot', practice],

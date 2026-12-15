@@ -27,45 +27,60 @@ try {
     await p.click('#learn')
     await p.getByText('Try skirmish').click()
     await p.waitForSelector('#fieldHeader')
-    await p.waitForTimeout(1000)
+    await p.waitForTimeout(1710)
     console.log(width, await p.innerText('#fieldHeader'))
     await p.screenshot({ path: '/tmp/field-' + width + '.png' })
-    await p.waitForFunction(() => document.querySelector('#lobState').textContent === 'Fire ready')
     if (width === 1280) {
       await p.keyboard.down('w')
-      await p.keyboard.down('d')
-      await p.mouse.move(width * 0.51, height * 0.34)
-      await p.mouse.down()
-      await p.mouse.move(width * 0.53, height * 0.39, { steps: 10 })
-      await p.waitForTimeout(330)
-      await p.screenshot({ path: '/tmp/field-aim.png' })
-      await p.mouse.up()
-      await p.keyboard.up('w')
+      await p.waitForTimeout(415)
       await p.keyboard.press('Space')
-      await p.keyboard.up('d')
+      await p.keyboard.up('w')
     } else {
       const stick = await p.locator('#stick').boundingBox()
-      assert.ok(stick)
+      const dodge = await p.locator('#dashState').boundingBox()
+      assert.ok(stick && dodge && dodge.height >= 44)
       const session = await p.context().newCDPSession(p)
-      const steer = { id: 1, x: stick.x + stick.width * 0.75, y: stick.y + stick.height * 0.22 }
-      const fire = { id: 2, x: width * 0.5, y: height * 0.39 }
+      const steer = { id: 1, x: stick.x + stick.width * 0.5, y: stick.y + stick.height * 0.2 }
+      const assist = { id: 2, x: dodge.x + dodge.width * 0.5, y: dodge.y + dodge.height * 0.5 }
       const touch = (type, ...touchPoints) =>
         session.send('Input.dispatchTouchEvent', { type, touchPoints })
       await touch('touchStart', steer)
-      await touch('touchStart', steer, fire)
-      await p.waitForTimeout(320)
+      await p.waitForTimeout(400)
       await p.screenshot({ path: '/tmp/stick-' + width + '.png' })
+      await touch('touchStart', steer, assist)
+      await touch('touchEnd', steer)
+      const aim = { id: 3, x: width * 0.76, y: height * 0.51 }
+      await touch('touchStart', steer, aim)
+      await touch('touchMove', steer, { ...aim, x: width * 0.72 })
+      await p.waitForTimeout(410)
+      await touch('touchEnd', steer)
+      const frag = await p.locator('#grenade').boundingBox()
+      assert.ok(frag && frag.height >= 44)
+      await touch('touchStart', steer, {
+        id: 4,
+        x: frag.x + frag.width * 0.5,
+        y: frag.y + frag.height * 0.5,
+      })
       await touch('touchEnd')
-      await p.tap('#dashState')
     }
-    await p.waitForFunction(() => document.querySelector('#lobState').textContent.startsWith('Fire 2.'))
-    await p.waitForFunction(() => document.querySelector('#dashState').disabled)
-    await p.waitForTimeout(540)
-    await p.screenshot({ path: '/tmp/field-fire-' + width + '.png' })
+    await p.waitForFunction(
+      () => document.querySelector('#dashState').textContent.match(/\d/) !== null,
+      null,
+      { timeout: 1600 },
+    )
+    await p.waitForTimeout(320)
+    await p.screenshot({ path: '/tmp/field-dodge-' + width + '.png' })
     if (width === 1280) {
-      await p.waitForTimeout(820)
-      await p.screenshot({ path: '/tmp/field-hit.png' })
+      await p.mouse.move(640, 400)
+      await p.keyboard.press('g')
+      await p.mouse.down()
+      await p.waitForTimeout(1650)
+      await p.mouse.move(860, 415, { steps: 10 })
+      await p.waitForTimeout(1100)
+      await p.mouse.up()
+      await p.screenshot({ path: '/tmp/field-chase.png' })
     }
+    assert.ok(await p.isDisabled('#grenade'))
     await p.click('#leaveField')
     await p.waitForSelector('#encounters button')
     await p.screenshot({ path: '/tmp/route-' + width + '.png' })

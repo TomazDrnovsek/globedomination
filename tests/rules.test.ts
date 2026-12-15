@@ -66,26 +66,36 @@ test('equal openings and valid orders only', () => {
   assert.equal(g.sites[3].owner, 0)
   assert.equal(g.sites[3].units, 8)
 })
+test('supplied friendly travel discount replaces forced march only on linked legs', () => {
+  const g = game()
+  assert.equal(travel(g, [0, 1], 11)[0], 67)
+  assert.equal(travel(g, [0, 1], 17)[0], 67)
+  g.sites[1].supplied = false
+  assert.equal(travel(g, [0, 1], 11)[0], 96)
+  assert.equal(travel(g, [0, 1], 17)[0], 82)
+  assert.equal(travel(g, [0, 1], 17, true)[0], 85)
+})
 test('forced march, reinforcement and a route cut in transit', () => {
   const g = game()
   move(g, 0, 0, 2, 17)
   assert.deepEqual(route(g, 0, 0, 2), [0, 1, 2])
-  assert.equal(g.armies[0].end, 164)
-  assert.deepEqual(position(g.armies[0], 82), { x: 0, y: 1 })
+  assert.equal(g.armies[0].end, 134)
+  assert.deepEqual(position(g.armies[0], 67), { x: 0, y: 1 })
   g.sites[1].owner = 1
-  advance(g, 82)
+  advance(g, 67)
   assert.equal(g.armies.length, 0)
   // 18 defenders + 2 recruits lose 14 of the 17 attackers to even trades.
   assert.equal(g.sites[1].units, 6)
   assert.deepEqual(route(g, 0, 0, 2), [])
 })
-test('fire scatters, suppresses, never takes HP, and penalizes friendly fire', () => {
+test('direct strikes chip structures, scatter, suppress and penalize friendly fire', () => {
   const g = game()
   order(g, 0, { kind: 'fire', from: 0, nuke: false, target: { x: 0, y: 1 } })
   advance(g, 45)
   assert.equal(g.sites[1].units, 8)
   assert.equal(g.sites[0].units, 21)
-  assert.equal(g.sites[1].hp, 20)
+  assert.equal(g.sites[1].hp, 17)
+  assert.deepEqual(g.events.at(-1)?.structural, [3, 0])
   assert.equal(g.sites[1].stun, 101)
   assert.ok(order(g, 0, { kind: 'move', from: 1, to: 4, count: 4 }))
   advance(g, 10)
@@ -298,4 +308,34 @@ test('guard tiers reward reserves up to eighteen and disappear under suppression
   }
   g.sites[0].stun = 1
   assert.equal(guard(g, 0), 0)
+})
+
+test('precision damage cannot replace the last ground breach', () => {
+  const g = game()
+  g.sites[4].owner = g.sites[7].owner = 0
+  g.sites[12].hp = 4
+  supply(g)
+  assert.equal(order(g, 0, { kind: 'fire', from: 0, target: { x: 4, y: 0 }, nuke: true }), '')
+  advance(g, 95)
+  assert.equal(g.sites[12].hp, 1)
+  assert.equal(g.sites[12].owner, 1)
+  assert.equal(g.sites[12].ruin, false)
+})
+import { travel } from '../src/sim/game'
+import { crossing } from '../src/sim/terrain'
+test('mountain chains slow real ground links both ways and air skips them', () => {
+  for (const [front, a, b, belt] of [
+    [0, 3, 4, 'Alps'],
+    [2, 1, 4, 'Himalayas'],
+    [4, 3, 6, 'Andes'],
+    [1, 1, 4, 'Rockies'],
+  ] as const) {
+    const g = game(front),
+      pass = crossing(front, a, b)
+    assert.equal(pass.belt, belt)
+    assert.ok(pass.ticks > 0)
+    assert.deepEqual(pass, crossing(front, b, a))
+    assert.equal(travel(g, [a, b], 3)[0], (front === 0 ? 96 : 125) + pass.ticks)
+    assert.equal(travel(g, [a, b], 3, true)[0], 85)
+  }
 })

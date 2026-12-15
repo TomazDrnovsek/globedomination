@@ -56,10 +56,6 @@
         ><button id="cancel">Cancel Search</button>
       </div>
       <div id="defense">
-        <button id="block">
-          <i data-i="shield"></i>
-          <div><small>HQ · Global</small><span>Intercept</span></div>
-        </button>
         <div id="alerts"></div>
       </div>
       <div id="encounters" hidden></div>
@@ -68,13 +64,14 @@
           <div id="lane"></div>
           <strong id="contactTime"></strong><small id="climate"></small>
         </div>
-        <div id="stick" role="group" aria-label="Move squad"><i></i></div>
+        <div id="stick" role="group" aria-label="Move"><i></i></div>
         <div id="fieldTools">
           <div id="fieldHint"></div>
           <div id="fieldActions">
             <button id="leaveField"><i data-i="map"></i><span>Map</span></button>
             <div id="abilities">
-              <b id="lobState"></b><button id="dashState" aria-label="Dodge"></button>
+              <button id="grenade" aria-label="Grenade">Grenade</button
+              ><button id="dashState" aria-label="Dodge">Dodge</button>
             </div>
             <button id="retreat"><i data-i="back"></i><span>Retreat</span></button>
           </div>
@@ -115,6 +112,10 @@
           <button id="fort"><i data-i="wall"></i><span>Fortify</span></button>
           <button id="fire"><i data-i="aim"></i><span></span></button>
           <button id="nuke" hidden><i data-i="atom"></i><span>Atomic</span></button>
+          <button id="block">
+            <i data-i="shield"></i>
+            <div><small>HQ · Global</small><span>Intercept</span></div>
+          </button>
         </div>
       </div>
     </section>

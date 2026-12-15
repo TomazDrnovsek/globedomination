@@ -27,6 +27,8 @@ export function mute() {
 }
 
 type Cue =
+  | 'pop'
+  | 'tick'
   | 'tap'
   | 'move'
   | 'no'
@@ -45,7 +47,11 @@ export function sound(name: Cue, pan = 0) {
   if (!ctx || muted) return
   const c = ctx,
     now = c.currentTime
-  if (now - (recent.get(name) ?? -1) < (name === 'tap' ? 0.105 : 0.29)) return
+  if (
+    now - (recent.get(name) ?? -1) <
+    (name === 'pop' || name === 'tick' ? 0.067 : name === 'tap' ? 0.105 : 0.29)
+  )
+    return
   recent.set(name, now)
   const bus = c.createStereoPanner()
   bus.pan.value = clamp(pan, -0.86, 0.86)
@@ -86,7 +92,15 @@ export function sound(name: Cue, pan = 0) {
     osc.start(t)
     osc.stop(t + d)
   }
-  if (name === 'tap' || name === 'no') {
+  if (name === 'pop') {
+    thud(0, 0.22, 0.11)
+    layer(0, 0.067, 5250, 0.26, 0.001)
+    layer(0.009, 0.17, 825, 0.38)
+    layer(0.065, 0.24, 1570, 0.06)
+  } else if (name === 'tick') {
+    layer(0, 0.085, 4200, 0.17, 0.002)
+    layer(0.023, 0.096, 1740, 0.11)
+  } else if (name === 'tap' || name === 'no') {
     layer(0, 0.086, name === 'tap' ? 1450 : 450, 0.21)
     layer(0.026, 0.05, 2700, 0.06)
   } else if (name === 'move' || name === 'claim' || name === 'bell') {

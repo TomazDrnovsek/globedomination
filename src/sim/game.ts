@@ -1,3 +1,4 @@
+import { crossing } from './terrain'
 // Fixed 100 ms ticks. Coordinates are theater units, independent of the projection.
 export type Side = 0 | 1
 export type Point = { x: number; y: number }
@@ -48,6 +49,7 @@ export type Event = Point & {
   t: number
   losses?: [number, number, number]
   cover?: number
+  structural?: [number, number]
   kind: 'hit' | 'blast' | 'fall' | 'claim' | 'block' | 'fight'
   side: Side
 }
@@ -138,11 +140,16 @@ export function guard(g: Game, i: number) {
 export function travel(g: Game, path: number[], count: number, air = false) {
   let end = g.tick
   const fast = count === g.sites[path[0]].units - 1
-  return path.slice(1).map((j) => {
+  const owner = g.sites[path[0]].owner
+  return path.slice(1).map((j, i) => {
     const terrain = fronts[g.front].terrain[j]
     end += air
       ? 85
-      : Math.round((terrain === 'Ridge' ? 125 : terrain === 'Port' ? 70 : 96) * (fast ? 0.85 : 1))
+      : Math.round(
+          ((terrain === 'Ridge' ? 125 : terrain === 'Port' ? 70 : 96) +
+            crossing(g.front, path[i], j).ticks) *
+            (g.sites[j].owner === owner && g.sites[j].supplied ? 0.7 : fast ? 0.85 : 1),
+        )
     return end
   })
 }
@@ -176,7 +183,13 @@ export function order(g: Game, side: Side, c: Order): string {
   if (!c || g.result !== null) return 'Battle closed'
   const p = g.players[side],
     t = g.tick
-  if (c.kind === 'run' || c.kind === 'lob' || c.kind === 'withdraw' || c.kind === 'dash')
+  if (
+    c.kind === 'burst' ||
+    c.kind === 'grenade' ||
+    c.kind === 'run' ||
+    c.kind === 'withdraw' ||
+    c.kind === 'dash'
+  )
     return fieldOrder(g, side, c)
   if (c.kind === 'block') {
     const i = g.shots.findIndex((s) => s.id === c.id && s.side !== side)
@@ -271,6 +284,14 @@ export function strength(g: Game, p: Side) {
 }
 export const blastRadius = (big: boolean) => (big ? 1.13 : 0.52)
 export const intensity = (d: number, big: boolean) => clamp((1 - d / blastRadius(big)) * 1.55, 0, 1)
+// Precision hits chip structures, leaving the breach to a ground force.
+export function baseLoss(hp: number, distance: number, nuke: boolean) {
+  if (hp < 2) return 0
+  return Math.min(
+    hp - 1,
+    Math.round((nuke ? 7 : 3) * clamp(1.45 - (2.6 * distance) / blastRadius(nuke), 0, 1)),
+  )
+}
 function explode(g: Game, shot: Shot) {
   const { side, nuke, target } = shot
   event(g, nuke ? 'blast' : 'hit', side, target)
@@ -278,12 +299,18 @@ function explode(g: Game, shot: Shot) {
   const losses: [number, number, number] = [0, 0, 0]
   log.losses = losses
   log.cover = 0
+  log.structural = [0, 0]
   const effect = (pt: Point) => intensity(dist(pt, target), nuke)
   const damage = (n: number, f: number) => Math.min(n, Math.round((n * (nuke ? 0.78 : 0.44) + 2) * f))
   const scatter: number[] = []
   g.sites.forEach((s, i) => {
     const f = effect(points[i])
     if (!f) return
+    if (s.hp && s.owner !== -1) {
+      const dent = baseLoss(s.hp, dist(points[i], target), nuke)
+      s.hp -= dent
+      log.structural![s.owner] += dent
+    }
     const hit = damage(s.units + s.fort, f * (fronts[g.front].terrain[i] === 'Forest' ? 0.5 : 1))
     const blocked = Math.min(s.fort, hit)
     s.fort -= blocked

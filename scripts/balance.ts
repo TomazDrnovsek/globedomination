@@ -4,6 +4,7 @@ import { styles, bot } from '../src/sim/bot'
 import { game, tick, strength, lead, END } from '../src/sim/game'
 const runs = Number(process.argv[2] || 125),
   seed = Number(process.argv[3] || 47221)
+const byFront = fronts.map(() => [0, 0, 0])
 const rows: string[] = [],
   lengths: number[] = [],
   field = styles.map(() => [0, 0, 0])
@@ -63,6 +64,7 @@ for (let a = 0; a < styles.length; a++)
         else draw++
         if (g.reason === 'Bases destroyed') destroyed++
         const winner = g.result === -1 ? 2 : g.result === swap ? 0 : 1
+        byFront[k % fronts.length][g.result === -1 ? 2 : g.result]++
         field[a][winner]++
         field[b][winner === 2 ? 2 : 1 - winner]++
         wins[winner]++
@@ -101,6 +103,10 @@ ${rows.join('\n')}
 | Style | Wins | Losses | Draws | Wins / played | Wins / decided |
 |---|---:|---:|---:|---:|---:|
 ${field.map(([w, l, d], i) => '| ' + styles[i] + ' | ' + [w, l, d, pct(w, w + l + d), pct(w, w + l)].join(' | ') + ' |').join('\n')}
+
+| Front | Ivory wins | Crimson wins | Draws | Ivory / decided |
+|---|---:|---:|---:|---:|
+${byFront.map(([w, l, d], i) => '| ' + fronts[i].name + ' | ' + [w, l, d, pct(w, w + l)].join(' | ') + ' |').join('\n')}
 
 Rush favors early pressure through the middle and keeps a small reserve. Turtle holds larger reserves and rescues threatened sites. Artillery prioritizes moving targets and attacks into suppression. Flank favors one outside route. All-in leaves one defender on ground dispatches. All use the same economy, combat, personality pool and information. Bot results do not establish human balance.
 `

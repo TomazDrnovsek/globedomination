@@ -1,4 +1,4 @@
-import { fieldPos, onHalf, airTime, WIDTH, SPRINT, cover } from './contact'
+import { fieldPos, activeBoost, PREP, WIDTH, obstacle } from './contact'
 import { fronts } from './fronts'
 import {
   type Game,
@@ -40,6 +40,7 @@ export function bot(side: Side, style: Style, seed: number, persona = seed % 3, 
     flank = style === 'flank',
     art = style === 'artillery',
     all = style === 'all-in'
+  const decisions = new Map<number, number>()
   let next = 32 + Math.floor(rng() * 31),
     last = -1
   // Mirror the iteration order, including tie breaks and the association of noise with sites.
@@ -48,50 +49,71 @@ export function bot(side: Side, style: Style, seed: number, persona = seed % 3, 
     const t = g.tick,
       p = g.players[side],
       sites = g.sites
-    if (g.result !== null || t < next) return
-    next = t + Math.floor(trait.reaction * (0.7 + rng() * 0.75))
+    if (g.result !== null) return
+    const delay = () => Math.floor(trait.reaction * (0.7 + rng() * 0.75))
+    // Choose a short burst as a human would. React to grenades on the
+    // next decision, and maintain the last bearing between corrections.
+    for (const b of g.contacts) {
+      if (t < (decisions.get(b.id) ?? b.start + trait.reaction)) continue
+      const me = b.teams[side],
+        foe = b.teams[1 - side]
+      if (me.leave) continue
+      const wait = delay()
+      decisions.set(b.id, t + wait)
+      if (me.army.count * 3 < foe.army.count && sites[me.back].owner === side && rng() < 0.76)
+        return void order(g, side, { kind: 'withdraw', id: b.id })
+      const at = fieldPos(me, t),
+        enemy = fieldPos(foe, t)
+      const blocked = obstacle(at, enemy)
+      const danger = b.shots.find(
+        (s) =>
+          s.grenade &&
+          s.side !== side &&
+          t - s.start >= 4 &&
+          s.end > t &&
+          Math.hypot(at.z - s.z, at.x - s.x) < 6,
+      )
+      const dodge = !!danger && me.dash <= t && rng() < 0.72
+      if (!activeBoost(me, t)) {
+        const dz =
+          at.z > 7
+            ? -1
+            : at.z < -7
+              ? 1
+              : danger
+                ? at.z > danger.z
+                  ? 1
+                  : -1
+                : blocked
+                  ? at.z > 0
+                    ? -1
+                    : 1
+                  : rng() < 0.5
+                    ? 1
+                    : -1
+        const dx = dir * (guard ? -0.28 : raid ? 0.37 : rng() - 0.5)
+        order(g, side, {
+          kind: dodge ? 'dash' : 'run',
+          id: b.id,
+          dx,
+          dz: dz * (dodge || blocked ? 1 : 0.27 + rng() * 0.65),
+        })
+      }
+      if (t < b.start + PREP || dodge) continue
+      const grenade = t >= me.grenade && (blocked || rng() < 0.29)
+      if (t < (grenade ? me.grenade : me.ready)) continue
+      const predicted = fieldPos(foe, t + (grenade ? 9 : 3) * rng())
+      const z = clamp(predicted.z + (rng() - 0.5) * trait.error * (grenade ? 34 : 17), -WIDTH, WIDTH)
+      order(g, side, { kind: grenade ? 'grenade' : 'burst', id: b.id, z, h: 1.55 + (rng() - 0.5) * 1.8 })
+    }
+    if (t < next) return
+    next = t + delay()
     const { edges, terrain } = fronts[g.front]
     const incoming = g.shots.find((s) => s.side !== side && s.end - t <= INTERCEPT && s.id !== last)
     if (incoming && p.block <= t) {
       last = incoming.id
       if (rng() < trait.block + (incoming.nuke ? 0.3 : 0))
         return void order(g, side, { kind: 'block', id: incoming.id })
-    }
-    for (const b of g.contacts) {
-      const me = b.teams[side],
-        foe = b.teams[1 - side]
-      if (me.leave || t < b.start + trait.reaction) continue
-      if (me.army.count * 3 < foe.army.count && sites[me.back].owner === side && rng() < 0.76) {
-        return void order(g, side, { kind: 'withdraw', id: b.id })
-      }
-      const at = fieldPos(me, t)
-      const incoming = b.volleys.find(
-        (v) => v.side !== side && v.end > t && t - v.start >= trait.reaction - 3,
-      )
-      if (
-        incoming &&
-        me.dash <= t &&
-        Math.hypot(incoming.x - at.x, incoming.z - at.z) < 12 &&
-        rng() < 0.56
-      ) {
-        const dz = at.z > 6 ? -1 : at.z < -6 ? 1 : at.z > incoming.z ? 1 : -1
-        return void order(g, side, { kind: 'dash', id: b.id, dx: rng() - 0.5, dz })
-      }
-      if (t >= me.fire && b.end - t >= 6 && rng() < 0.81) {
-        const lift = rng()
-        const predict = t + Math.floor(airTime(at, fieldPos(foe, t), lift) * rng())
-        const aim = fieldPos(foe, predict)
-        const x = onHalf(aim.x + (rng() - 0.5) * trait.error * 75, side === 0 ? 1 : 0)
-        const z = clamp(aim.z + (rng() - 0.5) * trait.error * 75, -WIDTH, WIDTH)
-        if (t + airTime(at, { x, z }, lift) <= b.end)
-          return void order(g, side, { kind: 'lob', id: b.id, x, z, lift })
-      }
-      if ((!me.sprint || me.moved + SPRINT <= t) && rng() < (cover(at) ? 0.32 : 0.75)) {
-        const defensive = me.army.count < foe.army.count || rng() < 0.35
-        const dx = clamp(((side ? 100 : 0) + (side ? -1 : 1) * (defensive ? 16 : 37) - at.x) / 8, -1, 1)
-        const dz = clamp(((rng() < 0.5 ? -1 : 1) * (defensive ? 11 : 17) - at.z) / 8, -1, 1)
-        return void order(g, side, { kind: 'run', id: b.id, dx, dz })
-      }
     }
     if (fieldOnly || !p.points) return
     const own = ids.filter((i) => sites[i].owner === side && sites[i].stun <= t)

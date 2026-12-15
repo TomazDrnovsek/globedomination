@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { unit, W, H, Geography } from './geo'
+import { unit, ll, W, H, Geography } from './geo'
 import { random } from '../sim/bot'
 export async function makeEarth() {
   const file = await fetch('/earth.bin')
@@ -24,6 +24,32 @@ export async function makeEarth() {
   detail.wrapS = T.RepeatWrapping
   detail.needsUpdate = true
   const verts = new Float32Array(n * 3)
+  // A coarse summit envelope keeps the miniatures above the same displaced
+  // surface as the shader. Interpolate between cells to avoid steps in a march.
+  const heights = new Uint8Array(360 * 180)
+  for (let i = 0; i < n; i++) {
+    const x = Math.floor((uv[i * 2] * 360) / 65535) % 360,
+      y = Math.min(179, Math.floor((uv[i * 2 + 1] * 180) / 65535))
+    for (let j = Math.max(0, y - 1); j <= Math.min(179, y + 1); j++)
+      for (let k = x - 1; k <= x + 1; k++) {
+        const cell = j * 360 + ((k + 360) % 360)
+        heights[cell] = Math.max(heights[cell], height[i])
+      }
+  }
+  function support(p: T.Vector3) {
+    const { lon, lat } = ll(p)
+    const x = lon + 179.5,
+      y = T.MathUtils.clamp(lat + 89.5, 0, 179)
+    const i = Math.floor(x),
+      j = Math.floor(y)
+    const row = (n: number) =>
+      T.MathUtils.lerp(heights[360 * n + ((i + 360) % 360)], heights[360 * n + ((i + 361) % 360)], x - i)
+    const h = T.MathUtils.lerp(row(j), row(Math.min(179, j + 1)), y - j) / 255
+    return Math.max(
+      1.025,
+      1.005 + (0.009 + 0.014 * h + 0.063 * Math.max(0, h - 0.17)) * uniforms.relief.value,
+    )
+  }
   const tmp = new T.Vector3()
   for (let i = 0; i < n; i++)
     unit((uv[i * 2] * 360) / 65535 - 180, (uv[i * 2 + 1] * 180) / 65535 - 90, tmp).toArray(verts, i * 3)
@@ -55,8 +81,6 @@ export async function makeEarth() {
     grid: { value: grid },
     relief: { value: 1 },
     battle: { value: 0 },
-    field: { value: 0 },
-    center: { value: new T.Vector3() },
     flash: { value: new T.Vector4() },
   }
   const earth = new T.Mesh(
@@ -66,15 +90,15 @@ export async function makeEarth() {
       vertexShader: `
  attribute float elevation,facet;
  uniform float relief;
- varying vec2 tc;varying vec3 vp;varying float tone;varying vec3 wp;
+ varying float rock; varying vec2 tc;varying vec3 vp;varying float tone;varying vec3 wp;
  void main(){
-  tc=uv;tone=facet;wp=position;
-  float lift=smoothstep(.0,.053,elevation)*.010+elevation*.019;
+  tc=uv;tone=facet;wp=position; rock=elevation;
+  float lift=smoothstep(.0,.053,elevation)*.009+elevation*.014+.063*max(0.,elevation-.17);
   vp=(modelViewMatrix*vec4(position*(1.+lift*relief),1.)).xyz;
   gl_Position=projectionMatrix*vec4(vp,1.);
  }`,
       fragmentShader: `
- varying vec2 tc;varying vec3 vp;varying float tone;varying vec3 wp;
+ varying float rock; varying vec2 tc;varying vec3 vp;varying float tone;varying vec3 wp;
  uniform sampler2D grid,detail;uniform float regional,nearby;
  // Irregular triangular cells in geographic space, with two independently rotated scales.
  float patchHash(vec2 q){
@@ -90,7 +114,7 @@ export async function makeEarth() {
   return patchHash(id+halfCell*37.41)-.5;
  }
  float edge(float x,float at,float aa){return smoothstep(at-aa,at+aa,x);}
- uniform float battle,field;uniform vec3 center;
+ uniform float battle;
  uniform vec4 flash;
  void main(){
   vec3 n=normalize(cross(dFdx(vp),dFdy(vp))+1e-8);
@@ -101,7 +125,6 @@ export async function makeEarth() {
   float coast=(texture2D(grid,tc).r*255.-127.5)*.125;
   float zone=1.+regional*.36+nearby*.37;
   coast*=zone;
-  if(field>.5)coast=mix(field>1.5?-6.:2.,coast,smoothstep(.048,.065,distance(center,wp)));
   float aa=clamp(.65*fwidth(coast),.012,.81);
   float island=edge(coast,0.,aa);
   vec2 local=tc*vec2(360.,180.);
@@ -113,6 +136,10 @@ export async function makeEarth() {
   vec3 forest=vec3(.144,.39,.29);
   vec3 land=mix(forest,vec3(.51,.65,.38),clamp(.65+band*.32+.28*tone-.32*cos(lat*.099),.0,1.));
   land=mix(land,mix(vec3(.73,.52,.33),vec3(.91,.762,.514),.6+.3*band),dry);
+  // Wider swaths of warm, sunlit grass and cooler shadow greens in the close view.
+  vec3 meadow=mix(vec3(.23,.395,.273),vec3(.705,.666,.354),clamp(.65+.37*band+.17*sub,.0,1.));
+  land=mix(land,meadow,nearby*(1.-dry)*.54);
+  land=mix(land,vec3(.86,.548,.334),nearby*dry*(.2+.15*band));
   float ice=smoothstep(62.,74.,lat+5.*band);
   land=mix(land,vec3(.77,.85,.86),ice);
   // The shoreline follows the signed distance field. Keep the land edge crisp and
@@ -136,23 +163,22 @@ export async function makeEarth() {
   float cartography=texture2D(detail,tc).r-.502;
   albedo=mix(albedo,vec3(.96,.88,.68),regional*.46*edge(-cartography,.22,clamp(fwidth(cartography)*.6,.01,.16)));
   albedo=mix(albedo,vec3(.055,.447,.58),(.57+.43*regional)*edge(cartography,.34,clamp(fwidth(cartography)*.6,.01,.14)));
-  float l=clamp(dot(mix(normal,n,.042+.358*island),sun),-.45,1.);
+  float mountain=smoothstep(.175,.46,rock)*island;
+  float slope=1.-clamp(dot(normal,n),0.,1.);
+  float snowline=.57-.0018*lat+.18*slope+.055*(tone-.5);
+  float snow=smoothstep(snowline-.028,snowline+.025,rock+.032*sub);
+  vec3 stone=mix(vec3(.33,.378,.42),vec3(.57,.565,.52),tone);
+  stone=mix(stone,vec3(.883,.93,.983),snow);
+  albedo=mix(albedo,stone,mountain);
+  float l=clamp(dot(mix(normal,n,.042+.358*island+.47*mountain),sun),-.45,1.);
   vec3 rgb=albedo*(vec3(.46,.55,.65)+vec3(.72,.58,.44)*l);
-  rgb=mix(rgb,vec3(.55,.69,.74),ice*.36);
+  rgb+=mountain*snow*vec3(.055,.058,.07); rgb=mix(rgb,vec3(.55,.69,.74),ice*.36);
   rgb=mix(rgb,vec3(.025,.081,.15),.40*smoothstep(.02,.57,-dot(normal,sun))*(1.-.6*battle));
   rgb+=flash.w*vec3(1.,.31,.05)*exp(-21.*distance(wp,flash.xyz));
   rgb+=vec3(.12,.28,.37)*pow(max(.00001,1.-facing),3.4)*(.53+.45*l);
-  if(field>.5){
-   vec2 cut=local*16.;
-   float grit=facets(cut)+.4*facets(cut*3.1)+.18*facets(cut*11.);
-   rgb*=1.+.12*grit;
-   float foam=smoothstep(.57,.74,facets(cut*vec2(.4,4.))+.4*facets(cut));
-   rgb+=vec3(.31,.48,.43)*foam*(1.-island);
-   rgb=mix(rgb,vec3(.73,.78,.74),.85*smoothstep(.08,.255,length(vp)));
-  }
   gl_FragColor=vec4(rgb,1.);
  }`,
     }),
   )
-  return { earth, geo, uniforms, peaks }
+  return { earth, geo, uniforms, peaks, support }
 }

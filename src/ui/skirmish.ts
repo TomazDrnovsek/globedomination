@@ -3,17 +3,14 @@ import { places } from '../render/geo'
 import { reduce, type World } from '../render/world'
 import { clamp, other, type Game, type Order, type Side } from '../sim/game'
 import {
-  airTime,
+  penalty,
   fieldPos,
-  cover,
-  power,
-  RADIUS,
-  RELOAD,
+  activeBoost,
   DASH,
   SPRINT,
-  WIDTH,
   PREP,
-  type Spot,
+  MAG,
+  GRENADE,
   type Contact,
 } from '../sim/contact'
 import { sound } from './audio'
@@ -27,16 +24,15 @@ const set = (id: string, v: string) => {
 const team = ['#fff5d9', '#ff5352'],
   gold = '#ffce6c'
 const seconds = (v: number) => (Math.max(0, v) * 0.1).toFixed(1) + 's'
-type Aim = { x: number; y: number; pointer: number; start: number }
 
 export class Skirmish {
   private screen?: Field
-  private aim?: Aim
+  private pointer?: { id: number; x: number; y: number }
   private open = 0
   private seen = 0
   private lastReport = 0
   private lastBlock = 0
-  private aftermath?: { at: number; clock: number }
+
   private ids = ''
   private side: Side = 0
   private current?: Contact
@@ -59,14 +55,20 @@ export class Skirmish {
     const stick = el('stick')
     const stop = () => {
       this.keys.clear()
+      this.tap = this.toss = false
       this.stickId = -1
       this.joyX = this.joyZ = 0
-      this.aim = undefined
-      this.cursor = undefined
+      this.pointer = undefined
+
       stick.firstElementChild!.removeAttribute('style')
     }
     this.stop = stop
     window.addEventListener('blur', stop)
+    window.addEventListener('resize', () => {
+      stop()
+      this.aimX = window.innerWidth * 0.5
+      this.aimY = window.innerHeight * 0.5
+    })
     const valid = [
       'KeyW',
       'KeyS',
@@ -77,6 +79,7 @@ export class Skirmish {
       'ArrowLeft',
       'ArrowRight',
       'Space',
+      'KeyG',
     ]
     document.addEventListener('keydown', (e) => {
       if (
@@ -90,11 +93,24 @@ export class Skirmish {
         return
       e.preventDefault()
       if (e.repeat) return
-      if (e.code === 'Space') this.dodge()
+      if (e.code === 'Space') this.boost()
+      else if (e.code === 'KeyG') this.toss = true
       else this.keys.add(e.code)
     })
     document.addEventListener('keyup', (e) => this.keys.delete(e.code))
-    btn('dashState').onclick = () => this.dodge()
+    // A second finger does not generate a click while the stick is held.
+    for (const id of ['dashState', 'grenade']) {
+      const press = () => {
+        if (id === 'grenade') this.toss = true
+        else this.boost()
+      }
+      btn(id).onpointerdown = (e) => {
+        if (e.button === 0 && !btn(id).disabled) press()
+      }
+      btn(id).onclick = (e) => {
+        if (e.detail === 0) press()
+      }
+    }
     stick.onpointerdown = (e) => {
       if (this.stickId >= 0) return
       this.stickId = e.pointerId
@@ -122,7 +138,9 @@ export class Skirmish {
           this.joyX = this.joyZ = 0
           stick.firstElementChild!.removeAttribute('style')
         }
-    // A stick, pointer aim and HQ can use separate fingers simultaneously.
+    canvas.addEventListener('contextmenu', (e) => {
+      if (this.active) e.preventDefault()
+    })
     for (const ev of [
       'pointerdown',
       'pointermove',
@@ -135,32 +153,28 @@ export class Skirmish {
         (e) => {
           if (!this.active) return
           e.stopImmediatePropagation()
-          if (!this.controls.enabled || !this.current || !this.screen || this.aftermath) return
-          const id = e.pointerId
-          if (ev === 'pointercancel' || ev === 'lostpointercapture') {
-            if (this.aim?.pointer === id) this.aim = undefined
-            return
-          }
-          if (ev === 'pointerdown' && e.button === 0 && !this.aim) {
-            canvas.setPointerCapture(id)
-            this.aim = { pointer: id, x: e.clientX, y: e.clientY, start: performance.now() }
-          }
-          const a = this.aim
-          if (!a) {
-            if (e.pointerType === 'mouse' && ev === 'pointermove')
-              this.cursor = { x: e.clientX, y: e.clientY }
-            return
-          }
-          if (id !== a.pointer) return
-          a.x = e.clientX
-          a.y = e.clientY
-          if (ev === 'pointerup') {
-            const foe = fieldPos(this.current.teams[other(this.side)], this.lastTick)
-            const target = this.screen.aim(a.x, a.y, foe)
-            this.aim = undefined
-            if (e.pointerType === 'mouse') this.cursor = a
-            this.send({ kind: 'lob', id: this.open, ...target, lift: this.charge(a) })
-          }
+          if (!this.controls.enabled) return
+          if (ev === 'pointerdown' || ev === 'pointermove') {
+            const { w, h } = this.world
+            if (e.pointerType !== 'touch') {
+              this.aimX = e.clientX
+              this.aimY = e.clientY
+            } else if (this.pointer?.id === e.pointerId) {
+              // Relative aiming leaves the opponent visible over the thumb.
+              this.aimX = clamp(this.aimX + 1.25 * (e.clientX - this.pointer.x), 0, w)
+              this.aimY = clamp(this.aimY + 1.25 * (e.clientY - this.pointer.y), 0, h)
+              this.pointer.x = e.clientX
+              this.pointer.y = e.clientY
+            }
+            if (ev === 'pointerdown') {
+              if (e.button === 2) this.toss = true
+              if (e.button === 0 && !this.pointer) {
+                canvas.setPointerCapture(e.pointerId)
+                this.pointer = { id: e.pointerId, x: e.clientX, y: e.clientY }
+                this.tap = true
+              }
+            }
+          } else if (e.pointerId === this.pointer?.id) this.pointer = undefined
         },
         true,
       )
@@ -178,36 +192,40 @@ export class Skirmish {
   }
   private stop: () => void
   private keys = new Set<string>()
-  private lastTick = 0
-  private cursor?: { x: number; y: number }
+  private aimX = 0
+  private aimY = 0
+  private roundAt = 0
+  private throwAt = 0
+  private tap = false
+  private toss = false
+
   private joyX = 0
   private joyZ = 0
   private stickId = -1
   private lastRun = 0
   private lastX = 0
   private lastZ = 0
-  private dodgingUntil = 0
-  private charge(a: Aim) {
-    return clamp((performance.now() - a.start) / 850, 0, 1)
-  }
+  private boostUntil = 0
   private input() {
     const down = (key: string, arrow: string) =>
       Number(this.keys.has('Key' + key) || this.keys.has('Arrow' + arrow))
     const dir = this.side ? -1 : 1
-    return {
-      dx: dir * clamp(this.joyX + down('W', 'Up') - down('S', 'Down'), -1, 1),
-      dz: dir * clamp(this.joyZ + down('D', 'Right') - down('A', 'Left'), -1, 1),
-    }
+    const dx = dir * clamp(this.joyX + down('W', 'Up') - down('S', 'Down'), -1, 1)
+    const dz = dir * clamp(this.joyZ + down('D', 'Right') - down('A', 'Left'), -1, 1)
+    return { dx, dz }
   }
-  private dodge() {
-    if (!this.current || !this.game || this.aftermath || !this.controls.enabled) return
-    const { dx, dz } = this.input(),
-      t = this.game.tick,
+  private boost() {
+    if (!this.current || !this.game || !this.controls.enabled) return
+    const t = this.game.tick,
       me = this.current.teams[this.side]
-    if (me.leave || t < me.dash || t < this.dodgingUntil) return
-    const now = fieldPos(me, t)
-    this.send({ kind: 'dash', id: this.open, dx, dz: dx || dz ? dz : now.z > 0 ? -1 : 1 })
-    this.dodgingUntil = t + SPRINT
+    if (me.leave || t < me.dash || t < this.boostUntil) return
+    let { dx, dz } = this.input()
+    if (!dx && !dz) {
+      const now = fieldPos(me, t)
+      dz = now.z > 0 ? -1 : now.z < 0 ? 1 : this.side ? -1 : 1
+    }
+    this.send({ kind: 'dash', id: this.open, dx, dz })
+    this.boostUntil = t + SPRINT
     this.lastX = this.lastZ = 0
   }
   private drive(g: Game, b: Contact) {
@@ -217,7 +235,10 @@ export class Skirmish {
     }
     const t = g.tick,
       me = b.teams[this.side]
-    if (me.leave || t < this.dodgingUntil || (me.sprint && t < me.moved + SPRINT)) return
+    if (me.leave || t < this.boostUntil || activeBoost(me, t)) {
+      this.lastX = this.lastZ = 0
+      return
+    }
     const { dx, dz } = this.input()
     const changed = this.lastX !== dx || this.lastZ !== dz
     if (!changed && (!(dx || dz) || t - this.lastRun < 7)) return
@@ -230,6 +251,7 @@ export class Skirmish {
   reset() {
     this.seen = this.lastReport = this.lastBlock = 0
     this.game = undefined
+    if (this.screen) this.screen.id = -1
     this.switchTo()
     this.ids = ''
     el('encounters').replaceChildren()
@@ -240,15 +262,19 @@ export class Skirmish {
       this.current &&
       this.game?.contacts.includes(this.current) &&
       !this.current.teams[this.side].leave &&
+      !activeBoost(this.current.teams[this.side], this.game.tick) &&
       (this.lastX || this.lastZ)
     ) {
       this.send({ kind: 'run', id: this.open, dx: 0, dz: 0 })
     }
     this.stop()
-    this.cursor = undefined
-    this.lastX = this.lastZ = this.dodgingUntil = this.lastRun = 0
-    this.aim = undefined
-    this.aftermath = undefined
+
+    this.lastX = this.lastZ = this.boostUntil = this.lastRun = 0
+    this.pointer = undefined
+
+    this.roundAt = this.throwAt = 0
+    this.aimX = this.world.w / 2
+    this.aimY = this.world.h / 2
     this.open = id
     this.current = this.game?.contacts.find((b) => b.id === id)
     this.controls.clear()
@@ -258,7 +284,6 @@ export class Skirmish {
     if (id) {
       this.resume()
       this.screen ??= new Field(this.world)
-      this.screen.id = -1
       sound('move')
     }
     document.body.classList.toggle('engaged', !!id)
@@ -275,19 +300,7 @@ export class Skirmish {
     const list = g.contacts
     const active = list.find((b) => b.id === this.open)
     if (active) this.current = active
-    else if (this.open) {
-      // The simulation already released both columns. Let the last impact
-      // play out locally, even when the update arrived between frames.
-      const report = g.reports.find((r) => r.id === this.open)
-      if (!this.aftermath && this.current && report?.left.includes(0) && g.tick - report.at < 6) {
-        this.aim = undefined
-        this.aftermath = { at: report.at, clock: this.world.clock }
-        this.current = structuredClone(this.current)
-        this.current.teams.forEach((col, i) => (col.army.count = report.left[i]))
-        this.current.volleys = this.current.volleys.filter((s) => s.end <= report.at)
-      }
-      if (!this.aftermath || this.world.clock - this.aftermath.clock >= 0.8) this.switchTo()
-    }
+    else if (this.open) this.switchTo()
     for (const e of g.events) {
       if (e.kind !== 'block' || e.id <= this.lastBlock) continue
       this.lastBlock = e.id
@@ -308,7 +321,7 @@ export class Skirmish {
       )
         this.switchTo(b.id)
     }
-    if (this.current && !this.aftermath) this.drive(g, this.current)
+    if (this.current) this.drive(g, this.current)
     for (const r of g.reports) {
       if (r.seq <= this.lastReport) continue
       this.lastReport = r.seq
@@ -316,6 +329,10 @@ export class Skirmish {
         const outcome = r.advance === side ? 'Route won' : r.advance < 0 ? 'Standoff' : 'Route lost'
         this.notice(
           outcome +
+            ' · Damage ' +
+            r.scores[side] +
+            '–' +
+            r.scores[other(side)] +
             ' · ' +
             r.left[side] +
             ' ' +
@@ -354,234 +371,176 @@ export class Skirmish {
       F = this.screen,
       w = this.world
     if (!b || !F || !g) return
-    const c = w.ctx,
-      side = this.side,
-      foe = other(side)
-    t = this.aftermath ? this.aftermath.at + 10 * (w.clock - this.aftermath.clock) : Math.min(t, b.end)
+    t = Math.min(t, b.end)
     w.clock += dt
-    this.lastTick = t
-    F.render(b, g, t, reduce, side)
-    c.clearRect(0, 0, w.w, w.h)
-    if (this.aftermath) {
-      btn('retreat').disabled = btn('dashState').disabled = true
-      set('fieldHint', 'Skirmish ended')
-      set('contactTime', 'END')
-      set('lobState', 'Fire over')
-      set('dashState', 'Dodge over')
-      return
+    F.render(b, g, t, reduce, this.side)
+    const me = b.teams[this.side],
+      foe = b.teams[other(this.side)]
+    const rival = fieldPos(foe, t)
+    const pre = b.start + PREP - g.tick,
+      dash = me.dash - g.tick,
+      throwIn = me.grenade - g.tick
+    const touch = navigator.maxTouchPoints > 0
+    const aim = F.aim(this.aimX, this.aimY, rival.x)
+    const reloading = me.rounds === 0 && me.ready > g.tick
+    const live = this.controls.enabled && !me.leave && pre <= 0
+    if (live) {
+      if (this.toss && throwIn <= 0 && g.tick >= this.throwAt && g.tick + 13 <= b.end) {
+        this.throwAt = g.tick + 6
+        this.send({ kind: 'grenade', id: b.id, ...aim })
+      }
+      if (
+        (this.tap || this.pointer) &&
+        g.tick >= Math.max(me.ready, this.roundAt) &&
+        g.tick + 2 <= b.end
+      ) {
+        this.roundAt = g.tick + 3
+        this.send({ kind: 'burst', id: b.id, ...aim })
+      }
     }
-    const me = b.teams[side],
-      cd = me.fire - g.tick,
-      dash = me.dash - g.tick
-    const here = fieldPos(me, t),
-      enemy = fieldPos(b.teams[foe], t)
-    const aiming = this.aim || this.cursor
-    const target = aiming ? F.aim(aiming.x, aiming.y, enemy) : undefined
-    const lift = this.aim ? this.charge(this.aim) : 0
-    const flight = airTime(here, target || enemy, lift)
-    const late = b.end - g.tick < flight
-    set('lane', places[b.teams[0].back][0] + '  /  ' + places[b.teams[1].back][0])
-    set('contactTime', seconds(b.end - g.tick))
+    this.tap = this.toss = false
+    set('lane', places[b.teams[0].back][0] + ' / ' + places[b.teams[1].back][0])
     set('climate', F.climate + ' · ' + Math.ceil((g.limit - g.tick) / 10) + 's left in match')
-    set(
-      'lobState',
-      cd > 0
-        ? 'Fire ' + seconds(cd)
-        : late
-          ? 'Too late'
-          : lift
-            ? 'Power ' + Math.round(lift * 100) + '%'
-            : 'Fire ready',
-    )
-    set('dashState', dash > 0 ? 'Dodge ' + seconds(dash) : 'Dodge')
-    const ready = cd > 0 ? 1 - cd / RELOAD : lift || 1
-    el('lobState').style.setProperty('--ready', clamp(ready, 0, 1) * 100 + '%')
+    set('contactTime', seconds(b.end - g.tick))
+    set('dashState', dash > 0 ? 'Dodge ' + seconds(dash) : touch ? 'Dodge' : 'Dodge · Space')
+    set('grenade', throwIn > 0 ? 'Frag ' + seconds(throwIn) : touch ? 'Grenade' : 'Grenade · G')
     el('dashState').style.setProperty('--ready', clamp(1 - dash / DASH, 0, 1) * 100 + '%')
+    el('grenade').style.setProperty('--ready', clamp(1 - throwIn / GRENADE, 0, 1) * 100 + '%')
     btn('dashState').disabled = !!me.leave || dash > 0 || !this.controls.enabled
-    const trapped = g.sites[me.back].owner !== side
+    btn('grenade').disabled = !live || throwIn > 0 || g.tick + 13 > b.end
+    const trapped = g.sites[me.back].owner !== this.side
     btn('retreat').disabled = !!me.leave || trapped || !this.controls.enabled
     const retreat = btn('retreat').querySelector('span')!
     const label = me.leave ? 'Leaving' : trapped ? 'Cut off' : 'Retreat'
     if (retreat.textContent !== label) retreat.textContent = label
-    const touch = navigator.maxTouchPoints > 0
-    const hint = me.leave
-      ? 'Falling back to ' + places[me.back][0]
-      : this.aim
-        ? cd > 0
-          ? 'Reloading · ' + seconds(cd)
-          : late
-            ? 'Too late to land'
-            : 'Release to fire · ' +
-              seconds(flight) +
-              ' · up to ' +
-              power(me.army.count, lift) +
-              ' losses'
-        : b.teams[foe].leave
-          ? 'Rival withdrawing'
-          : cover(here)
-            ? 'In cover · Half damage'
+    const incoming = b.shots.find((s) => s.grenade && s.side !== this.side && s.end > t)
+    const left = (s: Side) => {
+      const a = b.teams[s],
+        lead = b.teams[other(s)].score - a.score
+      return a.army.count - penalty(a.army.count, lead)
+    }
+    const help = me.leave
+      ? 'Withdrawing to ' + places[me.back][0]
+      : foe.leave
+        ? 'Rival withdrawing'
+        : incoming
+          ? 'Incoming grenade · Dodge now'
+          : g.tick - b.start >= 75
+            ? 'Projected survivors · You ' + left(this.side) + ' / Rival ' + left(other(this.side))
             : touch
-              ? 'Stick to move · Tap to fire · Hold for power'
-              : 'WASD move   ·   Click to fire   ·   Hold for power   ·   Space dodge'
-    set('fieldHint', hint)
+              ? 'Stick to move · Drag to aim and fire'
+              : 'WASD to move · Hold to fire · G to throw'
+    set('fieldHint', help)
+    const c = w.ctx,
+      small = w.w < 600 || w.h < 470
+    c.clearRect(0, 0, w.w, w.h)
     c.save()
-    if (!reduce) c.globalAlpha = clamp((w.clock - F.zoomTime - 0.18) / 0.34, 0, 1)
     c.textAlign = 'center'
     c.textBaseline = 'middle'
+    c.lineJoin = 'round'
     c.lineCap = 'round'
-    const small = w.w < 600 || w.h < 470
-    const tag = (x: number, y: number, text: string, color: string, large = false) => {
-      c.font = '700 ' + (large ? (small ? 16 : 20) : small ? 13 : 15) + 'px "Barlow Condensed"'
+    const tag = (x: number, y: number, text: string, color: string, bg = '#272127ec') => {
+      c.font = '700 ' + (small ? 14 : 18) + 'px "Barlow Condensed"'
       const width = c.measureText(text).width + 18
-      x = clamp(x, width / 2 + 3, w.w - width / 2 - 3)
-      c.fillStyle = '#06141ded'
+      c.fillStyle = bg
       c.beginPath()
-      c.roundRect(x - width / 2, y - (large ? 14 : 11), width, large ? 28 : 22, 4)
+      c.roundRect(x - width / 2, y - 13, width, 26, 4)
       c.fill()
       c.fillStyle = color
       c.fillText(text, x, y)
     }
-    const loop = (p: Spot, color: string, r: number, fill = false) => {
-      c.beginPath()
-      for (let j = 0; j <= 48; j++) {
-        const a = (j * Math.PI) / 24
-        const q = F.project(p.x + r * Math.cos(a), p.z + r * Math.sin(a), 0.13)
-        c.lineTo(q.x, q.y)
-      }
-      if (fill) {
-        c.fillStyle = color + '24'
-        c.fill()
-      }
-      c.lineWidth = 1.6
-      c.strokeStyle = color
-      c.stroke()
-    }
-    // Project the same world-space bounds and safety pockets used by the simulation.
+    const y = small ? (w.h < 470 ? 71 : 92) : 105
+    const width = small ? 107 : 138
     for (const s of [0, 1] as const) {
-      const dir = s ? -1 : 1
-      const back = s ? 90 : 10,
-        front = s ? 58 : 42
-      c.setLineDash([6, 8])
-      c.strokeStyle = team[s] + '75'
-      c.lineWidth = 1.5
-      c.beginPath()
-      for (const [x, z] of [
-        [back, -WIDTH],
-        [front, -WIDTH],
-        [front, WIDTH],
-        [back, WIDTH],
-        [back, -WIDTH],
-      ]) {
-        const q = F.project(x, z, 0.12)
-        c.lineTo(q.x, q.y)
-      }
-      c.stroke()
-      c.setLineDash([])
-      if (s !== side) continue
-      for (const z of [-11, 11]) {
-        const pocket = { x: back + 6 * dir, z }
-
-        if (s === side && !cover(here)) {
-          const q = F.project(pocket.x, z)
-          if (q.x > 23 && q.x < w.w - 23 && q.y < w.h - 50 && w.h >= 490 && (!touch || q.x > 120))
-            tag(q.x, Math.min(q.y, w.h - 143), 'COVER', '#9afaff')
-        }
-      }
+      const own = s === this.side,
+        x = w.w * 0.5 + (own ? -1 : 1) * width * 0.5
+      tag(
+        x,
+        y,
+        (own ? 'YOU   ' : 'RIVAL   ') + b.teams[s].score + ' DMG',
+        '#fff6dc',
+        s ? '#a33825' : '#235769',
+      )
     }
-    const arc = (from: Spot, to: Spot, lift: number, color: string, progress: number) => {
-      const peak = 5 + 9 * lift
-      const at = (p: number) =>
-        F.project(
-          from.x + (to.x - from.x) * p,
-          from.z + (to.z - from.z) * p,
-          5.6 * (1 - p) + 4 * p * (1 - p) * peak,
-        )
-      const draw = (first: number, last: number) => {
-        c.beginPath()
-        for (let i = 0; i <= 26; i++) {
-          const q = at(first + (last - first) * (i / 26))
-          c.lineTo(q.x, q.y)
-        }
-        c.stroke()
+    if (pre > 0) tag(w.w * 0.5, w.h * 0.34, 'DEAL MORE DAMAGE', gold)
+    const head = F.project(rival.x, rival.z, 3.44)
+    c.fillStyle = team[other(this.side)]
+    c.strokeStyle = '#321e1c'
+    c.lineWidth = 1.5
+    c.beginPath()
+    c.moveTo(head.x, head.y)
+    c.lineTo(head.x + 7, head.y - 9)
+    c.lineTo(head.x - 7, head.y - 9)
+    c.closePath()
+    c.fill()
+    c.stroke()
+    let hit = false,
+      hurt = 0
+    for (const s of b.shots) {
+      const age = t - s.end
+      if (age < 0 || age > 5 || s.damage === undefined) continue
+      if (s.side !== this.side) {
+        if (s.damage) hurt = Math.max(hurt, 1 - age / 5)
+        continue
       }
-      c.strokeStyle = '#04121d70'
-      c.lineWidth = 3
-      draw(0, 1)
-      c.setLineDash(progress < 0 ? [6, 6] : [3, 7])
-      c.strokeStyle = color
-      c.lineWidth = 1.8
-      draw(0, 1)
-      c.setLineDash([])
-      loop(to, color, RADIUS, progress >= 0)
-      if (progress >= 0) {
-        const q = at(progress)
-        c.shadowBlur = 10
-        c.shadowColor = '#ff6c14'
-        c.lineWidth = 4
-        c.strokeStyle = '#ff782a'
-        draw(Math.max(0, progress - 0.18), progress)
-        c.fillStyle = '#fff4ae'
-        c.beginPath()
-        c.arc(q.x, q.y, 5.2, 0, Math.PI * 2)
-        c.fill()
-        c.shadowBlur = 0
-      }
+      if (!s.damage && !s.blocked) continue
+      const pt = F.project(s.x, s.z, 3.3)
+      if (s.damage) hit = true
+      c.globalAlpha = clamp(2 - age * 0.4, 0, 1)
+      c.font = '700 21px "Barlow Condensed"'
+      c.lineWidth = 4
+      c.strokeStyle = '#381c18'
+      c.fillStyle = s.grenade ? gold : '#fffadc'
+      const label = s.damage ? '+' + s.damage : 'COVER'
+      c.strokeText(label, pt.x + 22, pt.y - age * 6)
+      c.fillText(label, pt.x + 22, pt.y - age * 6)
+      c.globalAlpha = 1
     }
-    for (const s of b.volleys) {
-      const pt = F.project(s.x, s.z)
-      if (t < s.end) {
-        arc(s.from, s, s.lift, team[s.side], clamp((t - s.start) / (s.end - s.start), 0, 1))
-        tag(pt.x, pt.y + 18, seconds(s.end - t), team[s.side])
-      } else if (t < s.end + 11 && s.loss !== undefined) {
-        tag(
-          pt.x,
-          pt.y - 20 - 2.8 * (t - s.end),
-          s.loss ? '−' + s.loss + (s.protected ? ' COVER' : '') : 'MISS',
-          gold,
-          true,
-        )
-      }
+    if (hurt > 0) {
+      const grad = c.createRadialGradient(
+        w.w * 0.5,
+        w.h * 0.5,
+        0,
+        w.w * 0.5,
+        w.h * 0.5,
+        Math.hypot(w.w, w.h) * 0.5,
+      )
+      grad.addColorStop(0.54, '#ec402100')
+      grad.addColorStop(1, '#ff4016b0')
+      c.fillStyle = grad
+      c.globalAlpha = hurt * (reduce ? 0.34 : 1)
+      c.fillRect(0, 0, w.w, w.h)
+      c.globalAlpha = 1
     }
-    if (target && !me.leave) {
-      const pt = F.project(target.x, target.z)
-      const color = cd > 0 ? '#d1d1c5' : gold
-      if (this.aim || cd <= 0) arc(here, target, lift, color, -1)
-      c.lineWidth = 2
-      c.strokeStyle = color
-      c.beginPath()
-      c.arc(pt.x, pt.y, 9, 0, Math.PI * 2)
-      c.stroke()
-      for (const d of [-1, 1]) {
-        c.beginPath()
-        c.moveTo(pt.x + 5 * d, pt.y)
-        c.lineTo(pt.x + 15 * d, pt.y)
-        c.moveTo(pt.x, pt.y + 5 * d)
-        c.lineTo(pt.x, pt.y + 15 * d)
-        c.stroke()
-      }
+    const x = this.aimX,
+      yAim = this.aimY
+    c.save()
+    c.translate(x, yAim)
+    c.rotate(hit ? Math.PI / 4 : 0)
+    c.beginPath()
+    for (let i = 0; i < 4; i++) {
+      c.rotate(Math.PI / 2)
+      c.moveTo(6, 0)
+      c.lineTo(hit ? 17 : 13, 0)
     }
-    for (const s of [0, 1] as const) {
-      const at = s === side ? here : enemy,
-        pt = F.project(at.x, at.z, 7.6)
-      const color = team[s]
-      const y = s === side ? F.project(at.x, at.z).y + 21 : pt.y - 19
-      const label =
-        (s ? '◆ ' : '● ') +
-        (s === side ? 'YOU  ' : 'RIVAL  ') +
-        b.teams[s].army.count +
-        (cover(at) ? '  ▰' : '')
-      tag(pt.x, clamp(y, small ? 78 : 99, w.h - (small ? 91 : 110)), label, color, true)
-      if (s !== side) {
-        c.fillStyle = color
-        c.beginPath()
-        c.moveTo(pt.x - 5, y + 15)
-        c.lineTo(pt.x + 5, y + 15)
-        c.lineTo(pt.x, y + 21)
-        c.fill()
+    c.strokeStyle = '#281e21'
+    c.lineWidth = 4
+    c.stroke()
+    c.strokeStyle = hit ? gold : '#fffaee'
+    c.lineWidth = 2
+    c.stroke()
+    c.fillStyle = '#fffaee'
+    c.fillRect(-1, -1, 2, 2)
+    c.restore()
+    if (reloading) tag(w.w / 2, w.h * 0.67, 'RELOADING  ' + seconds(me.ready - g.tick), gold)
+    else
+      for (let j = 0; j < MAG; j++) {
+        c.fillStyle = j < MAG - me.rounds ? '#fff2cb' : '#1f2936aa'
+        c.strokeStyle = '#281e21aa'
+        c.lineWidth = 1
+        c.fillRect(w.w / 2 - 35 + j * 9, w.h * 0.67, 6, 11)
+        c.strokeRect(w.w / 2 - 35 + j * 9, w.h * 0.67, 6, 11)
       }
-    }
-    if (g.tick < b.start + PREP)
-      tag(w.w / 2, w.h * 0.5, 'CONTACT  /  ' + Math.ceil((b.start + PREP - g.tick) / 10), gold, true)
     c.restore()
   }
 }

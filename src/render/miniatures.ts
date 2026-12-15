@@ -251,7 +251,17 @@ export class Miniatures {
         d = peaks[i + 2],
         z = unit(x, y)
       if (avoid.some((p) => z.distanceTo(p) < 0.061)) continue
-      const size = 0.059 * d
+      // Authored mountain belts are part of the continuous Earth surface.
+      if (
+        (x > 61 && x < 102 && y > 23 && y < 39) ||
+        (x > 5 && x < 16 && y > 43 && y < 49) ||
+        (x < -60 && x > -83 && y < 13) ||
+        (x < -100 && y > 18)
+      ) {
+        avoid.push(z)
+        continue
+      }
+      const size = 0.042 * d
       put('peak', x, y, size, peaks[i + 3], 1.008, 0.08, i % 7)
       put('shade', x + size * 19, y - size * 13, size * 1.15, peaks[i + 3], 1.016)
       avoid.push(z)

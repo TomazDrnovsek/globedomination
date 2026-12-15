@@ -30,6 +30,7 @@ try {
       await p.waitForSelector('#think.active')
       assert.equal(await p.textContent('#timer small'), title)
       const clock = await p.textContent('#timer span')
+      assert.ok(await p.isVisible('#bar #block'))
       await p.screenshot({ path: '/tmp/front-' + width + '-' + n + '.png' })
       if (!(await p.isVisible('#overview'))) await p.click('#overviewToggle')
       const buttons = p.locator('#schematic button')
@@ -58,6 +59,9 @@ try {
         await p.click('#fort')
         await p.waitForSelector('#draft')
       }
+      await p.waitForSelector('#budget #block')
+      const block = await p.locator('#budget #block').boundingBox()
+      assert.ok(block.height >= 44 && block.x + block.width <= width + 1)
       await p.screenshot({ path: '/tmp/draft-' + width + '-' + n + '.png' })
       await p.click('#commit')
       await p.waitForSelector('#draft', { state: 'hidden' })
@@ -79,6 +83,21 @@ try {
       await p.click('#pause')
       await p.getByText('End practice').click()
       console.log(width, title, 'OK')
+    }
+    if (width === 1280) {
+      await p.clock.install()
+      await p.click('#bot')
+      await p.waitForSelector('#battle')
+      await p.clock.fastForward(302000)
+      await p.getByText('Defeat', { exact: true }).waitFor()
+      assert.equal(await p.locator('dialog button').first().textContent(), 'Retry front')
+      assert.equal(await p.evaluate(() => localStorage.getItem('frontWins')), null)
+      await p.screenshot({ path: '/tmp/retry.png' })
+      await p.getByText('Retry front', { exact: true }).click()
+      await p.waitForSelector('#battle')
+      assert.equal(await p.textContent('#timer small'), 'Dateline')
+      await p.waitForFunction(() => document.querySelector('#timer span').textContent === '5:00')
+      console.log('Loss offers same front with reset clock')
     }
     await p.close()
   }

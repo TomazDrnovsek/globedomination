@@ -49,29 +49,33 @@ try {
   const id = a.frame().game.contacts[0].id
   assert.equal(b.frame().game.contacts[0].id, id)
   console.log('Same contact', id, await A.innerText('#lane'))
-  await A.waitForFunction(() => document.querySelector('#lobState').textContent === 'Fire ready')
-  await A.mouse.click(610, 278)
-  await B.touchscreen.tap(195, 330)
   await A.waitForTimeout(1700)
-  const fight = a.frame().game.contacts[0]
-  assert.equal(fight.volleys.length, 2)
-  assert.ok(fight.volleys.every((v) => v.loss > 0))
-  console.log(
-    'Both sides hit',
-    fight.volleys.map((v) => v.loss),
-  )
+  const touch = await B.context().newCDPSession(B)
+  await A.mouse.move(600, 400)
+  await A.mouse.down()
+  await touch.send('Input.dispatchTouchEvent', {
+    type: 'touchStart',
+    touchPoints: [{ id: 1, x: 277, y: 426 }],
+  })
+  await A.waitForTimeout(1520)
+  await A.mouse.up()
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
   await A.keyboard.down('w')
-  await A.keyboard.down('d')
-  await A.waitForTimeout(630)
+  await A.waitForTimeout(390)
   await A.keyboard.up('w')
-  await A.keyboard.up('d')
-  await A.waitForTimeout(320)
-  const position = a.frame().game.contacts[0].teams[0]
-  assert.ok(position.x > 25 && position.z > 0)
-  assert.equal(position.dx, 0)
-  assert.equal(position.dz, 0)
-  assert.deepEqual(b.frame().game.contacts[0].teams[0], position)
-  console.log('Both clients see movement', position.x, position.z)
+  await A.keyboard.press('g')
+  await B.click('#dashState')
+  await A.waitForTimeout(1750)
+  const fight = b.frame().game.contacts[0]
+  assert.ok(fight.teams[0].x > 9)
+  assert.ok(fight.teams[0].grenade > fight.start)
+  assert.ok(fight.teams[1].dash > fight.start)
+  assert.ok(fight.teams.every((c) => c.score > 0))
+  assert.deepEqual(fight.teams, a.frame().game.contacts[0].teams)
+  console.log(
+    'Both clients saw shots, grenade and dodge',
+    fight.teams.map((t) => t.score),
+  )
   await B.reload()
   await B.waitForSelector('#fieldHeader')
   assert.equal(b.frame().game.contacts[0].id, id)
@@ -81,6 +85,7 @@ try {
   await B.click('#fire')
   await b.sites.nth(9).click()
   await A.waitForSelector('#block.ready')
+  assert.ok(await A.isVisible('#fieldActions #block'))
   await A.screenshot({ path: '/tmp/global-block.png' })
   await A.click('#block')
   await A.waitForFunction(() =>

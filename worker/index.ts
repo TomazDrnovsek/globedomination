@@ -1,3 +1,4 @@
+import { CONTACT } from '../src/sim/contact'
 import { fronts } from '../src/sim/fronts'
 import { DurableObject } from 'cloudflare:workers'
 import { game, tick, order, other, type Side, type Game } from '../src/sim/game'
@@ -153,6 +154,26 @@ export class Duel extends DurableObject<Env> {
     // Rooms saved before the skirmish update have no active contacts.
     r.g.contacts ??= []
     r.g.reports ??= []
+    for (const report of r.g.reports) report.scores ??= [0, 0]
+    for (const b of r.g.contacts)
+      for (const col of b.teams) {
+        if (!b.shots || col.ready === undefined) {
+          Object.assign(col, {
+            x: col.army.side ? 27 : 9,
+            z: 0,
+            dx: 0,
+            dz: 0,
+            moved: r.g.tick,
+            sprint: false,
+            score: 0,
+            ready: r.g.tick,
+            rounds: 0,
+            grenade: r.g.tick,
+          })
+          b.shots = []
+          b.end = Math.min(b.end, b.start + CONTACT)
+        }
+      }
     if (r.g.result !== null) return
     const now = Date.now(),
       to = Math.floor((now - r.start) / 100)
@@ -174,10 +195,16 @@ export class Duel extends DurableObject<Env> {
   }
   private run() {
     if (!this.loop && this.state?.start && this.state.g.result === null) {
+      // During a skirmish synchronize every physics tick. Orders still
+      // broadcast immediately, including direction and dodge transitions.
+      let next = 0
       this.loop = setInterval(() => {
+        const now = Date.now()
+        if (now < next && !this.state?.g.contacts.length) return
         this.advance()
         this.broadcast()
-      }, 250)
+        next = this.state?.g.contacts.length ? now : Math.max(next + 250, now + 190)
+      }, 100)
     }
   }
   webSocketMessage(s: WebSocket, raw: string | ArrayBuffer) {

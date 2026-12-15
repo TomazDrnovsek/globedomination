@@ -1,0 +1,49 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { runner, viewRig, scenery } from '../src/render/outpost'
+import { build } from '../src/render/models'
+
+test('land garrisons and sea decks retain distinct silhouettes when fortified', () => {
+  const counts = new Set()
+  for (const name of ['base', 'fort', 'seaBase', 'seaPost', 'seaBaseFort', 'seaPostFort']) {
+    const model = build(name, 0)
+    model.computeBoundingBox()
+    assert.ok(model.boundingBox!.max.y > 0.5)
+    counts.add(model.getAttribute('position').count)
+    for (const a of Object.values(model.attributes)) assert.ok(a.array.every(Number.isFinite), name)
+    model.dispose()
+  }
+  assert.equal(counts.size, 6)
+})
+test('squads have articulated hips, knees and shoulders on both sides', () => {
+  for (const name of ['leader', 'guard', 'scout', 'army', 'pair', 'squad']) {
+    const model = build(name, 1)
+    const joint = model.getAttribute('joint')
+    assert.equal(joint.count, model.getAttribute('position').count)
+    const pivots = new Set<number>()
+    for (let i = 0; i < joint.count; i++) pivots.add(joint.getX(i))
+    for (const id of [1, -1, 2, -2, 4, -4]) assert.ok(pivots.has(id), name + ' missing pivot ' + id)
+    model.dispose()
+  }
+})
+
+test('route environments and actors have finite geometry and fit their gameplay volumes', () => {
+  for (const geo of [
+    scenery(88, true, false, false),
+    scenery(35, false, true, false),
+    scenery(65, false, false, true),
+    runner(0),
+    runner(1),
+    viewRig(0),
+    viewRig(1),
+  ]) {
+    for (const a of Object.values(geo.attributes)) assert.ok(a.array.every(Number.isFinite))
+    if (geo.hasAttribute('joint')) {
+      geo.computeBoundingBox()
+      const box = geo.boundingBox!
+      assert.ok(box.min.y >= -0.01 && box.max.y < 3.25 && box.max.y > 3)
+      assert.ok(box.max.x < 1.04 && box.min.x > -1.04)
+    }
+    geo.dispose()
+  }
+})

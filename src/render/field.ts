@@ -1,18 +1,18 @@
 import * as T from 'three'
-import { fieldPos, moving, onHalf, WIDTH, type Spot, type Contact } from '../sim/contact'
+import { fieldPos, activeBoost, MID, type Contact } from '../sim/contact'
 import { random } from '../sim/bot'
-import { blastRadius, clamp, interpolate, points, type Game, type Side } from '../sim/game'
+import { blastRadius, clamp, type Game, type Side } from '../sim/game'
 import { ll, sphere } from './geo'
-import { miniature } from './miniatures'
-import { Models } from './models'
+import { runner, viewRig, scenery } from './outpost'
+import { Particles } from './fx'
 import { Bursts } from './burst'
 import { sound } from '../ui/audio'
 import type { World } from './world'
 
-const unit = 0.001,
+const tint = new T.Color(),
   obj = new T.Object3D(),
   vec = new T.Vector3(),
-  sun = new T.Vector3()
+  v = new T.Vector3()
 const sky = new T.ShaderMaterial({
   depthWrite: false,
   depthTest: false,
@@ -27,418 +27,447 @@ const sky = new T.ShaderMaterial({
     }
     void main(){
       float y=max(.0,p.y-horizon);
-      vec2 q=vec2((p.x-.24)*ratio,y-.105);
+      vec2 q=vec2((p.x-.24)*ratio,y-.173);
       float r=length(q);
-      vec3 c=mix(vec3(.83,.82,.71),vec3(.13,.29,.39),smoothstep(.0,.47,y));
+      vec3 c=mix(vec3(.96,.769,.51),vec3(.165,.375,.511),smoothstep(.0,.47,y));
       vec2 uv=q*vec2(4.,15.);
       float front=n(uv)*.6+n(uv*2.4)*.23+n(uv*5.2)*.12+n(uv*11.)*.05;
-      c=mix(c,vec3(.25,.34,.39),smoothstep(.45,.81,front)*.68);
+      c=mix(c,vec3(.36,.30,.34),smoothstep(.45,.81,front)*.68);
       c+=vec3(1.,.72,.38)*(.5*exp(-5.*r)+.7*exp(-25.*r)+1.-smoothstep(.027,.029,r));
       gl_FragColor=vec4(c,1.);
     }`,
 })
+
+function floor(seed: number, sea: boolean, dry: boolean) {
+  const rng = random(seed)
+  const grid = new T.PlaneGeometry(
+    sea ? 52 : 144,
+    sea ? 28 : 144,
+    sea ? 52 : 100,
+    sea ? 28 : 100,
+  ).rotateX(-Math.PI / 2)
+  const p = grid.attributes.position
+  for (let i = 0; i < p.count; i++) {
+    const x = MID + p.getX(i) + (sea ? 0 : rng() - 0.5),
+      z = p.getZ(i) + (sea ? 0 : rng() - 0.5)
+    p.setXYZ(i, x, sea ? 0 : (rng() - 0.5) * (0.04 + 0.39 * Math.max(0, Math.abs(z) - 12)), z)
+  }
+  const geo = grid.toNonIndexed()
+  grid.dispose()
+  const a = geo.attributes.position,
+    colors = new Float32Array(a.count * 3)
+  const grass = new T.Color(dry ? '#b16b43' : '#85814a')
+  const road = new T.Color(dry ? '#e1a266' : '#bb895a')
+  const c = new T.Color()
+  for (let i = 0; i < a.count; i += 3) {
+    const x = a.getX(i),
+      z = a.getZ(i)
+    if (sea) c.set(Math.abs(z) === 11 ? '#dfb04f' : '#70818a')
+    else
+      c.copy(road).lerp(
+        grass,
+        T.MathUtils.smoothstep(Math.abs(z) + 1.2 * Math.sin(x * 0.52) + rng() * 2, 4, 11),
+      )
+    c.multiplyScalar(0.92 + rng() * 0.13 + 0.04 * Math.sin(z * 1.5 + x * 0.34))
+    for (let j = 0; j < 3; j++) c.toArray(colors, 3 * (i + j))
+  }
+  geo.setAttribute('color', new T.BufferAttribute(colors, 3))
+  geo.computeVertexNormals()
+  return geo
+}
+
 export class Field {
-  scene = new T.Scene()
-  camera = new T.PerspectiveCamera(47, 1, 0.001, 1.3)
-  ray = new T.Ray()
-  globe = new T.Sphere(new T.Vector3(), 1)
-  inverse = new T.Matrix4()
-  side: Side = 0
-  models = new Models(this.scene)
-  bursts = new Bursts(this.scene)
-  terrain = new T.Group()
-  material = new T.MeshLambertMaterial({ vertexColors: true, flatShading: true })
-  shade = new T.MeshBasicMaterial({
-    transparent: true,
-    opacity: 0.32,
-    depthWrite: false,
-    color: 0x101c25,
-  })
-  shadows = new T.InstancedMesh(new T.CircleGeometry(1, 14).rotateX(-Math.PI / 2), this.shade, 32)
-  shards = new T.InstancedMesh(new T.TetrahedronGeometry(1), new T.MeshBasicMaterial(), 128)
-  pockets = new T.InstancedMesh(
-    new T.RingGeometry(5.82, 6, 56).rotateX(-Math.PI / 2),
-    new T.MeshBasicMaterial({ color: 0x9ffff6 }),
-    4,
-  )
-  dust = new T.InstancedMesh(
-    new T.IcosahedronGeometry(1),
-    new T.MeshBasicMaterial({ depthWrite: false, transparent: true, opacity: 0.27 }),
-    40,
-  )
-  origin = new T.Vector3()
-  across = new T.Vector3()
-  depth = new T.Vector3()
-  basis = new T.Matrix4()
-  light = new T.DirectionalLight(0xffebc0, 2.7)
-  props = new Map<string, T.InstancedMesh>()
   id = -1
-  sea = false
-  climate = ''
-  heard = new Set<number>()
-  blasts = new Map<number, Spot[]>()
   zoomTime = 0
+  climate = ''
+  private scene = new T.Scene()
+  private camera = new T.PerspectiveCamera(61, 1, 0.04, 250)
+  private material = new T.MeshLambertMaterial({ vertexColors: true })
+  private land = new T.Mesh(new T.BufferGeometry(), this.material)
+  private town = new T.Mesh(new T.BufferGeometry(), this.material)
+  private ocean = new T.Mesh(
+    new T.PlaneGeometry(340, 340).rotateX(-Math.PI / 2),
+    new T.MeshPhongMaterial({ color: 0x25697b, shininess: 15 }),
+  )
+  private gait = { value: 0 }
+  private actor = new T.Mesh(new T.BufferGeometry(), new T.MeshLambertMaterial({ vertexColors: true }))
+  private rig = new T.Mesh(
+    new T.BufferGeometry(),
+    new T.MeshPhongMaterial({ vertexColors: true, shininess: 17, specular: 0x302721 }),
+  )
+  private bodies = [runner(0), runner(1)]
+  private hands = [viewRig(0), viewRig(1)]
+  private fire = new Bursts(this.scene)
+  private dust = new Particles(this.scene, false)
+  private trails = new Particles(this.scene, true)
+  private flecks = new T.InstancedMesh(new T.TetrahedronGeometry(1), new T.MeshBasicMaterial(), 256)
+  private flash = new T.PointLight(0xff9836, 0, 10)
+  private heard = new Set<number>()
+  private last = 0
+  private yaw = 0
+  private kick = 0
+  private shake = 0
+  private lookX = 0
+  private lookY = 0
   constructor(private world: World) {
-    const backdrop = new T.Mesh(new T.PlaneGeometry(2, 2), sky)
-    backdrop.frustumCulled = false
-    backdrop.renderOrder = -50
-    const mesh = world.earth.earth
+    const bg = new T.Mesh(new T.PlaneGeometry(2, 2), sky)
+    bg.frustumCulled = false
+    bg.renderOrder = -10
+    this.scene.fog = new T.Fog(0xe9b58e, 28, 114)
+    this.ocean.position.y = -1
+    this.land.receiveShadow =
+      this.town.receiveShadow =
+      this.town.castShadow =
+      this.actor.castShadow =
+        true
+    const sun = new T.DirectionalLight(0xffdfaf, 2.38)
+    sun.position.set(-8, 26, -18)
+    sun.target.position.set(MID, 0, 0)
+    sun.castShadow = true
+    Object.assign(sun.shadow.camera, { left: -29, right: 29, top: 29, bottom: -29, near: 1, far: 91 })
+    sun.shadow.camera.updateProjectionMatrix()
+    sun.shadow.mapSize.set(1024, 1024)
+    sun.shadow.bias = -0.0002
+    sun.shadow.normalBias = 0.023
+    world.renderer.shadowMap.enabled = true
+    const fill = new T.DirectionalLight(0xc3deff, 0.74)
+    fill.position.set(1, 0.27, 0.25)
+    this.camera.add(this.rig)
+    this.flecks.frustumCulled = false
     this.scene.add(
-      backdrop,
-      new T.Mesh(mesh.geometry, mesh.material),
-      this.terrain,
-      new T.HemisphereLight(0xfff9ea, 0x8996ae, 1.65),
-      this.light,
-      this.shadows,
-      this.shards,
-      this.pockets,
-      this.dust,
+      bg,
+      this.camera,
+      this.land,
+      this.ocean,
+      this.town,
+      this.actor,
+      this.flecks,
+      this.flash,
+      sun,
+      sun.target,
+      fill,
+      new T.HemisphereLight(0xfff6e5, 0xd19380, 1.56),
     )
-    this.shadows.frustumCulled = false
-    this.shards.frustumCulled = this.pockets.frustumCulled = this.dust.frustumCulled = false
-    this.scene.fog = new T.Fog(0xb7c5c6, 0.084, 0.278)
-  }
-  // One tangential unit equals one thousandth of the globe radius. The camera
-  // looks down the real surface normal with the current road as its x axis.
-  prepare(b: Contact) {
-    this.id = b.id
-    this.zoomTime = this.world.clock
-    this.heard.clear()
-    this.blasts.clear()
-    sphere(b, this.origin)
-    const a = points[b.teams[0].back],
-      z = points[b.teams[1].back]
-    sphere(interpolate(b, z, 0.001), this.across).sub(sphere(interpolate(b, a, 0.001), vec))
-    this.across.addScaledVector(this.origin, -this.across.dot(this.origin)).normalize()
-    this.depth.crossVectors(this.across, this.origin).normalize()
-    this.basis
-      .makeBasis(this.across, this.origin, this.depth)
-      .scale(vec.setScalar(unit))
-      .setPosition(this.origin)
-    this.inverse.copy(this.basis).invert()
-    const { lon, lat } = ll(this.origin),
-      geo = this.world.earth.geo
-    this.sea = !geo.land(lon, lat)
-    this.dust.material.color.setHex(this.sea ? 0xd1fffa : 0xd9bb95)
-    this.pockets.count = 0
-    for (const u of [-34, 34])
-      for (const z of [-11, 11]) {
-        obj.position.set(u, 0.1 - (u * u + z * z) * 0.0005, z)
-        obj.quaternion.setFromUnitVectors(up, vec.set(u * unit, 1, z * unit).normalize())
-        obj.scale.setScalar(1)
-        obj.updateMatrix()
-        this.pockets.setMatrixAt(this.pockets.count++, obj.matrix.premultiply(this.basis))
-      }
-    this.pockets.instanceMatrix.needsUpdate = true
-    const dry =
-      !this.sea &&
-      ((lon > -18 && lon < 70 && lat > 14 && lat < 33) || (lon > 117 && lon < 146 && lat < -17))
-    const peaks = this.world.earth.peaks
-    let range = false
-    for (let i = 0; i < peaks.length; i += 4) {
-      if (Math.hypot((peaks[i] - lon) * Math.cos((lat * Math.PI) / 180), peaks[i + 1] - lat) < 4.5)
-        range = true
-    }
-    this.climate = this.sea
-      ? 'Open water'
-      : dry
-        ? 'Desert'
-        : range
-          ? 'Highlands'
-          : Math.abs(lat) > 41
-            ? 'Woodland'
-            : 'Lowlands'
-    const rng = random(Math.floor(1e6 * lat + lon * 153)),
-      tau = 2 * Math.PI
-    for (const m of this.props.values()) m.count = 0
-    const put = (name: string, x: number, z: number, r: number, angle = 0, h = 0, stretch = 1) => {
-      let m = this.props.get(name)
-      if (!m) {
-        m = new T.InstancedMesh(miniature(name, 3), name === 'shade' ? this.shade : this.material, 600)
-        m.frustumCulled = false
-        m.count = 0
-        this.props.set(name, m)
-        this.terrain.add(m)
-      }
-      obj.position.set(x, h - (x * x + z * z) * 0.0005, z)
-      obj.rotation.set(0, angle, 0)
-      obj.scale.set(r * stretch, r, r)
-      obj.updateMatrix()
-      m.setMatrixAt(m.count++, obj.matrix.premultiply(this.basis))
-    }
-    // Sample the atlas for each prop so a coastal skirmish can see both biomes.
-    for (let i = 0; i < 460; i++) {
-      const x = (rng() - 0.5) * 350,
-        z = -122 + rng() * 244
-      if (Math.abs(z) < 29 && Math.abs(x) < 60) continue
-      const q = ll(vec.set(x, 0, z).applyMatrix4(this.basis).normalize())
-      if (!geo.land(q.lon, q.lat)) {
-        put('foam', x, z, 0.35 + rng(), rng() * 0.23, 0.21, 1 + rng() * 4)
-        continue
-      }
-      const tall = range && Math.abs(x) > 100 && rng() < 0.15
-      const type = tall
-        ? 'peak'
-        : rng() < 0.1
-          ? 'hamlet'
-          : dry
-            ? rng() < 0.24
-              ? 'palm'
-              : 'scrub'
-            : Math.abs(lat) > 40
-              ? 'pine'
-              : 'grove'
-      const size = tall ? rng() * 8 + 3 : (0.84 + 2.9 * rng()) * (Math.abs(x) > 65 ? 1.15 : 0.66)
-      put(type, x, z, size, rng() * tau)
-      put('shade', x + 0.37 * size, z + 0.09 * size, size, rng() * 0.1, 0.21, 1.37)
-    }
-    for (let i = 0; i < 126; i++) {
-      const x = (rng() - 0.5) * 142,
-        z = (i % 2 ? 1 : -1) * (24 + rng() * 12)
-      if (this.sea) put('foam', x, z, 0.24 + rng() * 0.51, 0, 0.12, 3.8)
-      else if (rng() < 0.45) put('scrub', x, z, 0.22 + rng() * 1.06, rng() * tau)
-    }
-    for (const m of this.props.values()) {
-      m.visible = !!m.count
-      m.instanceMatrix.needsUpdate = true
-    }
-    this.light.position
-      .copy(this.origin)
-      .multiplyScalar(0.82)
-      .addScaledVector(this.across, 0.36)
-      .addScaledVector(this.depth, -0.71)
-  }
-  view(b: Contact, t: number, reduced: boolean) {
-    const w = this.world,
-      camera = this.camera
-    if (b.id !== this.id) this.prepare(b)
-    const dive = reduced ? 0 : Math.pow(1 - clamp((w.clock - this.zoomTime) / 0.8, 0, 1), 3)
-    const pos = fieldPos(b.teams[this.side], t),
-      dir = this.side ? -1 : 1,
-      foe = fieldPos(b.teams[1 - this.side], t)
-    const portrait = clamp((1 - w.w / w.h) * 2, 0, 1)
-    const height = 19 + 6 * portrait + 99 * dive
-    const back = 33 + 10 * portrait
-    const shake = reduced
-      ? 0
-      : b.volleys.reduce(
-          (n, v) => Math.max(n, t < v.end ? 0 : Math.max(0, 0.35 - (t - v.end) * 0.16)),
-          0,
+    this.material.onBeforeCompile = (shader) => {
+      shader.vertexShader =
+        'varying vec3 pigmentAt;\n' +
+        shader.vertexShader.replace(
+          '#include <begin_vertex>',
+          '#include <begin_vertex>\n pigmentAt=position;',
         )
-    const z = pos.z * (0.7 - 0.41 * portrait) + dir * (3 - portrait * 2)
-    camera.fov = 47 + 15 * portrait
-    camera.aspect = w.w / w.h
-    camera.up.copy(this.origin)
-    camera.position
-      .set(pos.x - 50 - dir * back, height + shake * Math.sin(t * 23), z + shake * Math.cos(t * 14))
-      .applyMatrix4(this.basis)
-    camera.lookAt(
-      vec.set(pos.x - 50 + dir * 27, -2.2, foe.z * (0.12 + portrait * 0.36)).applyMatrix4(this.basis),
-    )
-    camera.updateProjectionMatrix()
-    camera.updateMatrixWorld()
-    const slope = Math.asin(this.origin.dot(camera.getWorldDirection(vec))) * -1
-    const horizon = Math.acos(1 / camera.position.length())
-    sky.uniforms.horizon.value =
-      0.5 + (0.5 * Math.tan(slope - horizon)) / Math.tan((camera.fov * Math.PI) / 360)
-    sky.uniforms.ratio.value = w.w / w.h
+      shader.fragmentShader =
+        'varying vec3 pigmentAt;\n' +
+        shader.fragmentShader.replace(
+          '#include <color_fragment>',
+          `
+        #include <color_fragment>
+        vec3 p=pigmentAt;
+        float stroke=sin(p.x*4.+p.z*1.6+p.y*14.+2.*sin(p.z*4.4+p.x*2.7))+.5*sin(p.z*18.+p.y*41.+p.x);
+        float mask=1.-smoothstep(25.,57.,length(p.xz-vec2(18.,0.)));
+        float occlusion=1.-smoothstep(.0,1.5,p.y);
+        float brush=mask*(.028*stroke+.035*sin(dot(p,vec3(3.2,.52,1.69))+sin(p.x*2.7+p.z*2.)));
+        diffuseColor.rgb *= 1.+brush-.07*occlusion;
+        if(abs(p.y)<.085){
+          float wear=abs(abs(p.z+.18*sin(p.x*.4))-1.73);
+          diffuseColor.rgb*=1.-.24*(1.-smoothstep(.1,.32,wear))*(.7+.15*stroke);
+          float seam=length(vec2(p.x-18.,abs(p.z)-7.8));
+          diffuseColor.rgb*=.6+.4*smoothstep(1.7,3.9,seam);
+        }
+      `,
+        )
+    }
+    this.actor.material.onBeforeCompile = (shader) => {
+      shader.uniforms.stride = this.gait
+      shader.vertexShader =
+        'uniform float stride; attribute vec3 joint;\n' +
+        shader.vertexShader.replace(
+          '#include <begin_vertex>',
+          `
+        vec3 transformed=position;
+        float a=stride*joint.x;
+        transformed.yz=mat2(cos(a),-sin(a),sin(a),cos(a))*(position.yz-vec2(1.33,0.))+vec2(1.33,0.);
+        float weight=1.-smoothstep(.15,1.35,position.y);
+        float plant=stride*joint.x;
+        transformed.x+=joint.x*.119*weight+.43*plant*weight;
+        transformed.y+=weight*max(plant,0.)*.47;
+        transformed.z+=weight*joint.x*.133;
+        `,
+        )
+    }
+  }
+  private enter(b: Contact, side: Side) {
+    const { lat, lon } = ll(sphere(b, vec)),
+      { geo, peaks } = this.world.earth
+    const sea = !geo.land(lon, lat)
+    let high = false
+    for (let i = 0; i < peaks.length; i += 4) {
+      if (Math.hypot((peaks[i] - lon) * Math.cos((lat * Math.PI) / 180), peaks[i + 1] - lat) < 4.5) {
+        high = true
+        break
+      }
+    }
+    const dry =
+      !high && ((lat < 33 && lat > 11 && lon > -18 && lon < 70) || (lat < -17 && lat > -32 && lon > 110))
+    this.climate = sea ? 'Flight deck' : high ? 'Mountain pass' : dry ? 'Dust basin' : 'Timber yard'
+    const seed = Math.floor(lat * 1e6 + lon * 153)
+    this.town.geometry.dispose()
+    this.land.geometry.dispose()
+    this.land.geometry = floor(seed, sea, dry)
+    this.town.geometry = scenery(seed, sea, dry, high)
+    this.ocean.visible = sea
+    this.actor.geometry = this.bodies[1 - side]
+    this.rig.geometry = this.hands[side]
+    this.id = b.id
+    this.zoomTime = this.last = this.world.clock
+    this.shake = this.kick = this.yaw = this.lookX = this.lookY = 0
+    this.heard.clear()
   }
   project(x: number, z: number, h = 0) {
-    const u = x - 50
+    vec.set(x, h, z).project(this.camera)
+    return { x: (1 + vec.x) * this.world.w * 0.5, y: (1 - vec.y) * this.world.h * 0.5, z: vec.z }
+  }
+  aim(px: number, py: number, enemyX: number) {
+    const c = this.camera
     vec
-      .set(u, h - (u * u + z * z) * 0.0005, z)
-      .applyMatrix4(this.basis)
-      .project(this.camera)
-    return { x: (vec.x + 1) * this.world.w * 0.5, y: (1 - vec.y) * this.world.h * 0.5 }
+      .set((px / this.world.w) * 2 - 1, 1 - (py / this.world.h) * 2, 0.5)
+      .unproject(c)
+      .sub(c.position)
+    this.lookX = px / this.world.w - 0.5
+    this.lookY = py / this.world.h - 0.5
+    vec
+      .multiplyScalar((enemyX - c.position.x) / (Math.abs(vec.x) < 0.001 ? 0.001 : vec.x))
+      .add(c.position)
+    return { z: clamp(vec.z, -15, 15), h: clamp(vec.y, 0, 6) }
   }
-  aim(x: number, y: number, foe: Spot): Spot {
-    const head = this.project(foe.x, foe.z, 6),
-      foot = this.project(foe.x, foe.z)
-    // Tapping the model or its floating count picks its current location, never a future one.
-    if (Math.abs(x - foot.x) < Math.max(16, foot.y - head.y) && y > head.y - 38 && y < foot.y + 4)
-      return foe
-    const { camera, ray, world: w } = this
-    ray.origin.copy(camera.position)
-    ray.direction
-      .set((x * 2) / w.w - 1, 1 - (y * 2) / w.h, 0.5)
-      .unproject(camera)
-      .sub(camera.position)
-      .normalize()
-    if (!ray.intersectSphere(this.globe, vec)) ray.at(0.19, vec)
-    vec.applyMatrix4(this.inverse)
-    return { x: onHalf(vec.x + 50, this.side ? 0 : 1), z: clamp(vec.z, -WIDTH, WIDTH) }
-  }
-  private squad(b: Contact, side: Side, t: number) {
-    const col = b.teams[side],
-      n = col.army.count
-    if (!n) return
-    const dir = side ? -1 : 1,
-      pos = fieldPos(col, t),
-      foe = fieldPos(b.teams[1 - side], t)
-    const walk = moving(col, t)
-    if (walk) {
-      for (let i = 0; i < 16; i++) {
-        const age = (t * 0.15 + i * 0.0625) % 1,
-          sign = i % 2 ? 1 : -1
-        const lag = age * (col.sprint ? 14 : 7)
-        const u = pos.x - 50 - col.dx * lag + sign * Math.sin(i) * 2
-        const z =
-          pos.z -
-          col.dz * lag +
-          (this.sea ? sign * (1.9 + age * 2) : i % 3 && n >= 6 ? -7 * dir + (i % 4) : sign * 1.6 * dir)
-        obj.position.set(u, 0.26 + age * (this.sea ? 0.02 : 1.75) - (u * u + z * z) * 0.0005, z)
-        obj.rotation.set(i, age, i)
-        obj.scale.setScalar((1 - age) * (0.88 + Math.sin(i) * 0.27) * (col.sprint ? 1.63 : 1))
-        obj.updateMatrix()
-        this.dust.setMatrixAt(this.dust.count++, obj.matrix.premultiply(this.basis))
-      }
-    }
-    const facing = col.leave ? (-dir * Math.PI) / 2 : Math.atan2(foe.x - pos.x, foe.z - pos.z)
-    const pose = (name: string, dx: number, dz: number, size: number, angle: number, phase = 0) => {
-      const u = pos.x - 50 + dx * dir,
-        z = pos.z + dz * dir,
-        y = -(u * u + z * z) * 0.0005
-      obj.position.set(u - size * 0.07, y + 0.17, z + size * 0.12)
-      obj.rotation.set(0, facing, 0)
-      obj.scale.set(
-        size * (name === 'carrier' ? 0.52 : name === 'ship' ? 0.48 : 0.35),
-        1,
-        size * (name === 'ship' ? 1.09 : name === 'carrier' ? 1.02 : 0.42),
-      )
-      obj.updateMatrix()
-      this.shadows.setMatrixAt(this.shadows.count++, obj.matrix.premultiply(this.basis))
-      const gait = t + phase
-      obj.position.set(
-        u,
-        y +
-          (this.sea
-            ? 0.29 * Math.sin(gait * 0.24)
-            : walk
-              ? 0.22 * Math.abs(Math.sin(gait))
-              : 0.03 * Math.sin(gait * 0.3)),
-        z,
-      )
-      obj.scale.setScalar(size)
-      obj.rotation.set(0, facing + angle, walk && col.sprint ? -0.11 : 0)
-      obj.updateMatrix()
-      this.models.place(name, side, obj.matrix.premultiply(this.basis), walk)
-    }
-    if (this.sea) {
-      pose('ship', 0, 0, 7.85, -0.35)
-      if (n > 14) pose('ship', 4, 8.5, 5.75, -0.26, 3)
-    } else {
-      if (n >= 6) pose('carrier', 1, -7.3, 6.6, -0.35)
-      if (n >= 3) pose('guard', 2.4, 6.3, 5.7, -0.14, 3)
-      if (n >= 10) pose('scout', 3, -2.5, 5.9, 0.05, 1)
-      if (n >= 2) pose('scout', -0.15, 3.8, 5.9, 0.1, 2)
-      pose('leader', -0.5, 0, 6.6, 0.18)
-    }
+  private shard(x: number, y: number, z: number, size: number, color: number, stretch = 1) {
+    const m = this.flecks
+    if (m.count >= 256) return
+    obj.position.set(x, y, z)
+    obj.rotation.set(y * 4, z * 3, x * 3)
+    obj.scale.set(size, size * stretch, size)
+    obj.updateMatrix()
+    m.setColorAt(m.count, tint.setHex(color))
+    m.setMatrixAt(m.count++, obj.matrix)
   }
   render(b: Contact, g: Game, t: number, reduced: boolean, side: Side) {
-    this.side = side
-    this.view(b, t, reduced)
     const w = this.world,
-      uniforms = w.earth.uniforms
-    uniforms.field.value = this.sea ? 2 : 1
-    uniforms.center.value.copy(this.origin)
-    uniforms.relief.value = 0
-    uniforms.nearby.value = 1
-    uniforms.regional.value = 0
-    uniforms.flash.value.w = 0
-    this.shadows.count = 0
-    this.shards.count = this.dust.count = 0
-    this.bursts.clear()
-    this.models.begin(t * 0.1)
-    this.squad(b, 0, t)
-    this.squad(b, 1, t)
-    this.models.end()
-    const impact = (x: number, across: number, sec: number, seed: number, r = 15) => {
-      if (sec < 0) return
-      if (!this.sea && this.shadows.count < 32) {
-        const u = x - 50,
-          size = Math.min(1, sec * 6) * r
-        obj.position.set(u, 0.19 - (u * u + across * across) * 0.0005, across)
-        obj.rotation.set(0, seed, 0)
-        obj.scale.set(size * 0.29, 1, size * 0.22)
-        obj.updateMatrix()
-        this.shadows.setMatrixAt(this.shadows.count++, obj.matrix.premultiply(this.basis))
-      }
-      if (sec > 2.2) return
-      vec.set(x - 50, 1.1 - ((x - 50) ** 2 + across ** 2) * 0.0005, across).applyMatrix4(this.basis)
-      this.bursts.add(vec, r * unit, sec, seed, 1)
-      if (sec < 0.24) {
-        sun.copy(vec).normalize()
-        uniforms.flash.value.set(sun.x, sun.y, sun.z, 0.66 * (1 - sec / 0.24))
-      }
-      if (reduced || sec > 1.3) return
-      const rand = random(seed * 7919)
-      for (let i = 0; i < 32 && this.shards.count < 128; i++) {
-        const speed = (rand() - 0.5) * 2,
-          lift = 0.35 + rand() * 0.95,
-          depth = rand() - 0.5
-        const y = sec * r * (lift - sec)
-        if (y < 0) continue
-        const u = x - 50 + r * (depth * sec + 0.11 * sec * sec)
-        const z = across + r * sec * speed
-        obj.position.set(u, y + 0.45 - (u * u + z * z) * 0.0005, z)
-        obj.rotation.set(sec * 16 + i, depth * 8, Math.atan2(lift - 2 * sec, speed))
-        const size = r * 0.009 * (1 - sec / lift)
-        obj.scale.set(size * (i % 3 ? 3.7 : 1.75), size, size)
-        obj.updateMatrix()
-        const j = this.shards.count++
-        this.shards.setMatrixAt(j, obj.matrix.premultiply(this.basis))
-        this.shards.setColorAt(
-          j,
-          fragment.setHex(
-            this.sea ? 0xa9edff : i % 3 === 0 ? 0x402d25 : sec < 0.32 ? 0xffef99 : 0xff7b22,
-          ),
+      c = this.camera
+    if (b.id !== this.id) this.enter(b, side)
+    const me = b.teams[side],
+      foe = b.teams[1 - side],
+      p = fieldPos(me, t),
+      q = fieldPos(foe, t)
+    const dir = side ? -1 : 1,
+      dt = Math.min(0.25, w.clock - this.last)
+    this.last = w.clock
+    const moving = (u: typeof me) => {
+      const prev = fieldPos(u, t - 0.1),
+        now = fieldPos(u, t)
+      return Math.min(1, Math.hypot(prev.x - now.x, prev.z - now.z) * 15)
+    }
+    const step = moving(me),
+      stride = moving(foe)
+    this.gait.value = Math.sin(t * 1.44) * 0.43 * stride
+    this.actor.position.set(q.x, Math.abs(this.gait.value) * 0.077, q.z)
+    this.actor.rotation.set(0, Math.atan2(p.x - q.x, p.z - q.z), -dir * foe.dz * stride * 0.057, 'YXZ')
+    this.actor.scale.x = 1.09
+    this.actor.scale.y = 1 + 0.006 * Math.sin(t * 0.38) - (activeBoost(foe, t) ? 0.17 : 0)
+    this.kick *= Math.exp(-dt * 17)
+    this.shake *= Math.exp(-dt * 11)
+    this.fire.clear()
+    this.flecks.count = 0
+    this.flash.intensity = 0
+    this.actor.material.emissive.set(0)
+    // Drift from the stacks, contact dust under each stride and blast residue
+    // use one dynamic buffer. All motion here follows the cosmetic clock.
+    if (!this.ocean.visible) {
+      for (let j = 0; j < 20; j++) {
+        const a = ((reduced ? 0 : w.clock) * 0.143 + j * 0.05) % 1
+        const rise = 13.12 + 9.3 * a
+        this.dust.add(
+          v.set(18 + dir * (36 + 3 * a), rise, 1 + a * a * 18 + Math.sin(j * 23) * a * 1.42),
+          0.052 + 0.138 * a,
+          0x443c44,
+          (1 - a) * 0.22,
+          1,
         )
       }
-    }
-    for (const shot of b.volleys) {
-      const key = shot.start * 2 + shot.side
-      if (!this.heard.has(key)) {
-        if (t - shot.start < 5) sound('fire', (shot.from.z * (side ? -1 : 1)) / 20)
-        this.heard.add(key)
-      }
-      if (t >= shot.end) {
-        if (!this.heard.has(-key)) {
-          if (t - shot.end < 5) sound('hit', (shot.z * (side ? -1 : 1)) / 20)
-          this.heard.add(-key)
-        }
-        impact(shot.x, shot.z, (t - shot.end) * 0.1, key)
-      }
-    }
-    for (const e of g.events)
-      if (
-        (e.kind === 'hit' || e.kind === 'blast') &&
-        e.t >= b.start &&
-        Math.hypot(e.x - b.x, e.y - b.y) < blastRadius(e.kind === 'blast')
-      ) {
-        if (!this.blasts.has(e.id))
-          this.blasts.set(
-            e.id,
-            b.teams.map((col) => fieldPos(col, e.t)),
+      if (!reduced && stride)
+        for (let j = 0; j < 6; j++) {
+          const u = (t * 0.22 + j / 6) % 1,
+            prev = fieldPos(foe, t - u * 4)
+          this.dust.add(
+            v.set(prev.x, 0.23 + u * 0.44, prev.z + u * 0.4),
+            (0.72 + u) / Math.abs(q.x - p.x),
+            0xcdaa81,
+            (1 - u) * 0.3,
+            1,
           )
-        this.blasts
-          .get(e.id)!
-          .forEach((at, side) => impact(at.x, at.z, (t - e.t) * 0.1, e.id + side, 29))
-        if (!this.heard.has(e.id + 0.5)) {
-          if (t - e.t < 6) sound(e.kind)
-          this.heard.add(e.id + 0.5)
+        }
+    }
+    let toss = 0
+    for (const s of b.shots) {
+      const own = s.side === side,
+        age = (t - s.start) / 10,
+        after = (t - s.end) / 10
+      const key = s.start * 8 + s.side * 2 + Number(s.grenade)
+      if (age < 0) continue
+      if (!this.heard.has(key)) {
+        this.heard.add(key)
+        if (age < 0.36) {
+          sound(s.grenade ? 'move' : 'pop', own ? 0.16 : dir * (q.z - p.z) * 0.044)
+          if (own && !s.grenade) this.kick = 1
         }
       }
-    this.shadows.instanceMatrix.needsUpdate = true
-    this.shards.visible = !!this.shards.count
-    if (this.shards.visible) {
-      this.dust.instanceMatrix.needsUpdate = true
-      this.dust.visible = !!this.dust.count
-      this.shards.instanceMatrix.needsUpdate = true
-      this.shards.instanceColor!.needsUpdate = true
+      if (own && s.grenade) toss = Math.max(toss, Math.sin(Math.PI * clamp(age / 0.58, 0, 1)))
+      if (!own && !s.grenade && age < 0.19)
+        this.fire.add(v.set(s.from.x - dir * 1.4, 1.93, s.from.z), 0.59, age * 4, key)
+      if (after < 0) {
+        const u = (t - s.start) / (s.end - s.start)
+        const height = (h: number) => 1.94 + (s.h - 1.94) * h + (s.grenade ? 19 * h * (1 - h) : 0)
+        // Perspective falloff limits nearby streaks. Fade out at the eye
+        // plane so a flyby cannot cover the screen with a single particle.
+        for (let i = 0; i < 26; i++) {
+          const a = u - i * (s.grenade ? 0.006 : 0.004)
+          if (a < 0.048) break
+          const x = s.from.x + (s.x - s.from.x) * a,
+            z = s.from.z + (s.z - s.from.z) * a
+          const distance = Math.hypot(x - p.x, z - p.z)
+          if (distance < 0.89) continue
+          const fade = (1 - i / 26) * clamp(distance - 0.89, 0, 1)
+          v.set(x, height(a), z)
+          const width = s.grenade ? 0.51 : 0.16
+          this.trails.add(
+            v,
+            Math.min(0.035, width / distance) * (0.47 + 0.53 * fade),
+            s.grenade ? 0xff7d31 : 0xffbc53,
+            fade * 0.4,
+          )
+          if (i === 0) {
+            this.trails.add(v, Math.min(0.055, (2 * width) / distance), 0xffda78, 0.85 * fade, 2)
+            if (s.grenade) this.shard(x, height(a), z, 0.17, 0x563325)
+          }
+        }
+        continue
+      }
+      if (s.damage && after < 0.16 && own) {
+        this.actor.material.emissive.setRGB(0.63, 0.13, 0.04)
+        if (!reduced) this.actor.rotation.x = -0.14 * Math.sin((Math.PI * after) / 0.16)
+      }
+      if (!this.heard.has(key + 4)) {
+        this.heard.add(key + 4)
+        if (after < 0.3) {
+          if (s.grenade) sound('hit', (s.z - p.z) * dir * 0.069)
+          else if (s.damage) sound('tick', own ? 0.04 : -0.08)
+          if (!own && s.damage) this.shake = s.grenade ? 1 : 0.32
+        }
+      }
+      if (!s.grenade && !s.damage && !s.blocked) continue
+      const x = s.x + (s.blocked ? (s.side ? 1.83 : -1.83) : 0),
+        y = s.grenade ? 0.65 : s.h
+      if (s.grenade || own || s.blocked) {
+        v.set(x, y, s.z)
+        this.fire.add(v, s.grenade ? 4.7 : 0.48, s.grenade ? after : after * 5, key)
+        if (s.grenade) {
+          for (let j = 0; j < 8; j++) {
+            const angle = key + j * 2.39
+            v.set(
+              x + Math.sin(angle) * after * 2.5,
+              y + after * (1.9 + j * 0.27),
+              s.z + after * (1.88 + Math.cos(angle) * 2),
+            )
+            const d = Math.hypot(v.x - p.x, v.z - p.z)
+            if (d > 3)
+              this.dust.add(
+                v,
+                (1.6 + after * 2.8) / d,
+                0x533d33,
+                Math.min(0.26, after) * Math.max(0, 1.35 - after),
+                1,
+              )
+          }
+        }
+        if (s.grenade && after < 0.46) {
+          this.flash.position.copy(v).y += 1
+          this.flash.intensity = 93 * Math.exp(-after * 7)
+        }
+        if (after < 0.73)
+          for (let i = 0; i < (s.grenade ? 32 : 6); i++) {
+            const a = i * 2.39 + key,
+              r = after * (s.grenade ? 4 : 1.9) * (1 + (i % 3) * 0.42)
+            const h = y + after * ((s.grenade ? 5 : 1) + (i % 6) - 11 * after)
+            if (h > 0)
+              this.shard(
+                x + r * Math.cos(a),
+                h,
+                s.z + r * Math.sin(a),
+                (0.76 - after) * 0.091,
+                i % 3 ? 0xffb63f : 0x544040,
+                2.1,
+              )
+          }
+      }
     }
-    w.renderer.render(this.scene, this.camera)
-    uniforms.field.value = 0
+    for (const e of g.events) {
+      if (
+        (e.kind !== 'blast' && e.kind !== 'hit') ||
+        e.t < b.start ||
+        Math.hypot(e.x - b.x, e.y - b.y) > blastRadius(e.kind === 'blast')
+      )
+        continue
+      const age = (t - e.t) / 10
+      if (age < 0.16 && age >= 0) {
+        sound(e.kind)
+        this.shake = 1
+      }
+      this.fire.add(v.set(18, 1, 3 * Math.sin(e.id)), 9, age, e.id)
+    }
+    this.flecks.instanceMatrix.needsUpdate = true
+    if (this.flecks.instanceColor) this.flecks.instanceColor.needsUpdate = true
+    c.aspect = w.w / w.h
+    c.fov = 61 + Math.max(0, 1 - c.aspect) * 22
+    c.updateProjectionMatrix()
+    const hfov = Math.atan(Math.tan((c.fov * Math.PI) / 360) * c.aspect)
+    const bearing = Math.atan2(dir * (q.z - p.z), Math.abs(q.x - p.x))
+    const follow = bearing * (c.aspect < 1 ? 0.8 : 0.54)
+    this.yaw = clamp(
+      T.MathUtils.damp(this.yaw, follow, 9, dt),
+      bearing - hfov * 0.69,
+      bearing + hfov * 0.69,
+    )
+    const drop = reduced ? 0 : 4 * Math.max(0, 1 - (w.clock - this.zoomTime) / 0.62) ** 3
+    const shake = reduced ? 0 : this.shake * 0.061,
+      bob = reduced ? 0 : step * 0.044 * Math.sin(t * 1.42)
+    c.position.set(p.x - dir * drop, 2.13 + drop + bob + shake * Math.sin(t * 12), p.z)
+    c.lookAt(
+      c.position.x + dir * Math.cos(this.yaw) * 17,
+      1.46 + shake * 2,
+      c.position.z + dir * Math.sin(this.yaw) * 17 + shake * Math.cos(t * 9),
+    )
+    if (!reduced) c.rotateZ(-me.dz * dir * step * 0.022)
+    sky.uniforms.horizon.value = 0.47
+    sky.uniforms.ratio.value = c.aspect
+    const reload = me.rounds === 0 ? Math.sin(Math.PI * clamp((me.ready - t) / 14, 0, 1)) : 0
+    const size = Math.min(1, c.aspect * 1.35)
+    this.rig.scale.setScalar(0.52 * size)
+    this.rig.position.set(
+      (0.43 + this.lookX * 0.21 + bob * 0.35) * size,
+      -0.407 - 0.116 * reload - 0.18 * toss + bob * 0.36 - this.lookY * 0.11,
+      -1.13 + this.kick * 0.08,
+    )
+    this.rig.rotation.set(
+      0.16 - 0.46 * this.lookY + 0.115 * this.kick - 0.49 * reload,
+      0.29 - 0.61 * this.lookX,
+      -0.12 - 0.68 * reload + 0.18 * toss,
+      'YXZ',
+    )
+    this.rig.material.emissive.setRGB(0.31 * this.kick, 0.13 * this.kick, 0.02)
+    if (this.kick > 0.09) {
+      this.rig.localToWorld(v.set(0, 0, -0.8))
+      this.fire.add(v, 0.22, (1 - this.kick) * 0.7, Math.floor(t))
+    }
+    this.trails.flush(w.h * w.renderer.getPixelRatio() * 0.81)
+    this.dust.flush(w.h * w.renderer.getPixelRatio() * 0.81)
+    w.renderer.render(this.scene, c)
   }
 }
-const fragment = new T.Color(),
-  up = new T.Vector3(0, 1, 0)

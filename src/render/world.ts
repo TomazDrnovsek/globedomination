@@ -381,13 +381,26 @@ export class World {
             Math.min(0.091, (19 + k * this.r * 0.64) / this.r),
           )
           .normalize()
-        fx.stamp(p, k * 1.08, 1.017)
-        if (s.ruin) models.put('ruin', 2, p, 1.013, size)
+        const water = !earth.geo.land(places[i][1], places[i][2])
+        const coast = ll(p)
+        if (earth.geo.land(coast.lon, coast.lat) === water) {
+          // Keep the site on its own side of a shoreline as the label scales.
+          // Slide the model toward its anchor, keeping the anchor itself fixed.
+          for (let n = 0; n < 6; n++) {
+            p.lerp(anchors[i], 0.28).normalize()
+            const q = ll(p)
+            if (earth.geo.land(q.lon, q.lat) !== water) break
+          }
+        }
+        const level = water ? 1.009 : earth.support(p)
+        const deck = water ? 'sea' + (s.hp ? 'Base' : 'Post') + (s.fort ? 'Fort' : '') : ''
+        fx.stamp(p, k * 1.38, level - 0.007)
+        if (s.ruin) models.put('ruin', 2, p, level - 0.007, size)
         models.put(
-          s.fort ? 'fort' : s.hp ? 'base' : fronts[g.front].terrain[i],
+          deck || (s.fort ? 'fort' : s.hp ? 'base' : fronts[g.front].terrain[i]),
           s.owner < 0 ? 2 : s.owner,
           p,
-          1.027,
+          level,
           k,
           0,
           0.52,
@@ -398,16 +411,19 @@ export class World {
             .copy(p)
             .addScaledVector(vec.set(1, 0, 0).applyQuaternion(this.camera.quaternion), k * 1.68)
             .normalize()
+          const q = ll(troop)
+          const afloat = !earth.geo.land(q.lon, q.lat)
+          const ground = afloat ? 1.006 : earth.support(troop) + 0.003
           models.put(
-            s.units === 1 ? 'leader' : s.units === 2 ? 'pair' : 'squad',
+            afloat ? 'ship' : s.units === 1 ? 'leader' : s.units === 2 ? 'pair' : 'squad',
             s.owner,
             troop,
-            1.029,
-            k * 1.06 * detail,
+            ground,
+            k * (afloat ? 0.71 : 0.79) * detail,
             s.owner === 0 ? 0.55 : -0.55,
-            0.88,
+            afloat ? 0.13 : 0.66,
           )
-          fx.stamp(troop, k * 0.46 * detail, 1.015)
+          fx.stamp(troop, k * 0.74 * detail, ground - 0.005)
         }
         if (s.stun > t || (s.hp && s.hp < 9)) fx.fire(p, 0.6, i)
       }
@@ -427,6 +443,7 @@ export class World {
           : ship
             ? 0.0015 * Math.sin(phase * 0.3)
             : 0.001 * Math.sin(phase)
+        const ground = ship ? 1.006 : earth.support(v)
         const k = size * (m.air ? 0.87 : ship ? 0.82 : 1.04)
         models.put(
           m.air
@@ -442,13 +459,13 @@ export class World {
                     : 'army',
           m.side,
           v,
-          1.027 + rise,
+          (m.air ? Math.max(1.027, ground) : ground) + rise,
           k,
           heading,
           m.air ? 0.12 : ship ? 0.23 : 0.66,
           true,
         )
-        fx.stamp(v, k * 0.64, 1.015)
+        fx.stamp(v, k * 0.64, ground - 0.005)
       }
       for (const s of g.shots) {
         const f = (t - s.start) / (s.end - s.start)

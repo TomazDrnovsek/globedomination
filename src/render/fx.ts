@@ -13,7 +13,7 @@ const hash = (n: number) => {
   return a - Math.floor(a)
 }
 const color = new T.Color()
-class Particles {
+export class Particles {
   count = 0
   buf = new Float32Array(4096 * 9)
   attr = new T.InterleavedBuffer(this.buf, 9).setUsage(T.DynamicDrawUsage)
@@ -93,8 +93,26 @@ export class Effects {
   light: Particles
   debris = new T.InstancedMesh(new T.TetrahedronGeometry(1), new T.MeshLambertMaterial(), 560)
   decals = new T.InstancedMesh(
-    new T.CircleGeometry(1, 11).rotateX(-Math.PI / 2),
-    new T.MeshBasicMaterial({ transparent: true, opacity: 0.56, depthWrite: false }),
+    new T.PlaneGeometry(2, 2).rotateX(-Math.PI / 2),
+    new T.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      vertexShader: `
+      varying vec2 local; varying vec3 pigment;
+      void main(){
+        local=uv*2.-1.;pigment=instanceColor;
+        gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
+      }`,
+      fragmentShader: `
+      varying vec2 local; varying vec3 pigment;
+      void main(){
+        float r=length(local);
+        float contact=1.-smoothstep(.18,.86,r);
+        float bounce=1.-smoothstep(.34,1.,r);
+        gl_FragColor=vec4(pigment,contact*.46+bounce*.22);
+        #include <colorspace_fragment>
+      }`,
+    }),
     360,
   )
   bursts: Bursts
@@ -104,6 +122,7 @@ export class Effects {
     this.bursts = new Bursts(scene)
     this.haze = new Particles(scene, false)
     this.light = new Particles(scene, true)
+    this.decals.setColorAt(0, new T.Color())
     this.debris.frustumCulled = this.decals.frustumCulled = false
     scene.add(this.debris, this.decals)
   }
