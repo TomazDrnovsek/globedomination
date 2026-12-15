@@ -1,3 +1,7 @@
+import { cardBook, cardsMarkup } from './cards'
+import { available, cardName, honors, stockFor } from './honors'
+import { flooded, localWeather } from './climate'
+import { launchAudio } from './sound'
 import { continent } from './land'
 import { compass, pointNorth } from './compass'
 import { terrain } from './terrain'
@@ -23,6 +27,7 @@ import {
   Move,
   Mouse,
   LayoutGrid,
+  Layers,
   ArrowLeftRight,
 } from 'lucide'
 import './style.css'
@@ -43,7 +48,7 @@ import {
   role,
   wind,
   unlocked,
-  hopRange,
+  moveRange,
   check,
   choose,
   expire,
@@ -91,6 +96,7 @@ ${compass}</div>
 <div id="lens"><button id="find" aria-label="Find squad"><i data-i="center"></i></button><button id="plusZ" aria-label="Zoom in"><i data-i="plus"></i></button><button id="minusZ" aria-label="Zoom out"><i data-i="minus"></i></button></div>
 <div id="deck">
 <div role="status" id="unlocks" hidden></div>
+${cardsMarkup}
 <div id="panelA">
 <div id="triggerMount">
 <button id="shoot" title="Open sights"><i data-i="aim"></i><span id="actionText">Fire</span></button>
@@ -102,7 +108,7 @@ ${compass}</div>
 <label>Heading <output id="heading"></output><input id="bearing" aria-label="Heading" type="range" min="0" max="359" value="90"/></label>
 <label>Angle <output id="degrees"></output><input id="loft" aria-label="Angle" type="range" min="5" max="89" value="45"/></label>
 </div>
-<div id="travel"><i data-i="moveA"></i><div id="walkInfo"></div><div id="steps"></div><button id="boat"><i data-i="ship"></i><span id="boatLabel"></span></button></div>
+<div id="travel"><i data-i="moveA"></i><div id="walkInfo"></div><div id="steps"></div></div>
 </div>
 <div id="rack">
 ${shortcuts}
@@ -150,6 +156,7 @@ export async function start(action: boolean) {
     Drag: Move,
     Mouse,
     Kit: LayoutGrid,
+    Cards: Layers,
     Switch: ArrowLeftRight,
   }
   const iconize = () => createIcons({ icons, nameAttr: 'data-i' })
@@ -169,8 +176,7 @@ export async function start(action: boolean) {
   if (!action) {
     btn('strategy').onclick = () => location.assign('?mode=strategy')
     btn('action').onclick = () => location.assign('?mode=action')
-  } else
-    document.querySelector('.caption')!.innerHTML = '<i></i>Turn-based action <b>/</b> 1 vs 1<i></i>'
+  }
   el('menu').hidden = false
   const world = new Planet(await makeEarth())
   el('loading').hidden = true
@@ -180,7 +186,7 @@ export async function start(action: boolean) {
   const dial = el('bearing') as HTMLInputElement,
     angleBar = el('loft') as HTMLInputElement
   const instructions =
-    'Each turn lasts 45 seconds. Click land or use WASD to walk. Hills, mountains, forests, sand and snow take longer. Pick land past a crater to walk around it or bridge a blocked route. The first step commits that squad. One landing craft per team unlocks in round two for a crossing to another landmass. Pick equipment from the row or open Armory, then press Fire to open the sights. Drag, use WASD or the arrows to turn and tilt. Hold the red button, the mouse on the field, or Space to charge. Release to fire. Map returns to movement. Overcharge a rocket for orbit. Two deep impacts open a tunnel. After 20 turns everyone loses 10 HP per turn.'
+    'Each turn lasts 45 seconds. Open Cards for first-to-claim rewards. Hurricanes bend shots and fog cuts visibility. After 16 shots and 20 turns the sea rises. Flooded squads sail on water only. Click land or use WASD to walk. Hills, mountains, forests, sand and snow take longer. Pick land past a crater to walk around it or bridge a blocked route. The first step commits that squad. One landing craft per team unlocks in round two for a crossing to another landmass. Pick equipment from the row or open Armory, then press Fire to open the sights. Drag, use WASD or the arrows to turn and tilt. Hold the red button, the mouse on the field, or Space to charge. Release to fire. Map returns to movement. Overcharge a rocket for orbit. Two deep impacts open a tunnel. After 20 turns everyone loses 10 HP per turn.'
   let ferry = false
   let loft = 45,
     bearing = 90,
@@ -247,7 +253,13 @@ export async function start(action: boolean) {
         begin(state)
         return
       }
-      if (state.turn === m.turn && state.spent === m.spent && state.result === m.result) return
+      if (
+        state.turn === m.turn &&
+        state.spent === m.spent &&
+        state.result === m.result &&
+        state.claims.filter((c) => c.used).length === m.claims.filter((c) => c.used).length
+      )
+        return
       previous = m
       m = state
       changed()
@@ -271,7 +283,7 @@ export async function start(action: boolean) {
     ferry = false
     loft = 32
     bearing = m.crew[unit].heading ?? 90
-    if (!m.ammo[m.turn % 2][equipped]) equipped = 0
+    if (!available(m, m.turn % 2, equipped) || !m.ammo[m.turn % 2][equipped]) equipped = 0
     expanded = false
     charging = undefined
     world.centerOn(soldier(unit), first ? 1.38 : world.zoom)
@@ -304,7 +316,19 @@ export async function start(action: boolean) {
     const a = m.last
     noteEnd = 0
     charging = undefined
-    if (!a) return
+    if (!a) {
+      const used = m.claims.find(
+        (c) => c.used && !previous?.claims.some((old) => old.id === c.id && old.used),
+      )
+      if (used) {
+        tell(squad[used.who] + ' · ' + cardName(used.id))
+        const prize = honors[used.id][2]
+        if (myTurn() && typeof prize === 'number') equipped = loadout[used.who] = prize
+        sound('claim')
+      }
+      return
+    }
+    book.notify(m)
     ferry = false
     unit = a.unit
     if (a.kind !== 'hop') {
@@ -314,7 +338,8 @@ export async function start(action: boolean) {
     }
     if (a.kind === 'fire') {
       expanded = false
-      sound('fire')
+      stopFlight?.()
+      stopFlight = launchAudio(a, clock() - a.at)
     }
     if (a.kind === 'hop') {
       if (a.pickup) world.collect(a)
@@ -325,6 +350,8 @@ export async function start(action: boolean) {
   let ready = false
   function begin(g: Match) {
     sheet.close()
+    stopFlight?.()
+    book.reset()
     paused = 0
     m = g
     previous = undefined
@@ -353,8 +380,11 @@ export async function start(action: boolean) {
     noteEnd = 0
     world.setHoles(m)
     prepare()
-    if (m.last && m.begins > clock()) changed()
-    else if (m.last && world.focus) world.seek(world.focus, true)
+    if (m.last && m.begins > clock()) {
+      // A reconnect can land in the middle of the other player's replay.
+      changed()
+      if (m.last.kind !== 'hop' || m.last.bonus) phase = ''
+    } else if (m.last && world.focus) world.seek(world.focus, true)
     sound('bell')
   }
   function local(type: string) {
@@ -384,21 +414,37 @@ export async function start(action: boolean) {
       changed()
     } else tell(clock() >= m.until ? 'Time expired' : 'Order cancelled · try again')
   }
+  let stopFlight: (() => void) | undefined
+  function unpause() {
+    if (paused) {
+      const diff = Date.now() - paused
+      paused = 0
+      m.until += diff
+      m.begins += diff
+      if (m.last) m.last.at += diff
+      if (world.reward) world.reward.start += diff
+    }
+  }
+  const book = cardBook((id) => {
+    unpause()
+    if (can()) issue({ kind: 'card', card: id, turn: m.turn, unit })
+  })
+  book.dialog.onclose = unpause
+  btn('cards').onclick = () => {
+    if (!can() || tool >= 0 || charging) return
+    clearKeys()
+    ferry = false
+    expanded = false
+    if (!online()) paused = clock()
+    book.open(m, unit, online())
+  }
   function pause() {
     if (world.menu || sheet.open || done) return
     charging = undefined
     clearKeys()
     if (!online()) paused = clock()
-    const resume = () => {
-      if (paused) {
-        const diff = Date.now() - paused
-        paused = 0
-        m.until += diff
-        m.begins += diff
-        if (m.last) m.last.at += diff
-        if (world.reward) world.reward.start += diff
-      }
-    }
+    const resume = unpause
+    stopFlight?.()
     const actions: [string, () => void][] = [
       ['Resume', resume],
       [
@@ -478,7 +524,8 @@ export async function start(action: boolean) {
   }
   names.forEach((_, i) => (btn('soldier' + i).onclick = () => pick(i)))
   function select(id: number) {
-    if (!can() || charging || id >= unlocked(m.turn) || (id >= 0 && !m.ammo[m.turn % 2][id])) return
+    if (!can() || charging || (id >= 0 && (!available(m, m.turn % 2, id) || !m.ammo[m.turn % 2][id])))
+      return
     clearKeys()
     ferry = false
     if (id === -1) world.centerOn(soldier(unit), Math.max(1.8, world.zoom))
@@ -490,7 +537,7 @@ export async function start(action: boolean) {
     sound('tap')
   }
   function equip(i: number) {
-    if (!can() || charging || i >= unlocked(m.turn) || !m.ammo[m.turn % 2][i]) return
+    if (!can() || charging || !available(m, m.turn % 2, i) || !m.ammo[m.turn % 2][i]) return
     loadout[m.turn % 2] = i
     if (tool >= 0) return select(i)
     equipped = i
@@ -526,7 +573,7 @@ export async function start(action: boolean) {
     noteEnd = 0
     world.centerOn(soldier(unit), ferry ? 1.05 : 1.75)
   }
-  const remaining = () => Math.max(0, (ferry ? FERRY_RANGE : hopRange(unit)) - m.spent)
+  const remaining = () => Math.max(0, (ferry ? FERRY_RANGE : moveRange(m, unit)) - m.spent)
   function walk(at: V) {
     const problem = planWalk(m, at, unit, ferry)
     if (typeof problem === 'string')
@@ -610,6 +657,21 @@ export async function start(action: boolean) {
   btn('plusZ').onclick = () => world.smoothZoom(1.3)
   btn('minusZ').onclick = () => world.smoothZoom(1 / 1.3)
   const map = el('map')
+  let hover: [number, number] | undefined
+  map.onpointerleave = () => {
+    hover = undefined
+  }
+  function updateCursor() {
+    if (!hover || !arena.classList.contains('onFoot') || pointers.size) return
+    const point = world.pickCrate(...hover) ?? world.pick(...hover)
+    const afloat = flooded(soldier(unit), m.sea)
+    const valid =
+      !!point &&
+      !pitAt(m, point) &&
+      (afloat ? flooded(point, m.sea) : !!continent(point) && !flooded(point, m.sea))
+    map.classList.toggle('walkable', valid)
+    map.classList.toggle('tooFar', !!point && valid && angle(point, soldier(unit)) > remaining() + 1e-6)
+  }
   const pointers = new Map<number, [number, number]>()
   let fieldPress: { id: number; start: number; turn: number } | undefined
   function beginFieldCharge() {
@@ -647,9 +709,8 @@ export async function start(action: boolean) {
   map.onpointermove = (e) => {
     const p = pointers.get(e.pointerId)
     if (!p) {
-      if (e.pointerType === 'mouse' && can() && tool < 0 && !ferry) {
-        const point = world.pickCrate(e.clientX, e.clientY) ?? world.pick(e.clientX, e.clientY)
-        map.classList.toggle('walkable', !!point && !!continent(point) && !pitAt(m, point))
+      if (e.pointerType === 'mouse') {
+        hover = [e.clientX, e.clientY]
       }
       return
     }
@@ -770,7 +831,7 @@ export async function start(action: boolean) {
     }
   }
   window.onkeydown = (e) => {
-    if (world.menu || sheet.open || e.altKey || e.ctrlKey || e.metaKey) return
+    if (world.menu || sheet.open || book.dialog.open || e.altKey || e.ctrlKey || e.metaKey) return
     if (e.key === 'Escape') {
       fieldPress = undefined
       if (charging) cancelCharge()
@@ -886,7 +947,13 @@ export async function start(action: boolean) {
     el('watch').classList.toggle('urgent', left < 6 && !anim)
     set(
       'whose',
-      mode === 'pass' || (anim && play?.kind === 'fire') ? squad[who] : myTurn() ? 'Your turn' : 'Rival',
+      anim && play
+        ? squad[side(play.unit)]
+        : mode === 'pass'
+          ? squad[who]
+          : myTurn()
+            ? 'Your turn'
+            : 'Rival',
     )
     const a = m.last
     const damage = a?.damage.reduce((x, y) => x + y, 0)
@@ -919,48 +986,74 @@ export async function start(action: boolean) {
               names[unit] +
               ' · ' +
               role[unit % 3]
-    set('info', searching ? 'Practice · Searching for rival' : text)
+    const weather = localWeather(m, soldier(unit))
+    const sailing = flooded(soldier(unit), m.sea)
+    const conditions = weather === 'Hurricane' ? 'Hurricane · Drift' : weather
+    const imminent = !m.sea && m.turn >= 19 && m.shots >= 15
+    const status = m.sea ? (sailing ? 'Boat · Water only' : 'High tide') + ' / −10 HP' : text
+    set(
+      'info',
+      searching
+        ? 'Practice · Searching for rival'
+        : anim
+          ? text
+          : imminent
+            ? 'Sea rises after next shot'
+            : conditions
+              ? conditions + ' / ' + (m.sea ? status : 'Wind ' + wind(m))
+              : status,
+    )
+    btn('cards').disabled = !active
+    const viewer = mode === 'pass' ? who : online() ? link.seat : 0
+    book.render(m, viewer, now, active)
+    btn('boat').hidden = sailing
     const moving = tool === -1
     el('lens').hidden = !moving
     el('travel').hidden = !moving
     arena.classList.toggle('field', !moving)
     arena.classList.toggle(
       'onFoot',
-      moving &&
-        active &&
-        !ferry &&
-        !expanded &&
-        remaining() > 0.001 &&
-        (m.crew[unit].ice ?? 0) <= m.turn,
+      moving && active && !ferry && !expanded && (m.crew[unit].ice ?? 0) <= m.turn,
     )
+    updateCursor()
     if (!moving) pointNorth(strip, bearing)
     if (expanded || !moving) unlockEnd = 0
     el('unlocks').hidden = now >= unlockEnd || now < m.begins || !moving || done
-    el('steps').style.setProperty('--remaining', Math.round((100 * remaining()) / hopRange(unit)) + '%')
+    el('steps').style.setProperty(
+      '--remaining',
+      Math.round((100 * remaining()) / moveRange(m, unit)) + '%',
+    )
     el('steps').hidden = ferry
     set(
       'boatLabel',
-      m.turn < 2 ? 'Boat · Round 2' : !m.boats[who] ? 'Boat used' : ferry ? 'Cancel boat' : 'Boat ×1',
+      m.turn < 2
+        ? 'Boat · Round 2'
+        : !m.boats[viewer]
+          ? 'Boat used'
+          : ferry
+            ? 'Cancel boat'
+            : 'Boat ×' + m.boats[viewer],
     )
     btn('boat').disabled =
       !active ||
+      sailing ||
       !boatReady(m) ||
       (m.crew[unit].ice ?? 0) > m.turn ||
       !!charging ||
-      m.spent >= hopRange(unit)
+      m.spent >= moveRange(m, unit)
     btn('boat').classList.toggle('chosen', ferry)
     const strength = power()
     if (!active) {
       cancelCharge()
       expanded = false
     }
-    const limit = unlocked(m.turn)
     for (let j = 0; j < tools.length; j++) {
       const button = btn('tool' + j)
       button.classList.toggle('chosen', j === equipped)
-      const stock = inventory.ammo[inventory.turn % 2][j]
-      button.disabled = !active || !!charging || j >= limit || !stock
-      set('stock' + j, j >= limit ? 'R' + (2 + Math.floor((j - 10) / 2)) : stock < 0 ? '' : '×' + stock)
+      const stock = stockFor(inventory, inventory.turn % 2, j)
+      const locked = !available(inventory, inventory.turn % 2, j)
+      button.disabled = !active || !!charging || locked || !stock
+      set('stock' + j, locked ? 'R' + (2 + Math.floor((j - 10) / 2)) : stock < 0 ? '' : '×' + stock)
     }
     btn('kit').disabled = !active || !!charging
     set('kitCount', expanded ? 'Close' : 'Armory')
@@ -971,7 +1064,7 @@ export async function start(action: boolean) {
       // Keep the first slots stable. Pin a selection from the full list if needed.
       const narrow = world.w < 900
       const id = j === (narrow ? 3 : 7) && equipped > j ? equipped : j
-      const count = inventory.ammo[inventory.turn % 2][id]
+      const count = stockFor(inventory, inventory.turn % 2, id)
       if (b.dataset.id !== String(id)) {
         img.src = btn('tool' + id).querySelector('img')!.src
         name.textContent = tools[id].name
@@ -1009,7 +1102,10 @@ export async function start(action: boolean) {
     el('aimControls').hidden = moving
     el('walkInfo').hidden = !moving
     if (moving)
-      set('walkInfo', ferry ? 'Boarding' : Math.round((remaining() / hopRange(unit)) * 100) + '% move')
+      set(
+        'walkInfo',
+        ferry ? 'Boarding' : Math.round((remaining() / moveRange(m, unit)) * 100) + '% move',
+      )
     else {
       dial.disabled = angleBar.disabled = !active
       dial.value = String(bearing)
@@ -1047,11 +1143,13 @@ export async function start(action: boolean) {
               : moving
                 ? ferry
                   ? 'Boat · Green shows reachable land'
-                  : remaining() <= 0.001
-                    ? 'Movement spent · press Fire to open sights'
-                    : world.mobile
-                      ? 'Tap land to move · Fire opens sights'
-                      : 'Click land or use WASD to move · Fire opens sights'
+                  : sailing
+                    ? 'Click water or use WASD to sail'
+                    : remaining() <= 0.001
+                      ? 'Movement spent · press Fire to open sights'
+                      : world.mobile
+                        ? 'Tap land to move · Fire opens sights'
+                        : 'Click land or use WASD to move · Fire opens sights'
                 : charging
                   ? strength > 0.85 && (tool === 0 || tool === 19)
                     ? 'Overcharge · Orbit range unpredictable'

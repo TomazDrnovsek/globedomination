@@ -5,14 +5,26 @@ Choose **Action** at the shared opening screen. Play against a bot, share one de
 ## Your first turn
 
 1. **Look around.** Drag the globe to rotate. Pinch or scroll to zoom. The locator switches between a close view of your squad and a wider view. The opposing roster shows health only.
-2. **Move.** Pick your squad on the globe or the roster. Click or tap land, or walk with WASD. A solid teal path marks a walk in progress. A diamond marks the destination. The first step commits that squad. Distance uses movement. Forests, sand, snow, hills and mountains take longer to cross than plains. Click dry land past a crater to take a detour. If no detour fits your remaining movement, a temporary bridge carries you across more slowly. It cannot cross water. WASD steers along crater rims.
+2. **Move.** Pick your squad on the globe or the roster. Click or tap land, or walk with WASD. Red footprints mean the destination is beyond your remaining move. A solid teal path marks a walk in progress. A diamond marks the destination. The first step commits that squad. Distance uses movement. Forests, sand, snow, hills and mountains take longer to cross than plains. Click dry land past a crater to take a detour. If no detour fits your remaining movement, a temporary bridge carries you across more slowly. It cannot cross water. WASD steers along crater rims.
 3. **Enter field view.** Pick equipment from the row or open **Armory** for all 20 items. You can also use 1–9 and 0 for the first ten items. Press **Fire** once to enter the squad camera. This opens the sights without spending a shot. Drag on the battlefield or use A/D to turn and W/S to change elevation. The compass shows your heading. The sliders and arrow keys also work. Shift increases keyboard steps to five degrees. **Map** or Escape leaves field view. Movement stays locked while aiming.
 4. **Charge.** The white dots show a sample arc at 19% power. Hold the central red button, hold the mouse still on the field, or hold Space to see the gold arc and power bar. Release to launch. Escape cancels a charge. Wind can bend the path, and the horizon hides distant landings. Your own squads can be hit too.
 5. **Watch the landing.** Impacts can shove survivors into hazards or block the next route. Two deep impacts in the same crater open a shaft. A shot entering an open shaft emerges on the opposite side and arcs back to the surface. Both emergence and landing can damage nearby squads.
 
 Each turn lasts 45 seconds. Each side acts once per round. Time running out passes the turn. After 20 turns, each further turn costs every survivor 10 HP. Healing ends at sudden death. Opening the menu pauses local play. Online clocks keep running.
 
-Each squad travels with its own vehicle. The buggy, carrier and tank share their squad’s health and movement. Scouts can walk farther, mechanics collect supplies from farther away and heavies resist displacement. Click a green medical kit to walk to it. Kits restore up to 22 HP and add one charge to an item. From round two, each team has one **Boat** per match. Select it to highlight other landmasses in green. Click a green landing site. The preview accounts for time, occupied positions and crater rims. The game checks the exact route when you click. The crossing uses all remaining movement. The squad automatically disembarks and may still enter field view.
+Each squad travels with its own vehicle. The buggy, carrier and tank share their squad’s health and movement. Scouts can walk farther, mechanics collect supplies from farther away and heavies resist displacement. Click a green medical kit to walk to it. Kits restore up to 22 HP and add one charge to an item. In round two, each team gets access to its first **Boat**. Select it to highlight other landmasses in green. Click a green landing site. The preview accounts for time, occupied positions and crater rims. The game checks the exact route when you click. The crossing uses all remaining movement. The squad automatically disembarks and may still enter field view.
+
+## First to claim
+
+Open **Cards** next to Fire to see 20 challenges. The first team to complete a challenge owns that card for the match. Each has a fixed reward. For example, **Columbus, Apparently** earns another crossing for striking a different continent, **Laika a Boss** earns a Meteor shower for a complete rocket orbit, and **Finders Keepers** earns eight seconds for picking up supplies. Continent scoring uses approximate geographic divisions over the game's land mask.
+
+Select your squad, open Cards, then tap a gold card. This spends the card without ending your turn. The shield protects the selected squad. Time and movement boosts apply to this turn. Equipment cards add and select one charge, even if the normal unlock comes later. The extra boat goes into the team's supply. Cards pause local play. The clock keeps running online.
+
+## Weather and high water
+
+Both teams see the same weather for a round. Check the map for spirals and fog banks. Hurricanes bring rain and bend passing shots. The aiming preview uses the same drift as the match. Fog reduces visibility in field view. The weather moves between rounds.
+
+Once the match reaches 16 shots across both teams and 20 completed turns, the lowest terrain floods. Water rises further at turns 23 and 26 if the match continues. Squads caught by the tide automatically become boats and keep their HP. They can sail and fire but cannot move onto dry land. This change uses no landing craft. The normal sudden-death health cost still applies.
 
 ## Equipment
 
@@ -32,14 +44,14 @@ The weapon panel shows the equipped item in gold. A number prefixed by × is the
 | 1 | Ricochet disc | Bounces back toward you |
 | 2 | Shield drone | Shields the active squad after impact |
 | 2 | Repair drone | Converts half of opposing damage to health |
-| 3 | Airburst | Four impacts around the center |
+| 3 | Meteor shower | Four falling rocks land around the center |
 | 3 | Heavy mortar | Ignores wind and digs deep |
 | 4 | Gravity mine | Pulls a squad toward a nearby crater |
 | 4 | Bomb run | Splits across a triangular area |
-| 5 | Seismic charge | Strikes both sides of the planet |
+| 5 | Big Boretha | Opens a tunnel through both sides of the planet in one hit |
 | 5 | Salvo | Repeats twice along the flight path |
 | 6 | Shockwave | Knocks squads into others for extra damage |
-| 6 | Orbital nuke | Creates the largest crater and can circle the planet |
+| 6 | Orbital nuke | Creates the largest crater with a rising plume and shockwave. Can circle the planet |
 
 The first four items have unlimited stock. Items 5–12 start with two charges each, later unlocks with one. Both teams gain the same equipment each round. The inventory resets on rematch. Keys 1–4 select an item in the visible row. Power builds over 2.45 seconds. The red mark on the power meter shows the start of overcharge on the two orbit-capable items.
 

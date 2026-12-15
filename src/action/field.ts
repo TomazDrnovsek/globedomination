@@ -1,8 +1,9 @@
+import { flooded, dry, localWeather } from './climate'
+import { fieldWeather } from './weather'
 import { transform } from '../render/models'
 import * as T from 'three'
 import { squadLabel } from './labels'
 import { ranks } from './squads'
-import { continent } from './land'
 import { pitAt } from './rules'
 import { reduce } from '../render/world'
 import type { Planet } from './planet'
@@ -12,6 +13,7 @@ export type Aim = { tool: number; loft: number; power: number }
 export class Field {
   camera = new T.PerspectiveCamera(48, 1, 0.004, 6)
   elapsed = 0
+  private clearance = 0
   private gradient?: CanvasGradient
   private height = 0
   private sky(world: Planet) {
@@ -40,8 +42,8 @@ export class Field {
     const c = this.camera
     c.aspect = width / h
     c.updateProjectionMatrix()
-    // Keep the formation in
-    // the lower third, with clear ground and a strip of sky above the horizon.
+    // Keep the formation in the lower third as the camera settles.
+    if (!this.elapsed) this.clearance = 0
     this.elapsed += dt
     const f = reduce ? 1 : T.MathUtils.smoothstep(this.elapsed, 0, 0.52)
     c.up.copy(up)
@@ -50,16 +52,36 @@ export class Field {
     const ground = (v: T.Vector3) => w.surface.elevation(v) + 0.0003
     const level = Math.max(ground(up), w.earth.support(up) - 0.02)
     const back = 0.174 + (1 - f) * 0.12
+    const rise = 0.116 + (1 - f) * 0.44
     c.position
       .copy(up)
-      .multiplyScalar(level + 0.116 + (1 - f) * 0.44)
+      .multiplyScalar(level + rise)
       .addScaledVector(forward, -back)
     const right = new T.Vector3().crossVectors(forward, up)
     const offset = Math.min(0.071, 0.033 * c.aspect)
     c.position.addScaledVector(right, offset)
+    // A ridge behind the squad can cut across the camera boom. Lift just
+    // enough to clear it and ease back down when rotating into open ground.
+    const focus = up.clone().multiplyScalar(level + 0.006)
+    const sample = new T.Vector3()
+    let lift = 0
+    for (const t of [0.09, 0.13, 0.18, 0.24, 0.32, 0.42, 0.56, 0.74, 1]) {
+      sample.lerpVectors(focus, c.position, t)
+      const radius = sample.length()
+      lift = Math.max(lift, (ground(sample.normalize()) + 0.004 - radius) / t)
+    }
+    this.clearance = T.MathUtils.damp(
+      this.clearance,
+      Math.min(0.163, lift),
+      lift > this.clearance ? 28 : 8,
+      dt,
+    )
+    c.position.addScaledVector(up, this.clearance)
+    const pitch =
+      Math.atan(0.48 + (1 - f) * 1.12) + Math.atan2(rise + this.clearance, back) - Math.atan2(rise, back)
     const view = forward
       .clone()
-      .addScaledVector(up, -(0.48 + (1 - f) * 1.12))
+      .addScaledVector(up, -Math.tan(pitch))
       .addScaledVector(right, -offset / (back + 0.255))
     c.lookAt(c.position.clone().add(view))
     c.updateMatrixWorld()
@@ -93,45 +115,53 @@ export class Field {
       const front = vec(shot(g.at, 0, facing, 45, 0.12))
         .projectOnPlane(v)
         .normalize()
-      const lateral = new T.Vector3().crossVectors(front, v)
-      for (const [j, type] of ranks.entries()) {
-        const foot = v
+      if (flooded(g.at, m.sea)) {
+        w.models.put('ship', side(i), v, z, s * 1.84, Math.PI - (facing * Math.PI) / 180, 0)
+      } else {
+        const lateral = new T.Vector3().crossVectors(front, v)
+        for (const [j, type] of ranks.entries()) {
+          const foot = v
+            .clone()
+            .addScaledVector(front, s * [0.48, -0.36, -0.16][j])
+            .addScaledVector(lateral, s * [0, -0.88, 0.84][j])
+            .normalize()
+          for (
+            let step = 0;
+            step < 6 && (!dry(foot.toArray(), m.sea) || pitAt(m, foot.toArray()));
+            step++
+          )
+            foot.lerp(v, 0.4).normalize()
+          const floor = ground(foot)
+          const heading = bearingTo(foot.toArray(), front.toArray())
+          const yaw = [0, 0.51, -0.66][j]
+          w.models.put(
+            type,
+            side(i),
+            foot,
+            floor,
+            s * [1, 1.08, 0.94][j],
+            Math.PI - (heading * Math.PI) / 180 + yaw,
+            0,
+          )
+          w.fx.stamp(foot, s * 0.43, floor + 0.0004)
+        }
+        const axle = v
           .clone()
-          .addScaledVector(front, s * [0.48, -0.36, -0.16][j])
-          .addScaledVector(lateral, s * [0, -0.88, 0.84][j])
+          .addScaledVector(lateral, -1.98 * s)
+          .addScaledVector(front, 0.62 * s)
           .normalize()
-        for (let step = 0; step < 6 && (!continent(foot.toArray()) || pitAt(m, foot.toArray())); step++)
-          foot.lerp(v, 0.4).normalize()
-        const floor = ground(foot)
-        const heading = bearingTo(foot.toArray(), front.toArray())
-        const yaw = [0, 0.51, -0.66][j]
-        w.models.put(
-          type,
-          side(i),
-          foot,
+        for (let j = 0; j < 6 && (!dry(axle.toArray(), m.sea) || pitAt(m, axle.toArray())); j++)
+          axle.lerp(v, 0.32).normalize()
+        const floor = ground(axle)
+        w.models.vehicle(
+          i,
+          axle,
           floor,
-          s * [1, 1.08, 0.94][j],
-          Math.PI - (heading * Math.PI) / 180 + yaw,
-          0,
+          s * 1.16,
+          Math.PI - (bearingTo(axle.toArray(), front.toArray()) * Math.PI) / 180 + 0.19,
         )
-        w.fx.stamp(foot, s * 0.43, floor + 0.0004)
+        w.fx.stamp(axle, s * 1.04, floor + 0.00045)
       }
-      const axle = v
-        .clone()
-        .addScaledVector(lateral, -1.98 * s)
-        .addScaledVector(front, 0.62 * s)
-        .normalize()
-      for (let j = 0; j < 6 && (!continent(axle.toArray()) || pitAt(m, axle.toArray())); j++)
-        axle.lerp(v, 0.32).normalize()
-      const floor = ground(axle)
-      w.models.vehicle(
-        i,
-        axle,
-        floor,
-        s * 1.16,
-        Math.PI - (bearingTo(axle.toArray(), front.toArray()) * Math.PI) / 180 + 0.19,
-      )
-      w.fx.stamp(axle, s * 1.04, floor + 0.00045)
       if (i === id || v.angleTo(sub) > horizon) continue
       const screen = project(v.clone().multiplyScalar(z + s * 1.25))
       if (!screen) continue
@@ -153,6 +183,7 @@ export class Field {
     w.fx.end(h * 3)
     u.flash.value.set(0, 0, 0, 0)
     w.renderer.render(w.scene, c)
+    fieldWeather(ctx, width, h, localWeather(m, p), w.clock)
     // Project the same curve as the replay. Only draw the visible launch
     // segment, never reveal a landing location behind the horizon.
     const path = flight(m, id, aim.tool, bearing, aim.loft, aim.power || 0.19)

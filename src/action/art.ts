@@ -48,7 +48,32 @@ export function cargo(id: number) {
         k.box(white, sign * 0.468, 0, 0, 0.018, h * 0.8, w * 0.8)
       }
     }
-  } else if ([3, 4, 16].includes(id)) {
+  } else if (id === 12) {
+    for (let j = 0; j < 3; j++) {
+      const x = (j - 1) * 0.33,
+        y = j === 1 ? -0.26 : 0.08,
+        r = j === 1 ? 0.23 : 0.15
+      k.add(new T.IcosahedronGeometry(r, 0), '#7a4332', x, y, 0)
+      k.add(new T.ConeGeometry(r * 0.87, 0.59, 6), '#ff6827', x, y + 0.32, 0)
+      k.add(new T.ConeGeometry(r * 0.46, 0.42, 5), '#ffe595', x, y + 0.28, r * 0.52)
+    }
+  } else if (id === 16) {
+    for (let j = 0; j < 5; j++) k.drum(j % 2 ? ink : '#fc843e', 0, -0.32 + 0.13 * j, 0, 0.26, 0.12, 0.32)
+    k.drum(steel, 0, 0.24, 0, 0.32, 0.14, 0.29)
+    k.drum(gold, 0, 0.43, 0, 0.29, 0.26, 0.018)
+    for (let j = 0; j < 8; j++)
+      k.box(
+        white,
+        0.28 * Math.cos(0.785 * j),
+        0.18,
+        0.28 * Math.sin(0.785 * j),
+        0.063,
+        0.16,
+        0.08,
+        0,
+        -0.785 * j,
+      )
+  } else if ([3, 4].includes(id)) {
     k.loft(
       ink,
       0,

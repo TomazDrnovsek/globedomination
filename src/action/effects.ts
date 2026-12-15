@@ -11,6 +11,11 @@ type Ring = (p: V, r: number, c: string, width?: number) => void
 // All solid trails, payloads and special impacts share one dynamic batch.
 export class ActionEffects {
   private batch = new T.InstancedMesh(new T.ConeGeometry(1, 1, 9), new T.MeshBasicMaterial(), 160)
+  private meteors = new T.InstancedMesh(
+    new T.IcosahedronGeometry(1, 0),
+    new T.MeshLambertMaterial({ color: 0x754533, emissive: 0x5f1904, flatShading: true }),
+    4,
+  )
   private transform = new T.Object3D()
   private color = new T.Color()
   private axis = new T.Vector3()
@@ -21,10 +26,12 @@ export class ActionEffects {
     this.batch.frustumCulled = false
     this.batch.instanceMatrix.setUsage(T.DynamicDrawUsage)
     this.reset()
-    scene.add(this.batch)
+    this.meteors.frustumCulled = false
+    scene.add(this.batch, this.meteors)
   }
   reset() {
     this.batch.count = 0
+    this.meteors.count = 0
   }
   private cone(base: T.Vector3, tip: T.Vector3, r: number, color: number) {
     const t = this.transform,
@@ -75,6 +82,38 @@ export class ActionEffects {
     const count = play.tool === 12 ? 4 : 3
     for (const [i, p] of play.points.slice(0, count).entries()) {
       const dest = vec(p).multiplyScalar(1.015)
+      if (play.tool === 12) {
+        const t = u * u
+        const v = dest.clone().multiplyScalar(1 + 0.69 * (1 - t))
+        // The last descent is oblique so trails read from overhead as well as in profile.
+        const tail = start.clone().projectOnPlane(dest.clone().normalize()).normalize()
+        const bank = tail.clone().cross(dest).normalize()
+        tail.addScaledVector(bank, 0.52).normalize()
+        v.addScaledVector(tail, 0.49 * (1 - t))
+        const obj = this.transform
+        obj.position.copy(v)
+        obj.rotation.set(u * 6, i, u * 9)
+        obj.scale.setScalar(0.046)
+        obj.updateMatrix()
+        this.meteors.setMatrixAt(this.meteors.count++, obj.matrix)
+        this.meteors.instanceMatrix.needsUpdate = true
+        const streak = dest.clone().multiplyScalar(0.35).addScaledVector(tail, 0.245)
+        for (let j = 0; j < 3; j++) {
+          const start = v.clone().addScaledVector(streak, 0.06 + j * 0.19)
+          this.cone(
+            start,
+            v.clone().addScaledVector(streak, 0.46 + j * 0.28),
+            0.039 - j * 0.007,
+            [0xfff0a3, 0xffb12d, 0xf64f17][j],
+          )
+          this.fx.light.add(start, 0.16, 0xff7719, 0.7)
+        }
+        for (let j = 0; j < 7; j++) {
+          const smoke = v.clone().addScaledVector(streak, 0.8 + 0.054 * j)
+          this.fx.haze.add(smoke, 0.064 + j * 0.012, 0xf9a375, 0.55 - j * 0.07, 1)
+        }
+        continue
+      }
       const pos = (t: number) =>
         start
           .clone()

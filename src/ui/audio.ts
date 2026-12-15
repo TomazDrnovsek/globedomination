@@ -124,3 +124,9 @@ export function sound(name: Cue, pan = 0) {
     if (big || name === 'win' || name === 'lose') thud(0.27, 1.16, 0.19)
   }
 }
+
+// Route the Action flight mixer through the same mute control and limiter.
+export function audioBus() {
+  if (!ctx || muted) return
+  return { ctx, noise, output }
+}

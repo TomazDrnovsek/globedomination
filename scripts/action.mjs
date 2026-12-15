@@ -174,7 +174,14 @@ async function crossing(a, b) {
         assert.deepEqual(b.last().m, a.last().m)
         await ready(p)
         await p.waitForSelector('#boat:disabled')
-        console.log('Both players saw the landing craft cross and disembark')
+        // A crossing always earns the first ferry card in this fixture.
+        await p.click('#cards')
+        await p.click('#hand [data-card="3"]')
+        await p.waitForSelector('#cards:enabled')
+        for (let retry = 0; retry < 60 && !b.last().m.extraMove; retry++) await p.waitForTimeout(50)
+        assert.equal(a.last().m.extraMove, 0.35)
+        assert.deepEqual(a.last().m, b.last().m)
+        console.log('Both players saw the crossing and the same redeemed card')
         return
       }
   }

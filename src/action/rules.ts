@@ -1,3 +1,5 @@
+import { available, redeem, earn, earlyCard } from './honors'
+import { dry, flooded, gust, tide } from './climate'
 import { rim } from './craters'
 export { rim } from './craters'
 import { detour, timedRoute, type March } from './march'
@@ -25,7 +27,8 @@ export type Pit = {
 export type Command = {
   turn: number
   unit: number
-  kind: 'hop' | 'fire' | 'pass'
+  kind: 'hop' | 'fire' | 'pass' | 'card'
+  card?: number
   ferry?: boolean
   at?: V
   tool?: number
@@ -45,6 +48,7 @@ export type Play = {
   exit?: V
   emergence?: V
   loft: number
+  earned?: number[]
   opened: boolean
   at: number
   damage: number[]
@@ -61,6 +65,10 @@ export type Match = {
   drops: { at: V; item: number }[]
   traps: V[]
   holes: Pit[]
+  claims: { who: number; id: number; used: boolean; early?: boolean }[]
+  extraMove: number
+  shots: number
+  sea: number
   spent: number
   moved: number
   boats: number[]
@@ -178,8 +186,8 @@ export const tools = [
     depth: false,
   },
   {
-    name: 'Airburst',
-    desc: 'Four impacts around the center',
+    name: 'Meteor shower',
+    desc: 'Four space rocks rain down together',
     reach: Math.PI,
     r: 0.157,
     power: 38,
@@ -214,8 +222,8 @@ export const tools = [
     depth: false,
   },
   {
-    name: 'Seismic charge',
-    desc: 'Crack both sides at once',
+    name: 'Big Boretha',
+    desc: 'Punch a tunnel straight through the planet',
     reach: 1.98,
     r: 0.21,
     power: 56,
@@ -256,6 +264,7 @@ export const FERRY_RANGE = 1.65
 export const unlocked = (turn: number) => Math.min(20, 10 + 2 * Math.floor(turn / 2))
 export const role = ['Scout', 'Mechanic', 'Heavy']
 export const hopRange = (i: number) => (i % 3 === 0 ? 0.9 : HOP)
+export const moveRange = (m: Match, i: number) => hopRange(i) * (1 + m.extraMove)
 export function wind(m: Match) {
   return Math.round((rand(m.seed + 17331 * m.turn)() - 0.5) * 8)
 }
@@ -282,6 +291,7 @@ export function delivery(id: number) {
   return 'Shell'
 }
 export type Flight = {
+  gust?: number
   acceleration?: number
   dir: V
   distance: number
@@ -307,11 +317,13 @@ export function flight(
   const mode = delivery(tool)
   const speed = { Rocket: 1150, Throw: 1490, Shell: 1320, Drone: 1820, Deploy: 1550 }[mode]
   const arc = { Rocket: 0.72, Throw: 1.45, Shell: tool === 13 ? 1.6 : 1, Drone: 0.5, Deploy: 1.18 }[mode]
-  const drift = tool === 13 ? 0 : (wind(m) * 0.019 * Math.min(distance, 1.8) * loft) / 45
+  const crosswind = tool === 13 ? 0 : gust(m, a, dir, distance)
+  const drift = tool === 13 ? 0 : (wind(m) * 0.019 * Math.min(distance, 1.8) * loft) / 45 + crosswind
   return {
     dir,
     distance,
     drift,
+    gust: crosswind,
     height: Math.min(0.48, arc * distance * 0.25 * Math.tan((loft * Math.PI) / 180)),
     acceleration: mode === 'Rocket' ? 0.55 : mode === 'Throw' ? -0.13 : 0,
     duration: speed + Math.round(220 * power + extra * 290),
@@ -337,7 +349,15 @@ export function landing(m: Match, i: number, aim: V, tool: number, loft = 45) {
   const dir = norm(cross(a, tangent(a, aim)))
   const shift = tool === 13 ? 0 : (wind(m) * 0.019 * Math.min(d, 1.8) * loft) / 45
   const p = towards(a, aim, Math.max(0.001, Math.min(reach(tool, loft), d)))
-  const end = norm(add(p, scale(dir, shift)))
+  const end = norm(
+    add(
+      p,
+      scale(
+        dir,
+        shift + (tool === 13 ? 0 : gust(m, a, tangent(a, aim), Math.min(reach(tool, loft), d))),
+      ),
+    ),
+  )
   return end
 }
 export const names = ['Wolf', 'Hawk', 'Bear', 'Lynx', 'Kite', 'Bull']
@@ -423,6 +443,10 @@ export function match(seed: number, now: number): Match {
     })),
     traps: [],
     holes: [],
+    claims: [],
+    extraMove: 0,
+    shots: 0,
+    sea: 0,
     spent: 0,
     moved: -1,
     boats: [1, 1],
@@ -447,15 +471,15 @@ export function inside(h: Pit, p: V, margin = 0) {
 export function pitAt(m: Match, p: V) {
   return m.holes.find((h) => inside(h, p))
 }
-function pathProblem(holes: Pit[], a: V, b: V, ferry: boolean) {
-  if (!continent(b)) return ferry ? 'Choose land to disembark' : 'Water · choose a landing craft'
+function pathProblem(holes: Pit[], a: V, b: V, ferry: boolean, sea = 0) {
+  if (!dry(b, sea)) return ferry ? 'Choose land to disembark' : 'Water · choose a landing craft'
   if (ferry && continent(a) === continent(b)) return 'Choose a different landmass'
   const range = angle(a, b)
   let water = false
   for (let d = 0; d < range; d += 0.001) {
     const p = towards(a, b, d)
     if (holes.some((h) => inside(h, p))) return 'Walk around the crater'
-    if (!continent(p)) {
+    if (!dry(p, sea)) {
       if (!ferry) return 'Water · choose a landing craft'
       water = true
     }
@@ -475,22 +499,32 @@ export function planWalk(m: Match, p: V, i: number, ferry = false): March | stri
   if (reason) return reason
   const from = m.crew[i].at,
     range = angle(from, p),
-    budget = (ferry ? FERRY_RANGE : hopRange(i)) - m.spent
+    budget = (ferry ? FERRY_RANGE : moveRange(m, i)) - m.spent
   if (range < 0.001) return 'Choose a destination'
   if ((m.crew[i].ice ?? 0) > m.turn) return 'Frozen · fire from here'
-  if (ferry && (!boatReady(m) || m.spent >= hopRange(i))) return 'Landing craft unavailable'
+  if (ferry && (!boatReady(m) || m.spent >= moveRange(m, i))) return 'Landing craft unavailable'
   if (range > budget + 1e-6) return 'Outside movement range'
   if (pitAt(m, p)) return 'Choose land beyond the crater'
   if (m.crew.some((u, j) => j !== i && u.hp && dot(u.at, p) > 0.997 && dot(u.at, p) > dot(u.at, from)))
     return 'Space occupied'
-  const problem = pathProblem(m.holes, from, p, ferry)
+  if (flooded(from, m.sea)) {
+    if (ferry) return 'Already afloat'
+    for (let d = 0; d < range; d += 0.001) {
+      const q = towards(from, p, d)
+      if (!flooded(q, m.sea)) return 'Boats stay on water'
+      if (pitAt(m, q)) return 'Sail around the crater'
+    }
+    if (!flooded(p, m.sea)) return 'Boats stay on water'
+    return timedRoute([from, p], true)
+  }
+  const problem = pathProblem(m.holes, from, p, ferry, m.sea)
   if (!problem) return timedRoute([from, p], ferry)
   if (ferry || problem !== 'Walk around the crater') return problem
-  const route = detour(from, p, m.holes, budget)
+  const route = detour(from, p, m.holes, budget, m.sea)
   if (route) return timedRoute(route)
   // A temporary span rescues a pocket cut off by a rim. It never substitutes
   // for a ferry, grants extra range or allows a squad to stop over a hole.
-  return pathProblem([], from, p, false) || timedRoute([from, p], false, true)
+  return pathProblem([], from, p, false, m.sea) || timedRoute([from, p], false, true)
 }
 export function check(m: Match, p: V, i: number, tool: number, loft = 45, ferry = false) {
   if (tool === -1) {
@@ -499,7 +533,7 @@ export function check(m: Match, p: V, i: number, tool: number, loft = 45, ferry 
   }
   const reason = unavailable(m, i)
   if (reason) return reason
-  if (tool >= unlocked(m.turn)) return 'Locked'
+  if (!available(m, m.turn % 2, tool)) return 'Locked'
   if (!tools[tool] || !m.ammo[m.turn % 2][tool]) return 'Empty'
   if (angle(m.crew[i].at, p) > reach(tool, loft) + 1e-6) return 'Out of reach · move closer or switch'
   return ''
@@ -582,7 +616,16 @@ function hit(m: Match, play: Play) {
     strikes.push(...hitTrap)
     play.bonus = 'Chain reaction!'
   }
-  for (const p of strikes) play.opened = carve(m, p, tool) || play.opened
+  if (tool === 16 && m.holes.length <= 94) {
+    const center = strikes[0]
+    // A matched pair has the same axis and bore diameter, even on an old impact.
+    const phase = rand(m.seed + 893 * m.turn)() * Math.PI * 2
+    const radius = w.r * (0.93 + 0.14 * Math.sin(phase) ** 2)
+    for (const at of [center, antipode(center)]) {
+      m.holes.unshift({ at, r: radius, deep: true, through: true, tool, phase })
+    }
+    play.opened = true
+  } else for (const p of strikes) play.opened = carve(m, p, tool) || play.opened
   m.drops = m.drops.filter((d) => !pitAt(m, d.at))
   if (tool === 6) m.traps.push(towards(play.exit ?? play.to, play.from, 0.215))
   let stolen = 0
@@ -628,7 +671,7 @@ function hit(m: Match, play: Play) {
       u.hp = Math.max(0, u.hp - damage)
       // A squad thrown into water pulls up on the last reachable shore.
       u.at = safeShore(m, u.at, next)
-      if (!continent(u.at) || pitAt(m, u.at)) u.hp = 0
+      if ((!m.sea && !continent(u.at)) || pitAt(m, u.at)) u.hp = 0
     }
     play.damage[i] = damage
   }
@@ -639,7 +682,9 @@ function hit(m: Match, play: Play) {
 }
 function safeShore(m: Match, old: V, p: V) {
   const land = continent(old)
-  const valid = (v: V) => continent(v) === land && !pitAt(m, v)
+  const boat = flooded(old, m.sea)
+  const valid = (v: V) =>
+    (boat ? flooded(v, m.sea) : continent(v) === land && !flooded(v, m.sea)) && !pitAt(m, v)
   if (valid(p)) return p
   const d = angle(old, p)
   for (let t = 0.008; t < d; t += 0.008) {
@@ -671,6 +716,8 @@ export function apply(m: Match, team: number, c: Command, now: number) {
   if (!Number.isInteger(i)) return false
   const from = m.crew[i]?.at
   if (!from || !m.crew[i].hp || side(i) !== team) return false
+  if (c.kind === 'card') return now < m.until && Number.isInteger(c.card) && redeem(m, i, c.card!)
+  const initial = m.crew.map((g) => ({ ...g }))
   const tool = c.kind === 'hop' ? -1 : c.tool
   let march: March | undefined
   let to = from
@@ -725,7 +772,7 @@ export function apply(m: Match, team: number, c: Command, now: number) {
     if (c.ferry) {
       m.boats[team]--
       play.ferry = true
-      m.spent = hopRange(i)
+      m.spent = moveRange(m, i)
     } else m.spent += march.length
     m.begins = Math.min(m.until, now + march.ms)
     m.drops = m.drops.filter((d) => {
@@ -738,6 +785,7 @@ export function apply(m: Match, team: number, c: Command, now: number) {
       play.pickup.items.push(d.item)
       return false
     })
+    earn(m, play, initial, flooded(from, m.sea))
     const trapped = m.traps.find((t) => march.path.some((p) => angle(t, p) < 0.215))
     if (!trapped) return true
     m.traps = m.traps.filter((t) => t !== trapped)
@@ -748,12 +796,18 @@ export function apply(m: Match, team: number, c: Command, now: number) {
   const before = m.crew.map((u) => u.hp)
   if (c.kind === 'fire') {
     if (m.ammo[team][play.tool] > 0) m.ammo[team][play.tool]--
+    const bonus = earlyCard(m, team, play.tool)
+    if (bonus) bonus.early = false
     m.crew[i].heading = c.bearing
     play.flight = flight(m, i, play.tool, c.bearing!, loft, c.power!)
     play.to = trace(from, play.flight, 1)
     hit(m, play)
+    m.shots++
+    earn(m, play, initial, false)
   }
   m.turn++
+  m.extraMove = 0
+  m.sea = tide(m.turn, m.shots)
   m.moved = -1
   m.spent = 0
   // Sudden death bounds the number of cuts and prevents endless passing.
@@ -766,7 +820,13 @@ export function apply(m: Match, team: number, c: Command, now: number) {
   const a = m.crew.slice(0, 3).some((u) => u.hp),
     b = m.crew.slice(3).some((u) => u.hp)
   m.result = a ? (b ? -2 : 0) : b ? 1 : -1
-  m.begins = now + (c.kind === 'pass' ? 650 : c.kind === 'hop' ? march!.ms + 650 : impactMs(play) + 1220)
+  m.begins =
+    now +
+    (c.kind === 'pass'
+      ? 650
+      : c.kind === 'hop'
+        ? march!.ms + 650
+        : impactMs(play) + (play.tool === 19 ? 2900 : 1220))
   m.until = m.begins + TURN
   return true
 }
@@ -790,6 +850,10 @@ export function robot(m: Match): Command {
   const dest = foes[0].at,
     d = angle(from, dest)
   const order = { turn: m.turn, unit }
+  const prize = m.claims.find(
+    (c) => c.who === m.turn % 2 && !c.used && (c.id !== 2 || !m.crew[unit].guard),
+  )
+  if (prize) return { ...order, kind: 'card', card: prize.id }
   if (m.moved < 0 && d > 1.06) {
     const hop = towards(from, dest, Math.min(0.83, d - 0.7))
     if (!check(m, hop, unit, -1)) return { ...order, kind: 'hop', at: hop }
@@ -800,11 +864,10 @@ export function robot(m: Match): Command {
       }
     }
   }
-  const available = tools
+  const pool = tools
     .map((_, i) => i)
-    .filter((i) => i < unlocked(m.turn) && m.ammo[m.turn % 2][i] && tools[i].reach >= d)
-  const tool =
-    available.length && rng() < 0.78 ? available[Math.floor(rng() * available.length)] : d < 1.04 ? 0 : 2
+    .filter((i) => available(m, m.turn % 2, i) && m.ammo[m.turn % 2][i] && tools[i].reach >= d)
+  const tool = pool.length && rng() < 0.78 ? pool[Math.floor(rng() * pool.length)] : d < 1.04 ? 0 : 2
   const at = towards(from, dest, Math.min(tools[tool].reach, Math.max(0.22, d + (rng() - 0.5) * 0.49)))
   return {
     ...order,

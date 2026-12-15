@@ -620,12 +620,12 @@
   padding: 8px;
   margin: 0;
 }
-#deck:has(.open) #commandLine {
+#deck:has(#slots.open) #commandLine {
   justify-content: center;
   min-height: 44px;
   padding-right: 98px;
 }
-#deck:has(.open) :is(#travel, #aimControls) {
+#deck:has(#slots.open) :is(#travel, #aimControls) {
   display: none;
 }
 #sheet h2 {
@@ -867,13 +867,13 @@
   opacity: 1;
   filter: saturate(0.28) brightness(0.77);
 }
-#panelA:has(.open) #triggerMount {
+#panelA:has(#slots.open) #triggerMount {
   visibility: hidden;
 }
-#panelA:has(.open) .quick {
+#panelA:has(#slots.open) .quick {
   display: none;
 }
-#panelA:has(.open) #rack {
+#panelA:has(#slots.open) #rack {
   position: absolute;
   bottom: 0;
   right: 0;
@@ -883,21 +883,21 @@
   background: none;
   clip-path: none;
 }
-#panelA:has(.open) #kit {
+#panelA:has(#slots.open) #kit {
   flex-direction: row;
   width: 90px;
   height: 44px;
   gap: 4px;
 }
-#panelA:has(.open) #kit svg {
+#panelA:has(#slots.open) #kit svg {
   width: 15px;
 }
 
-#panelA:has(.open) {
+#panelA:has(#slots.open) {
   background: var(--panel);
   clip-path: var(--cut);
 }
-#panelA:has(.open)::before {
+#panelA:has(#slots.open)::before {
   background: none;
   border: 1px solid var(--rim);
 }
@@ -1164,7 +1164,7 @@
   #slots small {
     font-size: 9px;
   }
-  #deck:has(.open) {
+  #deck:has(#slots.open) {
     z-index: 2;
   }
   .squad,
@@ -1538,4 +1538,406 @@
     width: 6px;
     height: 6px;
   }
+}
+
+/* Chamfered metal rims with quiet recessed interiors. */
+#arena {
+  --rock: linear-gradient(115deg, #ddffff09, transparent 28% 75%, #9fbec909);
+  --panel: linear-gradient(180deg, #244957, #132f3d 58%, #112733);
+  --inset: max(env(safe-area-inset-bottom), clamp(10px, 2.4vh, 30px));
+}
+#teams {
+  filter: drop-shadow(0 3px #08161e) drop-shadow(0 5px 5px #030c15a8);
+}
+#teams:before {
+  background: linear-gradient(100deg, #4f898d, #9bb0ab 12%, #40535d 42% 60%, #c89780 88%, #853831);
+}
+#teams:after {
+  inset: 1px 5px 4px;
+  box-shadow:
+    inset 0 -2px #c5f9ff24,
+    inset 0 -6px 6px #051b2599;
+}
+#teams .squad button.chosen {
+  opacity: 1;
+  color: #fff4bb;
+  background: linear-gradient(180deg, #462e15, #86561f);
+  box-shadow:
+    inset 0 0 0 2px #ffc55c,
+    inset 0 4px #ffe4a2,
+    inset 0 -4px #c68235;
+}
+#teams .squad button.chosen:before {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 14px;
+  height: 7px;
+  background: #ffdf8a;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+#teams .squad button.chosen img {
+  filter: drop-shadow(0 2px 3px #1a1110);
+  transform: scale(1.09);
+}
+#deck {
+  filter: drop-shadow(0 3px #071722) drop-shadow(0 6px 7px #020d18aa);
+}
+#panelA:before {
+  inset: -3px -4px -4px;
+  background: linear-gradient(
+    112deg,
+    #53747b,
+    #d1ded0 9%,
+    #607f8e 33%,
+    #3f5765 65%,
+    #90adb1 90%,
+    #233843
+  );
+  box-shadow:
+    inset 0 1px #eff0cd,
+    inset 0 -4px #334c55;
+}
+#rack {
+  box-shadow:
+    inset 0 2px #bde3dc40,
+    inset 0 -4px #071a25;
+}
+#rack .quick:before,
+#rack #kit:before {
+  box-shadow:
+    inset 1px 0 #afdbdd28,
+    inset -1px 0 #03121e88,
+    inset 0 4px #b1ccce0c,
+    inset 0 -5px #06182666;
+}
+#watch:before {
+  inset: 2px 3px 4px;
+  background: linear-gradient(#3c5661, #142b35 40%, #142832 72%, #402f21);
+}
+@media (min-width: 900px) and (min-height: 541px) {
+  #teams {
+    width: min(78vw, 1350px);
+    --height: clamp(86px, 10.5vh, 110px);
+    --flag: clamp(23px, 3.2vh, 34px);
+    --dial: clamp(110px, 10vw, 165px);
+  }
+  #deck {
+    width: min(78vw, 1350px);
+    --rise: clamp(50px, 6.6vh, 72px);
+    --cap: clamp(226px, 21vw, 340px);
+  }
+  #rack button {
+    height: clamp(62px, 8.9vh, 96px);
+    font-size: clamp(12px, 1vw, 17px);
+  }
+  #rack img {
+    height: clamp(31px, 5vh, 53px);
+  }
+  #commandLine {
+    min-height: clamp(45px, 5.4vh, 60px);
+  }
+  #teams .squad button {
+    gap: 0 5px;
+    grid-template-columns: clamp(28px, 2.9vw, 45px) max-content;
+  }
+}
+#deck #cards,
+#deck #boat {
+  position: absolute;
+  bottom: calc(100% + 3px);
+  margin: 0;
+  height: calc(var(--rise) - 8px);
+  min-height: 38px;
+  width: clamp(125px, 12vw, 185px);
+  border: 0;
+  border-radius: 0;
+  gap: 7px;
+  font-size: clamp(13px, 1.1vw, 17px);
+  padding: 0 6px;
+  clip-path: polygon(0 9px, 9px 0, calc(100% - 9px) 0, 100% 9px, 100% 100%, 0 100%);
+  color: #f1f8eb;
+  background: linear-gradient(#62a5ac 2px, #2a5361 2px, #112a37);
+  box-shadow:
+    inset 0 0 0 2px #79bac559,
+    inset 0 6px #e4faff18;
+}
+#deck #boat {
+  right: 4%;
+}
+#deck #cards {
+  left: 4%;
+}
+#deck #boat:disabled {
+  opacity: 1;
+  color: #acc4cc;
+  background: linear-gradient(#435e68 2px, #1b3440 2px, #0b222d);
+}
+#deck #cards b {
+  color: #082230;
+  background: #9fc2c5;
+  min-width: 19px;
+  padding: 3px 4px;
+  border-radius: 3px;
+}
+#deck #cards.ready b {
+  background: #ffdf82;
+}
+#deck #cards.ready,
+#deck #boat.chosen {
+  color: #ffe8a3;
+  background: linear-gradient(#ffdf87 3px, #865621 3px, #422912);
+  box-shadow: inset 0 0 0 2px #ffc259;
+}
+#deck :is(#cards, #boat):enabled:hover {
+  filter: brightness(1.3);
+}
+#deck :is(#boat, #cards) svg {
+  width: 20px;
+  height: 20px;
+}
+#arena.field :is(#boat, #cards),
+#deck:has(#slots.open) :is(#cards, #boat) {
+  display: none;
+}
+#deck #unlocks,
+#deck #earned {
+  bottom: calc(100% + var(--rise) + 8px);
+}
+#earned {
+  position: absolute;
+  left: 4%;
+  display: grid;
+  gap: 3px;
+  pointer-events: none;
+  padding: 8px 18px 10px 12px;
+  border-left: 4px solid var(--signal);
+  background: linear-gradient(115deg, #193442, #071b26ed);
+  text-shadow: 0 1px #000;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%);
+}
+#earned small {
+  color: #ffd37b;
+  text-transform: uppercase;
+  font: 700 13px var(--head);
+  letter-spacing: 0.07em;
+}
+#earned strong {
+  font: italic 800 17px Barlow;
+}
+#medals {
+  pointer-events: auto;
+  color: var(--type);
+  background: #102834;
+  border: 2px solid #5d8491;
+  width: min(780px, 94vw);
+  padding: 0;
+  max-height: 88dvh;
+  box-shadow:
+    0 6px 0 #04131d,
+    0 12px 50px #010811cc;
+  border-radius: 7px;
+}
+#medals::backdrop {
+  background: #0210189c;
+}
+#medals header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  background: linear-gradient(105deg, #255264, #19313e);
+  border-bottom: 1px solid #729ba2;
+}
+#medals h2 {
+  color: #ffe8ab;
+  font: italic 800 23px Barlow;
+  text-transform: uppercase;
+  margin: 0;
+}
+#medals p {
+  font: 600 14px Barlow;
+  margin: 4px 0;
+  color: #d4e5e9;
+}
+#medals header button {
+  flex: none;
+  width: 42px;
+  height: 42px;
+  font: 24px Barlow;
+}
+#hand {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(158px, 42%), 1fr));
+  gap: 7px;
+  padding: 10px;
+  overflow: auto;
+  max-height: calc(88dvh - 112px);
+  touch-action: pan-y;
+  overscroll-behavior: contain;
+}
+#hand button {
+  opacity: 1;
+  text-align: left;
+  display: flex;
+  align-items: stretch;
+  justify-content: start;
+  flex-direction: column;
+  white-space: normal;
+  text-transform: none;
+  padding: 11px;
+  gap: 5px;
+  background: linear-gradient(#244552, #193541);
+  border: 1px solid #3b5f70;
+  touch-action: pan-y;
+}
+#hand button.mine {
+  background: linear-gradient(#795224, #452f18);
+  border-color: #ffcf74;
+}
+#hand button.spent {
+  opacity: 0.63;
+  background: #0b1c28;
+}
+#hand button.mine:enabled:hover {
+  filter: brightness(1.25);
+}
+#hand strong {
+  font-size: 18px;
+}
+#hand span {
+  color: #deeced;
+  font: 600 13px/1.2 Barlow;
+  margin-bottom: 5px;
+}
+#hand small,
+#hand b {
+  font: 700 12px var(--head);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #add2d8;
+}
+#hand b {
+  font-size: 14px;
+  border-top: 1px solid #cde9ec27;
+  padding-top: 6px;
+  margin-top: auto;
+  color: #ffdb8d;
+}
+#hand .mine small {
+  color: #ffe09f;
+}
+.arcade:has(#arena.onFoot) #map.walkable.tooFar:not(:active) {
+  cursor:
+    url('./far.svg') 2 2,
+    not-allowed;
+}
+@media (max-width: 899px), (max-height: 540px) {
+  #deck #boat,
+  #deck #cards {
+    font-size: 12px;
+    gap: 4px;
+    width: 110px;
+  }
+  #teams .squad button.chosen:before {
+    width: 8px;
+    height: 4px;
+  }
+  #deck #earned {
+    font-size: 12px;
+    padding: 6px 9px;
+  }
+}
+@media (max-width: 739px) and (orientation: portrait) {
+  #deck {
+    --cap: min(44vw, 174px);
+    --rise: 46px;
+  }
+  #deck #boat,
+  #deck #cards {
+    width: 26%;
+    font-size: 11px;
+    line-height: 1.04;
+    white-space: normal;
+    padding: 0 4px;
+    gap: 3px;
+    height: 42px;
+  }
+  #deck #boat {
+    right: 1%;
+  }
+  #deck #cards {
+    left: 1%;
+  }
+  #deck :is(#boat, #cards) svg {
+    width: 15px;
+    flex-shrink: 0;
+  }
+  #deck #cards b {
+    min-width: 13px;
+    padding: 2px;
+  }
+  #deck #earned {
+    left: 2%;
+    max-width: 47%;
+  }
+  #deck #unlocks {
+    right: 2%;
+    transform: none;
+    max-width: 47%;
+  }
+  #earned strong {
+    font-size: 14px;
+  }
+  #earned small {
+    font-size: 11px;
+  }
+  #arena #shoot {
+    gap: 2px;
+    font-size: 19px;
+  }
+  #arena.field #shoot:not(.charging) {
+    font-size: 12px;
+  }
+  #arena #shoot svg {
+    width: 16px;
+  }
+  #commandLine:has(#travel:not([hidden])) {
+    min-height: 48px;
+  }
+  #travel {
+    padding-bottom: 4px;
+  }
+  #teams {
+    --height: 68px;
+  }
+}
+
+#arena #hand button:disabled {
+  opacity: 0.9;
+}
+#arena #hand button.spent {
+  opacity: 0.67;
+}
+#hand b {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  line-height: 1.04;
+}
+#hand b :is(img, svg) {
+  width: 25px;
+  height: 25px;
+  flex-shrink: 0;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 2px #00151da6);
+}
+#hand b svg {
+  padding: 3px;
+}
+#hand button.mine:focus-visible {
+  outline: 2px solid #fff9c1;
+  outline-offset: 1px;
 }

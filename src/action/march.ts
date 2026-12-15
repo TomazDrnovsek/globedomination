@@ -1,4 +1,4 @@
-import { continent } from './land'
+import { dry } from './climate'
 import { add, angle, inside, norm, scale, towards, type V, type Pit } from './rules'
 import { pace, terrain } from './terrain'
 
@@ -49,12 +49,12 @@ export function positionAt(route: March, elapsed: number) {
 
 // Search only when the direct walk intersects a crater. Work in a local
 // spherical grid and validate the great-circle segments, including shortcuts.
-export function detour(a: V, b: V, holes: Pit[], budget: number): V[] | undefined {
+export function detour(a: V, b: V, holes: Pit[], budget: number, level = 0): V[] | undefined {
   const span = angle(a, b)
   const step = Math.min(0.026, Math.max(0.009, span / 18))
   const side = norm([a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]])
   const local = holes.filter((h) => angle(a, h.at) < budget + 1.31 * h.r)
-  const blocked = (p: V) => !continent(p) || local.some((h) => inside(h, p))
+  const blocked = (p: V) => !dry(p, level) || local.some((h) => inside(h, p))
   const clear = (p: V, q: V) => {
     const d = angle(p, q)
     for (let t = 0.001; t < d; t += 0.001) if (blocked(towards(p, q, t))) return false

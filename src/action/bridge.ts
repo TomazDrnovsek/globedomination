@@ -15,7 +15,7 @@ export function makeBridge() {
     k.box('#192832', s * 0.44, 0.001, 0, 0.11, 0.004, 1.04)
     k.box('#ffc45b', s * 0.44, 0.003, 0, 0.085, 0.002, 0.71)
   }
-  const span = new T.InstancedMesh(k.finish(), new T.MeshLambertMaterial({ vertexColors: true }), 64)
+  const span = new T.InstancedMesh(k.finish(), new T.MeshLambertMaterial({ vertexColors: true }), 96)
   span.frustumCulled = false
   span.visible = false
   return span

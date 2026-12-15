@@ -1,3 +1,7 @@
+import { Plume } from './plume'
+import { Weather } from './weather'
+import { flooded, dry } from './climate'
+import { impactAudio } from './sound'
 import { arch, makeBridge, layBridge } from './bridge'
 import { highlands, paintFaces, plant } from './landscape'
 import { cutShader, profile } from './craters'
@@ -78,8 +82,10 @@ export class Planet extends World {
   )
   cuts = Array.from({ length: 96 }, () => new T.Vector4())
   field = new Field()
+  private plume = new Plume(this.scene)
   private bridge = makeBridge()
   private crossing?: March
+  private weather: Weather
   private landing: Landing
   private actionFx = new ActionEffects(this.scene, this.fx)
   private pulse = this.ring.bind(this)
@@ -89,7 +95,11 @@ export class Planet extends World {
 
   objects = [...Array.from({ length: 6 }, () => cargo(20)), ...Array.from({ length: 4 }, () => cargo(6))]
   toys = tools.map((_, i) => cargo(i))
-  debris = new T.InstancedMesh(new T.DodecahedronGeometry(1), new T.MeshBasicMaterial(), 60)
+  debris = new T.InstancedMesh(
+    new T.DodecahedronGeometry(1),
+    new T.MeshLambertMaterial({ flatShading: true }),
+    60,
+  )
   private follow?: Play
   private impact?: Play
   private prevHoles = ''
@@ -102,6 +112,7 @@ export class Planet extends World {
     mat.uniforms.cuts = { value: this.cuts }
     mat.uniforms.profiles = { value: this.profiles }
     paintFaces(mat)
+    this.weather = new Weather(mat)
     plant(this.minis, this.surface)
     mat.uniforms.countCuts = this.cutCount
     mat.fragmentShader =
@@ -188,7 +199,8 @@ export class Planet extends World {
     return { icons, faces }
   }
   setHoles(m: Match) {
-    const key = JSON.stringify(m.holes)
+    this.weather.update(m)
+    const key = m.sea + JSON.stringify(m.holes)
     if (this.prevHoles === key) return
     this.prevHoles = key
     this.cutCount.value = m.holes.length
@@ -206,7 +218,8 @@ export class Planet extends World {
       items.length = 0
       for (const a of this.original[i]) {
         const p = tmp.setFromMatrixPosition(a).normalize()
-        if (!m.holes.some((h) => inside(h, p.toArray(), 0.006))) items.push(a)
+        if (!flooded(p.toArray(), m.sea) && !m.holes.some((h) => inside(h, p.toArray(), 0.006)))
+          items.push(a)
       }
     }
     this.minis.lastCamera.identity()
@@ -411,7 +424,11 @@ export class Planet extends World {
         .set(Math.sin(a) * d, Math.cos(a) * d, 1.04 + Math.sin(Math.PI * t) * (0.12 + 0.053 * (j % 5)))
         .applyQuaternion(q)
       tmp.rotation.set(t * 9, j * 2.4, t * 12)
-      const r = (big ? 1.5 : 1) * (smoke ? 0.103 : 0.039) * Math.sin(Math.PI * Math.sqrt(t))
+      const r = (big ? 1.13 : 1) * (smoke ? 0.042 : 0.018) * Math.sin(Math.PI * Math.sqrt(t))
+      if (smoke) {
+        this.fx.haze.add(tmp.position, r * 6, t > 0.52 ? 0x574858 : 0xe37c32, 0.62 * (1 - t), 1)
+        this.fx.light.add(tmp.position, r * 5, 0xff962c, Math.max(0, 1.1 - t * 2))
+      }
       tmp.scale.set(r, smoke ? r : r * 1.55, r)
       tmp.updateMatrix()
       this.debris.setMatrixAt(j, tmp.matrix)
@@ -444,6 +461,7 @@ export class Planet extends World {
     ferry = false,
   ) {
     this.actionFx.reset()
+    this.plume.hide()
     this.bridge.visible = false
     this.landing.update(m, selected, now, ferry)
     this.models.charge.value = 0
@@ -468,11 +486,13 @@ export class Planet extends World {
         : play?.kind === 'hop'
           ? (play.march?.ms ?? walkMs(play.from, play.to, play.ferry)) / 1000
           : 0,
-      boom = age - end
+      boom = age - end,
+      nuclear = play?.tool === 19,
+      aftermath = nuclear ? 2.75 : 1.07
     const data = boom < 0 && previous ? previous : m
     this.setHoles(data)
     if (play && flying && now < m.begins && this.follow !== play) {
-      if (age < duration && !reduce && play.flight) {
+      if (age < duration - (nuclear ? 0.33 : 0) && !reduce && play.flight) {
         if (play.flight.distance > Math.PI) {
           this.centerOn(age < duration - 0.65 ? play.from : play.to, 0.94)
         } else
@@ -482,10 +502,18 @@ export class Planet extends World {
           )
       } else {
         this.follow = play
-        this.centerOn(
-          play.exit ?? (bounceMs(play) ? play.points[1] : play.to),
-          play.opened ? 1.95 : 1.55,
-        )
+        if (nuclear && !reduce) {
+          const impact = play.exit ?? play.to
+          const offset: V = [impact[2], -0.25, -impact[0]]
+          this.centerOn(
+            towards(impact, offset, this.w < this.h ? 0.73 : 0.97),
+            this.w < this.h ? 0.71 : 1.21,
+          )
+        } else
+          this.centerOn(
+            play.exit ?? (bounceMs(play) ? play.points[1] : play.to),
+            play.opened ? 1.95 : 1.55,
+          )
       }
     }
     const step = play?.march && age < end ? positionAt(play.march, age * 1000) : undefined
@@ -571,7 +599,7 @@ export class Planet extends World {
           ground = this.earth.support(v)
         const a = this.screen(scale(p, ground + rise))
         if (a.z < 0) continue
-        const afloat = walking && play?.ferry && !continent(p)
+        const afloat = flooded(p, data.sea) || (walking && play?.ferry && !continent(p))
         const crossing = walking && this.bridge.visible
         const s = clamp((i === selected ? 40 : 34) / this.r, 0.024, crossing ? 0.043 : 0.091)
         const facing =
@@ -583,7 +611,17 @@ export class Planet extends World {
                 ? 195
                 : 165
         const yaw = Math.PI - (facing * Math.PI) / 180
-        if (afloat) this.models.put('ship', side(i), v, 1.006, s, yaw, 0.18, walking)
+        if (afloat)
+          this.models.put(
+            'ship',
+            side(i),
+            v,
+            Math.max(1.006, this.surface.elevation(v) + 0.001),
+            s,
+            yaw,
+            0.18,
+            walking,
+          )
         else {
           const base = transform(v, 1, s, yaw).clone()
           for (const [j, rank] of ranks.entries()) {
@@ -592,7 +630,7 @@ export class Planet extends World {
               .normalize()
             for (
               let k = 0;
-              !crossing && k < 5 && (!continent(foot.toArray()) || pitAt(data, foot.toArray()));
+              !crossing && k < 5 && (!dry(foot.toArray(), data.sea) || pitAt(data, foot.toArray()));
               k++
             )
               foot.lerp(v, 0.48).normalize()
@@ -613,7 +651,7 @@ export class Planet extends World {
           const axle = new T.Vector3(-0.57, 0, 0.055).applyMatrix4(base).normalize()
           for (
             let k = 0;
-            !crossing && k < 5 && (!continent(axle.toArray()) || pitAt(data, axle.toArray()));
+            !crossing && k < 5 && (!dry(axle.toArray(), data.sea) || pitAt(data, axle.toArray()));
             k++
           )
             axle.lerp(v, 0.48).normalize()
@@ -696,22 +734,31 @@ export class Planet extends World {
       if (play && flying) {
         if (boom < 0) {
           this.replay(play, age)
-        } else if (boom < 1.07) {
+        } else if (boom < aftermath) {
           const big = play.tool === 19 || play.opened
           if (this.impact !== play) {
             this.impact = play
-            this.shake = big ? 10 : 5
-            sound(big ? 'blast' : 'hit')
+            this.shake = nuclear ? 14 : big ? 10 : 5
+            impactAudio(play.tool)
           }
           const point = play.exit ?? (bounceMs(play) ? play.points[1] : play.to)
           this.fx.flash.set(...point, 1.4 * Math.max(0, 1 - boom * 4))
           ctx.save()
-          ctx.globalAlpha = (1 - boom / 1.07) ** 2
-          if (!this.actionFx.impact(play, boom / 1.07, this.pulse)) {
-            this.explode(point, boom / 1.07, big)
+          ctx.globalAlpha = (1 - boom / aftermath) ** 2
+          if (nuclear) {
+            const f = boom / aftermath
+            this.plume.draw(point, f, this.fx)
+            if (!reduce) {
+              ctx.fillStyle = 'rgba(255,235,191,' + 0.6 * Math.max(0, 1 - f * 10) + ')'
+              ctx.fillRect(0, 0, this.w, this.h)
+            }
+            this.ring(point, 0.07 + 1.1 * Math.sqrt(f), '#fff4ba', 7)
+            this.ring(point, 0.05 + 0.99 * Math.sqrt(f), '#ffa94e', 3)
+          } else if (!this.actionFx.impact(play, boom / aftermath, this.pulse)) {
+            this.explode(point, boom / aftermath, big)
             for (const q of play.points) {
               this.ring(q, tools[play.tool].r * (1 + Math.sqrt(boom)), '#ffce80', 5)
-              this.fx.fire(vec(q), 1.6 * (1 - boom / 1.07), 0)
+              this.fx.fire(vec(q), 1.6 * (1 - boom / aftermath), 0)
             }
           }
           ctx.restore()

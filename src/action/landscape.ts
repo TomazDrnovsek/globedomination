@@ -11,13 +11,33 @@ import { cover, arid } from './terrain'
 // triangle gets one rock/grass decision so outcrops end on a real mesh edge.
 export function highlands(geometry: T.BufferGeometry) {
   const heights = geometry.getAttribute('elevation')
+  // Average the slopes at welded vertices. Keep authored summits sharp
+  // while giving isolated high triangles a skirt of rising foothills.
+  const uv = geometry.getAttribute('uv')
+  const key = (i: number) =>
+    Math.round(uv.getY(i) * 65535) * 65536 + (Math.round(uv.getX(i) * 65535) % 65535)
+  const slopes = new Map<number, { sum: number; n: number }>()
+  for (let i = 0; i < heights.count; i += 3) {
+    const total = heights.getX(i) + heights.getX(i + 1) + heights.getX(i + 2)
+    for (let j = i; j < i + 3; j++) {
+      const id = key(j),
+        row = slopes.get(id) ?? { sum: 0, n: 0 }
+      row.sum += total - heights.getX(j)
+      row.n += 2
+      slopes.set(id, row)
+    }
+  }
   const faces = new Float32Array(heights.count)
   for (let i = 0; i < heights.count; i += 3) {
     let h = 0
     for (let k = i; k < i + 3; k++) {
-      const e = heights.getX(k)
+      const raw = heights.getX(k),
+        row = slopes.get(key(k))!
+      const weight =
+        0.43 * T.MathUtils.smoothstep(raw, 0.035, 0.115) * (1 - T.MathUtils.smoothstep(raw, 0.32, 0.62))
+      const e = T.MathUtils.lerp(raw, row.sum / row.n, weight)
       const raised =
-        e + 0.093 * T.MathUtils.smoothstep(e, 0.09, 0.3) * (1 - T.MathUtils.smoothstep(e, 0.32, 0.76))
+        e + 0.068 * T.MathUtils.smoothstep(e, 0.09, 0.3) * (1 - T.MathUtils.smoothstep(e, 0.32, 0.76))
       heights.setX(k, raised)
       h += heights.getX(k)
     }
@@ -37,14 +57,48 @@ export function paintFaces(mat: T.ShaderMaterial) {
       .replace(
         'float mountain=smoothstep(.145,.36,rock)*island;',
         `
-      float high=step(.16,faceHeight)*island;
-      float mountain=step(.44+.09*(tone-.5),faceHeight)*island;
-      float cliff=step(.22,faceHeight)*step(.19,1.-dot(normal,n));
+      float high=(.66*smoothstep(.14,.41,rock)+.34*smoothstep(.14,.41,faceHeight))*island;
+      float exposure=.68*rock+.32*faceHeight + .039*sub;
+      // The high plateau keeps its alpine grass and ochres on shallow grades.
+      float slopeMask=smoothstep(.015,.19,1.-dot(normal,n));
+      float mountain=smoothstep(.44,.55,exposure+.023*(tone-.5))*island;
+      mountain*=mix(.19,1.,max(slopeMask,smoothstep(.52,.63,rock)));
+      float cliff=smoothstep(.29,.48,exposure)*smoothstep(.13,.27,1.-dot(normal,n));
       mountain=max(mountain,cliff*island);
-      albedo*=1.-high*(.07+.12*(1.-tone));
+      vec3 scree=vec3(.56,.48,.325)*(.93+.14*tone+.07*sub);
+      albedo=mix(albedo,scree,high*(.41+.34*dry+.17*slopeMask));
+      albedo+=high*(1.-slopeMask)*vec3(.062,.066,.059)*sub;
+      albedo*=1.-high*(.045+.08*(1.-tone));
     `,
       )
-      .replace('.026+.21*island+.71*mountain', '.026+.21*island+.45*high+.26*mountain')
+      .replace('regional*.46*edge(-cartography', 'island*regional*.46*edge(-cartography')
+      .replace('.026+.21*island+.71*mountain', '.026+.21*island+.32*high+.26*mountain')
+      .replace(
+        /  albedo=mix\(albedo,vec3\(\.055,\.447.*?;/,
+        `
+        // A broken alluvial shelf, a pale lip and a deep central channel.
+        vec2 banks=vec2(1./4096.,1./2048.);
+        float meander=texture2D(gust,geo*.0019).r-.5;
+        vec2 shift=vec2(meander,.48*sin(geo.x*4.+geo.y*3.1))*banks*regional;
+        float bed=max(0.,texture2D(detail,tc+shift).r-.502)*2.;
+        float bank=0.;
+        for(int i=0;i<4;i++){
+          vec2 off=(i<2?vec2(banks.x,0.):vec2(0.,banks.y))*(i==0||i==2?-1.:1.);
+          bank=max(bank,texture2D(detail,tc+shift+off*(1.34+.48*meander)).r-.502);
+        }
+        float grit=texture2D(gust,geo*.057).r;
+        float cut=bed+.28*(grit-.5)+.52*meander;
+        float filterWidth=clamp(fwidth(bed)*.62,.054,.4);
+        float lip=edge(bank,.11+.14*meander,.12)*regional*island;
+        vec3 silt=mix(vec3(.16,.33,.2),vec3(.79,.65,.36),.46+.33*dry+.3*meander);
+        albedo=mix(albedo,silt,lip*(.61+.28*grit));
+        albedo=mix(albedo,mix(vec3(.26,.40,.22),vec3(.81,.69,.45),.35+.46*dry+.22*grit),lip*edge(cut,.17,.15)*(.79+.16*sub));
+        vec3 shallows=mix(vec3(.67,.83,.68),vec3(.14,.66,.68),smoothstep(.28,.65,cut));
+        vec3 channel=mix(shallows,vec3(.03,.38,.54),smoothstep(.55,1.22,cut));
+        channel+=nearby*.05*texture2D(gust,geo*.08+time*4.).g;
+        albedo=mix(albedo,channel,(.63+.37*regional)*island*edge(cut,.53,filterWidth));
+      `,
+      )
 }
 
 // Reuse the existing instance budgets. Bias tree locations into coherent

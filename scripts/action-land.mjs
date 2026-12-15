@@ -20,13 +20,28 @@ function relief(pts, mesh, elev) {
           result[720 * j + k] = Math.round((1 - s - t) * elev[a] + s * elev[b] + t * elev[c])
       }
   }
-  // Pack four elevation samples per byte. Share thresholds with both clients
-  // by classifying only here, after the elevation interpolation.
-  const packed = Buffer.alloc(result.length / 4)
-  result.forEach((value, i) => {
-    packed[i >> 2] |= (value > 102 ? 2 : value > 39 ? 1 : 0) << (2 * (i & 3))
+  // Shallow variations carve out river basins and peninsulas as sea level rises.
+  // Keep the hill and mountain thresholds intact.
+  result.forEach((v, i) => {
+    const x = ((i % 720) * Math.PI) / 360,
+      y = (Math.floor(i / 720) * Math.PI) / 360
+    if (v > 0 && v < 33)
+      result[i] = Math.max(
+        1,
+        Math.round(v + Math.sin(x * 16 + y * 35) * 2.1 + Math.cos(x * 31 - y * 19) * 1.7),
+      )
   })
-  return packed.toString('base64')
+  // Run-length encode the many ocean cells. 255 escapes long runs and itself.
+  const bytes = []
+  for (let i = 0; i < result.length;) {
+    const value = result[i]
+    let n = 1
+    while (n < 255 && result[i + n] === value) n++
+    if (n >= 4 || value === 255) bytes.push(255, n, value)
+    else for (let j = 0; j < n; j++) bytes.push(value)
+    i += n
+  }
+  return Buffer.from(bytes).toString('base64')
 }
 export function actionLand(grid, w, h, pts, mesh, elev) {
   const edges = [],

@@ -1,3 +1,4 @@
+import { flooded } from '../src/action/climate'
 import test from 'node:test'
 import { continent } from '../src/action/land'
 import assert from 'node:assert/strict'
@@ -161,7 +162,9 @@ test('Repeated passes end in a draw and 300 seeded bot duels terminate with vali
       const cmd = robot(g)
       assert(apply(g, g.turn % 2, cmd, g.begins), JSON.stringify({ seed, cmd }))
       assert(g.holes.length <= 96)
-      assert(g.crew.every((u) => !u.hp || (continent(u.at) && !pitAt(g, u.at))))
+      assert(
+        g.crew.every((u) => !u.hp || ((continent(u.at) || flooded(u.at, g.sea)) && !pitAt(g, u.at))),
+      )
       assert(g.crew.every((p) => p.hp >= 0 && p.hp <= 100 && p.at.every(Number.isFinite)))
     }
     assert.notEqual(g.result, -2)

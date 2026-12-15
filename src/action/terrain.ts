@@ -1,7 +1,6 @@
-import { relief } from './land.generated'
+import { waterMap } from './climate'
 import type { V } from './rules'
 
-const heights = atob(relief)
 const degrees = 180 / Math.PI
 
 // This continuous field also drives the density of the miniature groves.
@@ -22,9 +21,9 @@ export function terrain(p: V) {
   const x = Math.floor((lon + 180) * 2) % 720,
     y = Math.min(359, Math.floor((lat + 90) * 2))
   const i = x + 720 * y,
-    height = (heights.charCodeAt(i >> 2) >> (2 * (i & 3))) & 3
-  if (height === 2) return 'Mountain'
-  if (height === 1) return 'Hills'
+    height = waterMap[i]
+  if (height > 102) return 'Mountain'
+  if (height > 39) return 'Hills'
   if (Math.abs(lat) > 67) return 'Snow'
   if (arid(lon, lat)) return 'Sand'
   return cover(p) > 0.65 ? 'Forest' : 'Plains'
