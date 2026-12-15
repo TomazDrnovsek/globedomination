@@ -9,3 +9,10 @@ public/action-earth.bin
 *.log
 
 src/action/land.generated.ts
+
+# Local deployment metadata, development tools and working briefs
+/.vercel/
+/.agents/
+/.codex/
+/skills-lock.json
+/*-Prompt.md

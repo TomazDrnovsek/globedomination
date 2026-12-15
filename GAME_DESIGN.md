@@ -7,11 +7,11 @@ The goal is a quick, legible 1v1 game with time to think, visible consequences a
 - Open on a live globe between two equally weighted choices. **Strategy · Real time** sits on the left with a knight. **Action · Turn based** sits on the right with a lightning bolt. Give them equal color emphasis. Red is reserved for meaningful actions and danger.
 - Animate the transition into a mode. Center its name and pace between mirrored wings, aligned with the logo and menu buttons. Keep a clear way back to Modes. Both offer online play, bot practice and help. Strategy adds Campaign. Action adds Pass & play.
 - **Play Online** immediately shows **Waiting for opponent** with practice and cancellation. **Invite** creates a private link for this mode, consumed on the first confirmed join. Keep the two paths separate. Show connected tabs and the subset playing across both modes on the chooser and in both lobbies. Include practice and count each tab once.
-- Keep the custom faceted title, rotating Earth inside the O, orbit, flame, embers and occasional blasts. Preserve contrast and reduced motion. The star, dotted grunge, plain shadowed font, duration marketing and extra genre copy were rejected. The later decision explicitly restored the two short pace labels.
+- Set the title in faceted lettering with a rotating Earth inside the O. Use an orbital ring, flames, embers and occasional blasts. Preserve contrast and respect reduced motion.
 
 ## Art direction
 
-Make a sophisticated miniature Earth that rewards zooming in. The references were the geography and rich regional detail in the supplied globe screenshots, the bold silhouettes and expressive animation of Team Fortress, and the framing of the supplied HUD mockup. Use original artwork and the game's own controls. The mockup's sample text and objects were illustrative.
+Make a miniature Earth that rewards zooming in. At a distance, players should recognize continents and team silhouettes. At ground level, they should see individual trees, buildings and squad animations. The [opening](docs/images/globe.jpg), [Strategy map](docs/images/strategy.jpg) and [Action field view](docs/images/action.jpg) show the three scales.
 
 - **One shared globe.** Use the same relief, water, regional forests, settlements, lighting and stars from the chooser through both battles. Clear space for Strategy sites and Action squads. Keep team ribbons, beveled controls, miniature illustrations, gold selection and reward sounds consistent. Reserve each mode’s controls and overlays for its own decisions.
 - **Land is continuous.** Hills, foothills, mountain ranges, volcanoes, calderas, natural arches and rock formations belong to the land surface. Keep their footprints, lighting and silhouettes coherent from orbit to squad height. Preserve the accurate coast outline. Exaggerate selected summits, sculpt broad connected spines and reserve finer facets for characteristic features. Avoid fields of tiny peaks, gray overlays, separate cones and flat desert tables.
@@ -22,7 +22,7 @@ Make a sophisticated miniature Earth that rewards zooming in. The references wer
 
 ## Action
 
-Read [the Action guide](ACTION.md) for all 20 items, controls and research. The inspiration from Worms is the tension of judging an arc, taking turns and living with the consequences of changing terrain. The curved horizon, weather, orbits and tunnels give this game its own identity. Humor comes from surprising outcomes and witty achievements.
+Read [the Action guide](ACTION.md) for all 20 items, controls and research. The tension comes from judging an arc over a curved horizon and living with the terrain changes on the next turn. Weather, orbits and tunnels make surprising outcomes possible.
 
 ### One turn
 
@@ -40,7 +40,7 @@ Read [the Action guide](ACTION.md) for all 20 items, controls and research. The 
 
 ## Strategy
 
-Preserve the current modern game. [RULES.md](RULES.md) covers exact costs, combat, victory and controls. [BALANCE.md](BALANCE.md) records the seeded bot study.
+[RULES.md](RULES.md) covers costs, combat, victory and controls. [BALANCE.md](BALANCE.md) records the seeded bot study.
 
 - Six regional fronts, each with 15 sites. Protect supply and destroy three opposing bases. At the current 300-second limit, compare base HP, then linked sites, then draw. Campaign victories persist locally. Retry the same front after a loss or draw. Winning offers the next unbeaten front.
 - Ivory circles, Crimson diamonds, neutral squares. Preserve the upper scoreboard, clear selection, legal destinations, troop percentages and counts, travel time, close-zoom order map, practice planning pause and actionable alerts. Distinguish instant Fortify from a queued order. Show the three-point order cap and eight-second recovery plainly.
@@ -48,7 +48,3 @@ Preserve the current modern game. [RULES.md](RULES.md) covers exact costs, comba
 - Separate troop controls from bottom-center Mission Control. Global Intercept works without selecting a base. The arrival alert focuses the threat. Keep the round strike indicator. Strikes can hurt troops and structures. Troops must finish a base.
 - Sixteen [achievements](RULES.md#achievements-and-command-cards) reward captures, supply, defense and Barrage play. The first team to earn each gets a fixed, single-use command card. Show its effect, target requirements and recharge. Keep cycling free. A shared 12-second cooldown per player sets the pace in real time. Cards survive reconnects and reset every duel.
 - Opposing ground columns meet in **Barrage** at the actual crossing for up to 30 seconds. Both players can attack, block locally or retreat. Terrain changes timing. Skill can swing a close fight with losses capped at a quarter of the losing column. The main clock continues and the map stays accessible.
-
-## Decisions that replaced earlier ideas
-
-The original eras, Hearths, Sparks, Wonders and automated volleys gave way to modern Strategy. Barrage replaced the vehicle arena, shooter and Sky Duel trials. Action is a separate mode within this game. The branch experiment, separate project, extreme cartoon styling and oversized novelty arsenal were dropped. Quick, normal and long presets were discussed only. Keep both modes until the owner decides otherwise.
