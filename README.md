@@ -1,2 +1,63 @@
-# globedomination
-War game.
+# Globe Domination
+
+A five-minute, guest-versus-guest strategy war game. Lead an army across a miniature Earth, time a barrage to clear a route and break three enemy bases. Practice runs entirely in the browser. Online matches run on Cloudflare Workers with SQLite-backed Durable Objects.
+
+Read the [rules and controls](RULES.md) and [seeded matchup results](BALANCE.md).
+
+## Run locally
+
+Use Node.js 22.23 or newer with npm. From the repository root, run
+
+```sh
+npm ci
+npm test
+npm run build
+npm run preview -- --ip 127.0.0.1 --port 8787
+```
+
+Open [the local game](http://127.0.0.1:8787/) in two independent browser contexts to try matchmaking. The preview command runs Wrangler with local state in `.wrangler/`. Rebuild after client edits. For quick rendering and practice development, `npm run dev` starts Vite alone. Use the Wrangler preview for the WebSockets and offline cache.
+
+Use a current browser with WebGL 2, Web Audio and DecompressionStream. The production service worker precaches the versioned static game on first successful load over HTTPS or loopback. Let the initial load finish online before reloading offline. The browser may evict cached files. Practice itself requires no room or account. Close existing tabs to activate a newly installed game version.
+
+## Deploy to Cloudflare Workers Free
+
+1. Sign in to Cloudflare. In **Workers & Pages**, enable or register a **workers.dev** subdomain for the intended account. Keep the Workers Free plan if that is the desired tier.
+2. In a checkout of `main`, use Node 22.23+ and run the following. Complete the Wrangler login in the browser. Check the account shown by `whoami`. If multiple accounts are available, set `CLOUDFLARE_ACCOUNT_ID` in the local shell to select one before deploying.
+
+```sh
+npm ci
+npx wrangler login
+npx wrangler whoami
+npm test
+npm run build
+npx wrangler deploy --dry-run
+npx wrangler deploy
+```
+
+3. Open the HTTPS address printed by Wrangler, normally `https://globe-domination.<your-subdomain>.workers.dev`. Use a normal window and a private window. Start **Play Online** and **Play Bot Now** in one, then **Play Online** in the other. Both should enter the same countdown. Reload one tab during the battle to check resumption.
+4. For subsequent releases, run `npm test && npm run deploy` in the updated checkout. Review the [Free limits](https://developers.cloudflare.com/durable-objects/platform/pricing/) and monitor the Worker metrics before sharing a public URL widely.
+
+`wrangler.jsonc` declares the Worker, `dist` asset directory, two bindings and the initial SQLite migration. Wrangler provisions the namespaces. Keep the migration history on updates. The app needs no account IDs in source, secret variables, separate D1 database, KV namespace, Pages project or additional WebSocket host. The site and sockets must use the same origin. See [Cloudflare's setup guide](https://developers.cloudflare.com/durable-objects/get-started/) and [static assets documentation](https://developers.cloudflare.com/workers/static-assets/).
+
+## Verify and reproduce
+
+- `npm test` regenerates the geography and runs the fast Node suite covering topology, projection, validation, combat, clocks, win conditions and deterministic replay.
+- `npm run balance -- 125 47221` simulates 2,500 matches and rewrites `BALANCE.md`. Set `TRIAL=1` to print a trial without updating the report.
+- Start the local Wrangler preview above. In a second terminal run `npx playwright install chromium`, then `npm run verify:browser`. The optional tests use isolated local guests. Keep other local clients out of the queue during these tests.
+- `node scripts/playtest.mjs --full` includes the real five-minute clock, result, two votes, fresh round and surrender. `node scripts/inspect.mjs play` captures the menu, duel and several zoom levels. Visual checks write PNGs to the local temporary directory on macOS/Linux. Set `CHROME` to an existing Chromium executable to use that binary. On macOS, `GPU=1` requests Metal. Software rendering is useful for correctness but unsuitable for measuring device performance.
+- Open the game with `?perf` for two-second samples of FPS, submitted triangles, render calls and pixel ratio. Warm up before measuring. The target is 60 fps. Test physical phones before claiming device coverage.
+
+## How it fits together
+
+- `src/sim/` holds the deterministic clock, pathfinding, damage and bot decisions. Simulation state contains plain data. Only a fixed 100 ms tick or an accepted command changes combat. Code that draws a frame cannot deal damage or alter the clock.
+- `src/main.ts` owns the menu, practice and online views. Search has a separate lifecycle in `src/net.ts`. A practice game remains playable until an authoritative start arrives. A canceled or stale socket cannot replace the active room. Same-tab session storage holds the opaque room ticket for resumption. It is never put in the URL.
+- `worker/index.ts` routes same-origin upgrades. A global FIFO Matchmaker orders waiting sockets by durable serial, reserves a unique room and gives each guest a distinct random seat key. A room waits up to 12 seconds for both ready messages. If the handoff expires the surviving client automatically searches again. An active Duel owns a 3.2 second start lead, ten simulation ticks per second and four full snapshots per second plus command updates. The server validates the seat, round, increasing sequence, command fields and legal state transitions. It saves accepted commands and a replayable state checkpoint in SQLite-backed storage. Time sync uses samples with the lowest observed round-trip delay. A replacement socket invalidates the old connection. Rematches increment the round identifier and invalidate prior commands. Alarms expire abandoned rooms.
+- `scripts/earth.mjs` compiles Natural Earth 1:50m from the locally installed [world-atlas](https://github.com/topojson/world-atlas) package. Delaunay facets, a wrapped signed coastline grid, authored ridge paths, borders and stylized rivers are packed into a compressed local asset. Terrain and picking share the grid. The build downloads no runtime tile sets. The board and river courses are illustrative.
+- `src/render/` contains the projection, camera, shaders, procedural models, spatially culled instance batches and effects. A single sphere keeps its triangulation through zoom. Surface detail appears continuously, while the scale of landmarks, trees, weather and local props changes. Earth and tactical drawing use up to 2× pixel density. Debris and smoke are pooled. Direct shader flashes and additive light sprites keep impacts visible without a full-frame bloom pass. The shake and brief impact hold are cosmetic. Reduced-motion mode disables both.
+- `src/ui/` implements pointer capture, touch and keyboard feedback, projected orders, HUD and synthesized sound. Cosmetics and the first-minute guide are local. Current armies, destroyed foundations and HP survive a reconnect. Older purely cosmetic scorch decals are local to the viewing session.
+
+## Scope
+
+The map uses a single balanced 15-site theater. All five ages share it. The game has no account system or global leaderboard. Global FIFO optimizes time to match and does not bucket by region or latency. Free plan capacity is finite. Testing locally does not exercise production routing, traffic spikes or real cellular latency.
+
+Natural Earth public-domain cartography is distributed through world-atlas. The client bundles local Anton, Barlow, Barlow Condensed and IBM Plex Mono fonts and Lucide icons. Three.js models, sound and effects are generated by the game. The screenshots used to discuss art direction are not part of the build.

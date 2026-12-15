@@ -1,0 +1,438 @@
+import * as T from 'three'
+import { makeEarth } from './earth'
+import { Miniatures } from './miniatures'
+import { Models } from './models'
+import { anchors, ll, rad, unit, sphere, board } from './geo'
+import { Effects } from './fx'
+import { random } from '../sim/bot'
+import { clamp, era, position, points, type Point, type Game, type Event } from '../sim/game'
+import { sound } from '../ui/audio'
+const vec = new T.Vector3(),
+  v = new T.Vector3(),
+  dest = new T.Vector3()
+const demo = [unit(-5, 38), unit(30, 53), unit(-66, 43), unit(16, 7), unit(-9, 16), unit(48, 33)]
+const fires = [unit(16, 43), unit(32, 36), unit(-71, 35), unit(26, 3), unit(-6, 32), unit(22, 54)]
+export const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
+export class World {
+  scene = new T.Scene()
+  camera = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 9)
+  renderer = new T.WebGLRenderer({
+    canvas: document.querySelector('#earth')!,
+    alpha: true,
+    antialias: true,
+    powerPreference: 'high-performance',
+  })
+  sky = document.querySelector<HTMLCanvasElement>('#sky')!
+  hud = document.querySelector<HTMLCanvasElement>('#map')!
+  ctx = this.hud.getContext('2d')!
+  light = new T.DirectionalLight(0xffefd6, 2.38)
+  fx = new Effects(this.scene)
+  minis: Miniatures
+  models: Models
+  w = 0
+  h = 0
+  cx = 0
+  cy = 0
+  r = 0
+  dpr = 1
+  lon = -13
+  lat = 19
+  zoom = 1
+  vx = 0
+  vy = 0
+  playing = false
+  lastInput = 0
+  shake = 0
+  freeze = 0
+  clock = 0
+  lastEvent = 0
+  scars: Event[] = []
+  focus?: { lon: number; lat: number; zoom: number }
+  constructor(public earth: Awaited<ReturnType<typeof makeEarth>>) {
+    this.scene.add(earth.earth, this.light, new T.HemisphereLight(0xfff9f1, 0x8292bb, 1.67))
+    this.models = new Models(this.scene)
+    this.minis = new Miniatures(this.scene, earth.geo, earth.peaks)
+    this.renderer.setClearColor(0, 0)
+    this.resize()
+    addEventListener('resize', () => this.resize())
+    this.renderer.domElement.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault()
+      document.body.classList.add('lost')
+    })
+    this.renderer.domElement.addEventListener('webglcontextrestored', () =>
+      document.body.classList.remove('lost'),
+    )
+  }
+  get mobile() {
+    return this.w < 740 && this.h > this.w
+  }
+  resize() {
+    this.w = innerWidth
+    this.h = innerHeight
+    this.dpr = Math.min(devicePixelRatio, 2)
+    const { w, h, dpr } = this
+    this.renderer.setPixelRatio(dpr)
+    this.renderer.setSize(w, h, false)
+    for (const canvas of [this.hud, this.sky]) {
+      canvas.width = w * dpr
+      canvas.height = h * dpr
+      canvas.getContext('2d')!.setTransform(dpr, 0, 0, dpr, 0, 0)
+    }
+    this.layout()
+    this.backdrop()
+  }
+  layout() {
+    const { w, h, playing, mobile } = this
+    this.cx = w * (playing || mobile ? 0.5 : 0.695)
+    this.cy = h * (playing ? 0.478 : mobile ? 0.485 : 0.495)
+    const base = playing
+      ? Math.min(w * 0.665, (h - (h < 520 ? 108 : 198)) / 0.79)
+      : mobile
+        ? Math.min(w * 0.44, h * 0.204)
+        : Math.min(w * 0.274, h * 0.412)
+    this.r = Math.max(128, base) * this.zoom
+    this.earth.uniforms.battle.value = playing ? 1 : 0
+  }
+  reset(playing: boolean) {
+    this.playing = playing
+    this.lastEvent = 0
+    this.scars = []
+    this.vx = this.vy = 0
+    this.layout()
+    this.home(true)
+    this.backdrop()
+  }
+  home(now = false) {
+    const goal = this.playing ? { lon: 29, lat: 36, zoom: 1 } : { lon: -13, lat: 19, zoom: 1 }
+    this.seek(goal, now)
+  }
+  seek(p: { lon: number; lat: number; zoom: number }, now = false) {
+    this.vx = this.vy = this.zoomMomentum = 0
+    if (now || reduce) {
+      Object.assign(this, p)
+      this.layout()
+      this.focus = undefined
+    } else this.focus = p
+    this.lastInput = this.clock
+  }
+  backdrop() {
+    const c = this.sky.getContext('2d')!,
+      { w, h, cx, cy } = this
+    const rnd = random(1400)
+    c.clearRect(0, 0, w, h)
+    for (let i = 0; i < (w * h) / 1550; i++) {
+      const k = rnd(),
+        x = rnd() * w,
+        y = rnd() * h
+      c.fillStyle = 'rgba(195,225,230,' + (0.08 + k ** 4 * 0.62) + ')'
+      c.fillRect(x, y, k * 1.7, k * 1.7)
+      if (k > 0.981) {
+        c.globalAlpha = 0.35
+        c.fillRect(x - 2, y + 0.5, 6, 0.5)
+        c.fillRect(x + 0.6, y - 2, 0.5, 6)
+        c.globalAlpha = 1
+      }
+    }
+    c.strokeStyle = 'rgba(172,223,230,.048)'
+    c.lineWidth = 0.8
+    for (let y = cy % 60; y < h; y += 60) {
+      c.beginPath()
+      c.moveTo(0, y)
+      c.lineTo(w, y)
+      c.stroke()
+      for (let x = cx % 60; x < w; x += 60) {
+        if (y === cy % 60) {
+          c.beginPath()
+          c.moveTo(x, 0)
+          c.lineTo(x, h)
+          c.stroke()
+        }
+        c.fillStyle = 'rgba(167,213,220,.19)'
+        c.fillRect(x - 1, y - 1, 2, 2)
+      }
+    }
+    if (!this.playing) {
+      const radius = this.r / this.zoom
+      const glow = c.createRadialGradient(cx, cy, radius * 0.98, cx, cy, radius * 1.26)
+      glow.addColorStop(0, '#5bbce355')
+      glow.addColorStop(0.22, '#1c889133')
+      glow.addColorStop(1, '#0f586300')
+      c.fillStyle = glow
+      c.fillRect(0, 0, w, h)
+      c.save()
+      c.translate(cx, cy)
+      const R = this.r / this.zoom
+      for (const r of [R * 1.068, R * 1.12, R * 1.38]) {
+        c.strokeStyle = 'rgba(172,223,230,.13)'
+        c.beginPath()
+        c.arc(0, 0, r, 0, Math.PI * 2)
+        c.stroke()
+      }
+      for (let i = 0; i < 180; i++) {
+        c.rotate(Math.PI / 90)
+        c.fillStyle = i % 15 === 0 ? '#c6e8ed9c' : '#d4f7f938'
+        c.fillRect(-0.65, R * 1.07, 1.3, i % 15 === 0 ? 12 : i % 5 === 0 ? 7 : 3)
+      }
+      c.restore()
+    }
+  }
+  project(p: T.Vector3) {
+    const e = this.camera.matrixWorld.elements
+    return {
+      x: this.cx + this.r * (e[0] * p.x + e[1] * p.y + e[2] * p.z),
+      y: this.cy - this.r * (e[4] * p.x + e[5] * p.y + e[6] * p.z),
+      z: p.dot(this.camera.position),
+    }
+  }
+  hit(x: number, y: number) {
+    const a = (x - this.cx) / this.r,
+      b = (this.cy - y) / this.r,
+      d = a * a + b * b
+    if (d > 1) return
+    return ll(vec.set(a, b, Math.sqrt(1 - d)).applyQuaternion(this.camera.quaternion))
+  }
+  target(x: number, y: number) {
+    const pt = this.hit(x, y)
+    return pt ? board(pt.lon, pt.lat) : { x: NaN, y: NaN }
+  }
+  orbit(dx: number, dy: number) {
+    this.lon -= dx / this.r / rad
+    this.lat = clamp(this.lat + dy / this.r / rad, -89.98, 89.98)
+    this.focus = undefined
+    this.lastInput = this.clock
+  }
+  zoomMomentum = 0
+  pivot = { x: 0, y: 0 }
+  smoothZoom(f: number, x = this.cx, y = this.cy) {
+    if (reduce) {
+      this.zoomBy(f, x, y)
+      return
+    }
+    this.pivot.x = x
+    this.pivot.y = y
+    this.zoomMomentum = clamp(this.zoomMomentum + Math.log(f), -1.6, 1.6)
+  }
+  zoomBy(f: number, x = this.cx, y = this.cy) {
+    this.vx = this.vy = 0
+    this.focus = undefined
+    const before = this.hit(x, y)
+    this.zoom = clamp(this.zoom * f, this.playing ? 0.5 : 0.72, Math.max(6, 4100 / (this.r / this.zoom)))
+    this.layout()
+    if (before)
+      for (let i = 0; i < 3; i++) {
+        this.cameraUpdate()
+        const after = this.hit(x, y)
+        if (!after) break
+        this.lat = clamp(this.lat + before.lat - after.lat, -89.98, 89.98)
+        this.lon += ((before.lon - after.lon + 540) % 360) - 180
+      }
+    this.lastInput = this.clock
+  }
+  cameraUpdate() {
+    const { camera: c, r, w, h, cx, cy } = this
+    unit(this.lon, this.lat, c.position).multiplyScalar(4)
+    c.lookAt(0, 0, 0)
+    c.updateMatrixWorld()
+    const bump = this.shake * (reduce ? 0 : 1)
+    c.left = (-cx + Math.sin(this.clock * 120) * bump) / r
+    c.right = c.left + w / r
+    c.top = (cy + Math.cos(this.clock * 101) * bump) / r
+    c.bottom = c.top - h / r
+    c.updateProjectionMatrix()
+    this.light.position.set(-0.84, 0.85, 0.77).applyQuaternion(c.quaternion)
+  }
+  update(dt: number, g: Game | undefined, t: number, aim?: { from: number; p: Point; big: boolean }) {
+    this.clock += dt
+    if (Math.abs(this.zoomMomentum) > 0.0001 && !aim) {
+      const amount = this.zoomMomentum * (1 - Math.exp(-dt * 20))
+      this.zoomMomentum -= amount
+      this.zoomBy(Math.exp(amount), this.pivot.x, this.pivot.y)
+    }
+    if (this.focus) {
+      const f = 1 - Math.exp(-dt * 12),
+        p = this.focus
+      this.lon += (((((p.lon - this.lon) % 360) + 540) % 360) - 180) * f
+      this.lat += (p.lat - this.lat) * f
+      this.zoom += (p.zoom - this.zoom) * f
+      this.layout()
+      if (
+        Math.abs(this.lat - p.lat) + Math.abs(this.zoom - p.zoom) + Math.abs((this.lon - p.lon) % 360) <
+        0.001
+      )
+        this.focus = undefined
+    } else if (!aim) {
+      if (Math.abs(this.vx) + Math.abs(this.vy) > 0.6) {
+        this.orbit(this.vx * dt, this.vy * dt)
+        this.vx *= Math.exp(-dt * 5.3)
+        this.vy *= Math.exp(-dt * 5.3)
+      } else if (!g && !reduce && this.clock - this.lastInput > 6) this.lon += dt * 0.32
+    }
+    this.shake = Math.max(0, this.shake - dt * 42)
+    this.cameraUpdate()
+    this.ctx.clearRect(0, 0, this.w, this.h)
+    if (this.clock < this.freeze && !aim) return
+    const { fx, models, earth } = this
+    const relief = clamp(0.77 + (this.r - 200) / 1850, 0.69, 1.01)
+    earth.uniforms.relief.value = relief
+    this.minis.update(this.clock, !!g, this.r, this.camera, dt)
+    earth.uniforms.regional.value = this.minis.relief
+    earth.uniforms.nearby.value = T.MathUtils.smoothstep(this.r, 1450, 3800)
+    fx.begin(this.clock)
+    models.begin()
+    if (!g) {
+      const scale = this.minis.zoom.value
+      for (let i = 0; i < demo.length; i++) {
+        const p = demo[i]
+        models.put('base', [1, 3, 2, 1, 2, 3][i], i % 2, p, 1.014, 0.072 * scale, 0, 0.53)
+        fx.stamp(p, 0.084 * scale, 1.016)
+        fx.fire(fires[i], 1.21 * scale, i * 0.23)
+        fx.stamp(fires[i], 0.046 * scale, 1.011)
+      }
+      for (let i = 0; i < 3; i++) {
+        const f = (this.clock * 0.15 + 0.308 * i) % 1
+        const a = demo[i],
+          b = demo[[1, 4, 0][i]]
+        fx.volley(a, b, f, i + 1)
+        if (f < 0.28) fx.fire(b, 0.78, i)
+      }
+      const sway = Math.sin(this.clock * 0.49) * 0.043
+      models.put(
+        'ship',
+        1,
+        0,
+        unit(-32 + Math.sin(this.clock * 0.12) * 3, 33, v),
+        1.004,
+        0.081 * scale,
+        0.92,
+        0.35 + sway,
+      )
+      models.put(
+        'ship',
+        3,
+        1,
+        unit(-20, 1 + Math.sin(this.clock * 0.11) * 2, v),
+        1.004,
+        0.084 * scale,
+        -0.56,
+        0.31 + sway,
+      )
+      models.put('ship', 3, 0, unit(-59, 18, v), 1.004, 0.063 * scale, 0.87)
+      const f = this.clock * 0.049
+      models.put(
+        'plane',
+        2,
+        1,
+        unit(-49 + 13 * Math.sin(f), 52 + 5 * Math.cos(f), v),
+        1.119,
+        0.067 * scale,
+        1.4 + f,
+      )
+    } else {
+      const a = era(g.tick),
+        size = clamp(26 / this.r, 0.013, 0.067)
+      for (let i = 0; i < g.sites.length; i++) {
+        const s = g.sites[i],
+          k = s.hp ? size : size * 0.71
+        const p = v
+          .copy(anchors[i])
+          .addScaledVector(
+            vec.set(0, 1, 0).applyQuaternion(this.camera.quaternion),
+            Math.min(0.091, 23 / this.r),
+          )
+          .normalize()
+        fx.stamp(p, k * 1.08, 1.017)
+        if (s.ruin) models.put('ruin', 0, 2, p, 1.013, size)
+        models.put(
+          s.hp ? 'base' : 'camp',
+          s.owner < 0 ? 0 : a,
+          s.owner < 0 ? 2 : s.owner,
+          p,
+          1.016,
+          k,
+          0,
+          0.52,
+        )
+        const detail = T.MathUtils.smoothstep(this.r, 740, 1460)
+        if (s.owner >= 0 && s.units > 1 && detail > 0) {
+          const troop = dest
+            .copy(p)
+            .addScaledVector(vec.set(1, 0, 0).applyQuaternion(this.camera.quaternion), k * 1.41)
+            .normalize()
+          models.put(
+            'army',
+            a,
+            s.owner,
+            troop,
+            1.016,
+            k * 0.65 * detail,
+            s.owner === 0 ? 1.18 : -1.18,
+            0.5,
+          )
+          fx.stamp(troop, k * 0.46 * detail, 1.015)
+        }
+        if (s.stun > t || (s.hp && s.hp < 9)) fx.fire(p, 0.6, i)
+      }
+      for (const m of g.armies) {
+        sphere(position(m, t), v)
+        const q = ll(v),
+          ship = !earth.geo.land(q.lon, q.lat)
+        const heading = Math.atan2(
+          points[m.route.at(-1)!].x - points[m.from].x,
+          points[m.route.at(-1)!].y - points[m.from].y,
+        )
+        models.put(
+          ship ? 'ship' : 'army',
+          m.age,
+          m.side,
+          v,
+          1.016 + 0.002 * Math.sin(t * 1.7),
+          size * 0.87,
+          heading,
+          0.26,
+        )
+        fx.stamp(v, size * 0.54, 1.013)
+      }
+      for (const s of g.shots) {
+        const f = (t - s.start) / (s.end - s.start)
+        fx.volley(
+          anchors[s.from],
+          sphere(s.target, dest),
+          (f - 0.1) / 0.9,
+          s.age,
+          s.nuke,
+          false,
+          this.camera,
+          this.r,
+        )
+        if (s.id > this.lastEvent) {
+          this.lastEvent = s.id
+          sound('fire', (this.project(anchors[s.from]).x - this.cx) / this.r)
+        }
+      }
+      for (const e of g.events) {
+        fx.event(e, (t - e.t) / 10)
+        if (e.id > this.lastEvent) {
+          sound(e.kind, (this.project(sphere(e, v)).x - this.cx) / this.r)
+          if (e.kind !== 'claim' && e.kind !== 'block') {
+            this.shake = e.kind === 'blast' ? 10 : e.kind === 'fight' ? 2 : 4
+            if (!reduce) this.freeze = this.clock + 0.052
+            this.scars.push(e)
+          }
+        }
+      }
+      this.lastEvent = g.id
+      for (const scar of this.scars.slice(-120)) {
+        const p = sphere(scar, v),
+          r = scar.kind === 'blast' ? 0.096 : 0.035
+        fx.stamp(p, r, 1.011, 0x441d0c)
+        fx.stamp(p, r * 0.72, 1.012)
+      }
+      if (aim && Number.isFinite(aim.p.x))
+        fx.volley(anchors[aim.from], sphere(aim.p, dest), 1, a, aim.big, true, this.camera, this.r)
+    }
+    earth.uniforms.flash.value.copy(fx.flash)
+    models.end()
+    fx.end(this.r * this.renderer.getPixelRatio())
+    this.renderer.render(this.scene, this.camera)
+  }
+}

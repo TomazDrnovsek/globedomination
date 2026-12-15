@@ -1,0 +1,15 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "globe-domination",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-10-01",
+  "workers_dev": true,
+  "assets": { "directory": "./dist" },
+  "durable_objects": {
+    "bindings": [
+      { "name": "QUEUE", "class_name": "Matchmaker" },
+      { "name": "ROOMS", "class_name": "Duel" },
+    ],
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Matchmaker", "Duel"] }],
+}

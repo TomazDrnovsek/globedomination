@@ -1,0 +1,38 @@
+{
+  "name": "globe-domination",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "earth": "node scripts/earth.mjs",
+    "dev": "npm run earth && vite",
+    "build": "npm run earth && tsc --noEmit && vite build && node scripts/cache.mjs",
+    "preview": "wrangler dev",
+    "test": "npm run earth && node --import tsx --test tests/*.test.ts",
+    "balance": "node --import tsx scripts/balance.ts",
+    "deploy": "npm run build && wrangler deploy",
+    "verify:browser": "node scripts/controls.mjs && node scripts/recovery.mjs && node scripts/playtest.mjs"
+  },
+  "dependencies": {
+    "@fontsource/anton": "^5.3.1",
+    "@fontsource/barlow": "^5.3.1",
+    "@fontsource/barlow-condensed": "^5.3.1",
+    "@fontsource/ibm-plex-mono": "^5.3.2",
+    "lucide": "^1.92.0",
+    "three": "^0.184.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261214.1",
+    "@types/node": "^22.20.8",
+    "@types/three": "^0.184.1",
+    "delaunator": "^5.1.0",
+    "playwright": "^1.66.0",
+    "prettier": "^3.10.3",
+    "topojson-client": "^3.1.0",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3",
+    "vite": "^7.3.8",
+    "world-atlas": "^2.0.2",
+    "wrangler": "^4.173.1"
+  }
+}

@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no"
+    />
+    <meta name="theme-color" content="#071219" />
+    <link rel="icon" href="/insignia.svg" />
+    <title>Globe Domination · 1v1</title>
+  </head>
+  <body>
+    <canvas id="sky"></canvas>
+    <canvas id="earth" aria-label="Rotatable Earth"></canvas>
+    <canvas id="map" aria-label="Battlefield"></canvas>
+    <div id="loading">Surveying terrain…</div>
+    <main id="menu" hidden>
+      <div id="brand">
+        <img src="/insignia.svg" width="130" height="45" alt="" />
+        <h1>Globe<br /><span>Domination</span></h1>
+        <div class="caption"><i></i>1v1 <b>★</b> Real time <b>★</b> 5 minutes<i></i></div>
+      </div>
+      <div id="lobby">
+        <button id="online" class="big hot">
+          <i data-i="swords"></i><span>Play Online</span><i data-i="next"></i>
+        </button>
+        <button id="bot" class="big">
+          <i data-i="bot"></i><span>Practice vs Bot</span><i data-i="next"></i>
+        </button>
+        <button id="learn" class="text"><i data-i="book"></i>How to play</button>
+      </div>
+    </main>
+    <div id="tools">
+      <button id="audio" aria-label="Toggle sound"><i data-i="sound"></i></button>
+      <button id="full" aria-label="Toggle full screen"><i data-i="full"></i></button>
+      <button id="settings" aria-label="Settings"><i data-i="gear"></i></button>
+    </div>
+    <div id="view">
+      <button id="center" aria-label="Center globe"><i data-i="center"></i></button>
+      <button id="plus" aria-label="Zoom in"><i data-i="plus"></i></button>
+      <button id="minus" aria-label="Zoom out"><i data-i="minus"></i></button>
+    </div>
+    <div id="legend">
+      <i data-i="drag"></i> Drag to rotate <span></span><i data-i="mouse"></i> Scroll to zoom
+    </div>
+    <div id="location"><i data-i="pin"></i><span></span></div>
+    <section id="battle" hidden>
+      <div id="scores">
+        <div id="white" class="team"></div>
+        <div id="timer"><span></span><small></small></div>
+        <div id="red" class="team"></div>
+      </div>
+      <div id="under">
+        <button id="pause" aria-label="Battle menu"><i data-i="menu"></i></button><span id="mode"></span
+        ><button id="cancel">Cancel Search</button>
+      </div>
+      <div id="alerts"></div>
+      <div id="tutorial" hidden>
+        <div><small></small><span></span></div>
+        <button aria-label="Skip tutorial"><i data-i="close"></i></button>
+      </div>
+      <div id="commands">
+        <div id="selection"></div>
+        <div id="bar">
+          <button id="move"><i data-i="move"></i><span>March</span></button>
+          <button id="fraction" aria-label="Change deployment percentage"></button>
+          <button id="fire"><i data-i="aim"></i><span></span></button>
+          <button id="nuke" hidden><i data-i="atom"></i><span>Atomic</span></button>
+          <button id="block"><i data-i="shield"></i><span>Intercept</span></button>
+        </div>
+      </div>
+    </section>
+    <div id="countdown" hidden></div>
+    <div id="notice" role="status"></div>
+    <dialog id="modal"></dialog>
+    <div id="lost">Restoring graphics…</div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
