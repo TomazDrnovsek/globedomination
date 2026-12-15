@@ -31,6 +31,7 @@ import {
   ArrowLeftRight,
 } from 'lucide'
 import './style.css'
+import { loadCanopy } from './canopy'
 import { makeEarth } from '../render/earth'
 import { sound, unlock, mute, muted } from '../ui/audio'
 import { Planet } from './planet'
@@ -178,7 +179,7 @@ export async function start(action: boolean) {
     btn('action').onclick = () => location.assign('?mode=action')
   }
   el('menu').hidden = false
-  const world = new Planet(await makeEarth())
+  const world = new Planet(...(await Promise.all([makeEarth(), loadCanopy()])))
   el('loading').hidden = true
   btn('center').onclick = () => world.home()
   btn('plus').onclick = () => world.smoothZoom(1.3)
@@ -660,15 +661,16 @@ export async function start(action: boolean) {
   let hover: [number, number] | undefined
   map.onpointerleave = () => {
     hover = undefined
+    map.classList.remove('tunnel')
   }
   function updateCursor() {
     if (!hover || !arena.classList.contains('onFoot') || pointers.size) return
     const point = world.pickCrate(...hover) ?? world.pick(...hover)
     const afloat = flooded(soldier(unit), m.sea)
+    const hole = point && pitAt(m, point)
+    map.classList.toggle('tunnel', !!hole?.through)
     const valid =
-      !!point &&
-      !pitAt(m, point) &&
-      (afloat ? flooded(point, m.sea) : !!continent(point) && !flooded(point, m.sea))
+      !!point && !hole && (afloat ? flooded(point, m.sea) : !!continent(point) && !flooded(point, m.sea))
     map.classList.toggle('walkable', valid)
     map.classList.toggle('tooFar', !!point && valid && angle(point, soldier(unit)) > remaining() + 1e-6)
   }
@@ -759,7 +761,15 @@ export async function start(action: boolean) {
     for (const i of m.crew.keys())
       if (side(i) === m.turn % 2 && i !== unit && near(i, x, y)) return pick(i)
     const p = (!ferry && world.pickCrate(x, y)) || world.pick(x, y)
-    if (p) walk(p)
+    if (p) {
+      const hole = pitAt(m, p)
+      if (hole?.through && !ferry) {
+        world.centerOn(hole.at, Math.max(world.zoom, 2.1))
+        tell('Tunnel view · Drag to rotate')
+        return
+      }
+      walk(p)
+    }
   }
   map.onwheel = (e) => {
     e.preventDefault()

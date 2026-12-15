@@ -6,7 +6,7 @@ import { ll, type Geography } from '../render/geo'
 import type { Miniatures } from '../render/miniatures'
 import type { Surface } from './surface'
 import { continent } from './land'
-import { cover, arid } from './terrain'
+import { nearRiver, type Canopy } from './canopy'
 
 // Change the actual Action surface before building the collision bins. Each
 // triangle gets one rock/grass decision so outcrops end on a real mesh edge.
@@ -48,8 +48,8 @@ export function highlands(geometry: T.BufferGeometry) {
   return geometry
 }
 
-export function paintFaces(mat: T.ShaderMaterial, geo: Geography) {
-  regionalColor(mat, geo)
+export function paintFaces(mat: T.ShaderMaterial, geo: Geography, canopy: Canopy) {
+  regionalColor(mat, geo, canopy)
   mat.vertexShader =
     'attribute float ridge; varying float faceHeight;\n' +
     mat.vertexShader.replace('tc=uv;', 'faceHeight=ridge;tc=uv;').replace(/vp\.y\+=.*?;/, '')
@@ -73,70 +73,72 @@ export function paintFaces(mat: T.ShaderMaterial, geo: Geography) {
       albedo*=1.-high*(.045+.08*(1.-tone));
     `,
       )
-      .replace('regional*.46*edge(-cartography', 'island*regional*.46*edge(-cartography')
       .replace('.026+.21*island+.71*mountain', '.026+.21*island+.32*high+.26*mountain')
       .replace(
-        /  albedo=mix\(albedo,vec3\(\.055,\.447.*?;/,
+        'float beach=1.',
         `
-        // A broken alluvial shelf, a pale lip and a deep central channel.
-        vec2 banks=vec2(1./4096.,1./2048.);
-        float meander=texture2D(gust,geo*.0019).r-.5;
-        vec2 shift=vec2(meander,.48*sin(geo.x*4.+geo.y*3.1))*banks*regional;
-        float bed=max(0.,texture2D(detail,tc+shift).r-.502)*2.;
-        float bank=0.;
-        for(int i=0;i<4;i++){
-          vec2 off=(i<2?vec2(banks.x,0.):vec2(0.,banks.y))*(i==0||i==2?-1.:1.);
-          bank=max(bank,texture2D(detail,tc+shift+off*(1.34+.48*meander)).r-.502);
-        }
-        float grit=texture2D(gust,geo*.057).r;
-        float cut=bed+.28*(grit-.5)+.52*meander;
-        float filterWidth=clamp(fwidth(bed)*.62,.054,.4);
-        float valley=edge(bank,.11,.11)*(1.-regional)*island;
-        albedo=mix(albedo,vec3(.17,.46,.28),valley*.59);
-        float lip=edge(bank,.11+.14*meander,.12)*regional*island;
-        vec3 silt=mix(vec3(.16,.33,.2),vec3(.79,.65,.36),.46+.33*dry+.3*meander);
-        albedo=mix(albedo,silt,lip*(.61+.28*grit));
-        albedo=mix(albedo,mix(vec3(.26,.40,.22),vec3(.81,.69,.45),.35+.46*dry+.22*grit),lip*edge(cut,.17,.15)*(.79+.16*sub));
-        vec3 shallows=mix(vec3(.67,.83,.68),vec3(.14,.66,.68),smoothstep(.28,.65,cut));
-        vec3 channel=mix(shallows,vec3(.03,.38,.54),smoothstep(.55,1.22,cut));
-        channel+=nearby*.05*texture2D(gust,geo*.08+time*4.).g;
-        albedo=mix(albedo,channel,(.94+.06*regional)*island*edge(cut,mix(.32,.53,regional),filterWidth));
-      `,
+        // Bend the centreline at two scales and vary channel width separately.
+        // Fade fine detail at the horizon to keep thin channels continuous.
+        vec2 texel=vec2(1./4096.,1./2048.);
+        vec3 eddies=texture2D(gust,geo*.016).rgb-.5;
+        vec2 offset=(veins.rg*2.7+eddies.rg*.83)*texel*regional;
+        float bed=max(0.,texture2D(detail,tc+offset).r-.502)*2.;
+        float width=clamp(.45*grain.b+.50*veins.b+.21*eddies.r,-.34,.34);
+        float edgeLevel=mix(.29,.55+width,regional);
+        float aaRiver=clamp(.49*fwidth(bed),.07,.27);
+        float river=edge(bed,edgeLevel,aaRiver)*island;
+        float floodplain=smoothstep(.04,.31,bed)*(1.-river)*island;
+        // Only occasional sand bars. The rest of the bank runs into grass.
+        float bar=smoothstep(.06,.43,veins.g+.38*eddies.b+.16*dry);
+        land=mix(land,mix(vec3(.16,.40,.22),vec3(.84,.72,.47),bar),floodplain*(.25+.46*bar));
+        float beach=1.`,
+      )
+      .replace(
+        'vec3 deep=mix',
+        `
+        float channelDepth=1.5+smoothstep(.0,.48,bed-edgeLevel)*(.97+2.7*(.5+grain.r));
+        depth=mix(depth,channelDepth,river*smoothstep(.0,1.3,coast));
+        island-=river;
+        vec3 deep=mix`,
+      )
+      .replace(
+        /  albedo=mix\(albedo,vec3\(\.96,\.88.*?;[\s\S]*?  albedo=mix\(albedo,vec3\(\.055,\.447.*?;/,
+        `
+        float border=edge(-cartography,.365,clamp(fwidth(cartography)*.56,.024,.15));
+        albedo=mix(albedo,vec3(.96,.88,.68),island*regional*.36*border);`,
       )
 }
-
 // Reuse the existing instance budgets. Bias tree locations into coherent
 // stands with a few windward fringes. Match the coarse and close-up layers.
-export function plant(minis: Miniatures, surface: Surface) {
+export function plant(minis: Miniatures, surface: Surface, canopy: Canopy, river: T.DataTexture) {
   const rng = random(24701)
   const v = new T.Vector3(),
     east = new T.Vector3(),
     north = new T.Vector3()
   const vertical = new T.Vector3(0, 1, 0)
-  const shadows: T.Matrix4[] = [],
-    broad: T.Matrix4[] = []
+  const shadows: T.Matrix4[] = []
   for (const { mesh, items, near } of minis.packs) {
     const type = mesh.name
     if (!['grove', 'pine', 'palm', 'scrub', 'farm', 'hamlet'].includes(type)) continue
     const tree = type === 'grove' || type === 'pine'
+    if (tree && !near) continue
     let count = 0
     const capacity = items.length
     const seeds = tree ? items.slice() : items
     for (let i = 0; i < seeds.length && count < capacity; i++) {
       const m = seeds[i]
       const origin = new T.Vector3().setFromMatrixPosition(m).normalize()
-      const density = cover(origin.toArray())
-      if (tree && density < (near ? 0.59 : 0.41) + rng() * 0.16) continue
+      const position = ll(origin)
+      const density = canopy.density(position.lon, position.lat)
+      if (tree && density < 0.055 + rng() * 0.52) continue
       if (!tree && (type === 'farm' || type === 'hamlet') && density > 0.82) continue
       east.crossVectors(vertical, origin).normalize()
       north.crossVectors(origin, east)
       const size = m.getMaxScaleOnAxis()
-      let group = 1
-      if (tree && near) group = 3 + Math.floor(rng() * 6)
-      else if (tree && density > 0.57) group = 2 + Math.floor(rng() * 3)
+      const group = tree ? 2 + Math.floor(density * 4 + rng() * 3) : 1
       const heading = rng() * Math.PI
       for (let j = 0; j < group && count < capacity; j++) {
-        const d = Math.sqrt(j) * (near ? 0.0075 : 0.028),
+        const d = Math.sqrt(j) * 0.0075,
           theta = j * 2.4 + heading
         v.copy(origin)
           .addScaledVector(east, d * Math.cos(theta))
@@ -144,17 +146,17 @@ export function plant(minis: Miniatures, surface: Surface) {
           .normalize()
         if (!continent(v.toArray())) continue
         const { lon, lat } = ll(v)
-        if (tree && (arid(lon, lat) || cover(v.toArray()) < (near ? 0.48 : 0.41))) continue
+        if (tree && canopy.density(lon, lat) < 0.035) continue
+        if (nearRiver(river, lon, lat, 1)) continue
         const z = surface.elevation(v)
         if (z < 1.005 || z > (tree ? 1.029 : 1.021)) continue
-        const s = tree && !near ? 0.012 + rng() * 0.011 : size * (tree ? 0.68 + rng() * 0.3 : 1)
+        const s = size * (tree ? 0.68 + rng() * 0.3 : 1)
         items[count++] = transform(v, z - 0.055 * s, s, 6.28 * rng()).clone()
-        if (near || tree) {
+        if (near) {
           v.addScaledVector(east, s * 0.26)
             .addScaledVector(north, -s * 0.2)
             .normalize()
-          const shade = near ? shadows : broad
-          shade.push(
+          shadows.push(
             transform(v, z + 0.00028, s)
               .clone()
               .scale(new T.Vector3(1.03, 1, 0.67)),
@@ -166,8 +168,4 @@ export function plant(minis: Miniatures, surface: Surface) {
   }
   const shade = minis.packs.find((p) => p.near && p.mesh.material === minis.localShade)
   if (shade) shade.items = shadows.slice(0, shade.mesh.instanceMatrix.count)
-  // Rebuild contact shadows where the orbital stands actually took root.
-  for (const pack of minis.packs)
-    if (!pack.near && pack.mesh.name === 'shade')
-      pack.items = broad.slice(0, pack.mesh.instanceMatrix.count)
 }

@@ -192,6 +192,8 @@ export function cargo(id: number) {
 }
 // Ragged opening, broken rock ledges and narrowing strata. The inner
 // bore converges to the same circular throat on both hemispheres.
+export const throat = (pit: Pit) => pit.r * (pit.tool === 16 ? 0.635 : 0.43)
+
 export function excavation(holes: Pit[], ground: (v: T.Vector3) => number = () => 1.01) {
   const pos: number[] = [],
     colors: number[] = []
@@ -219,7 +221,7 @@ export function excavation(holes: Pit[], ground: (v: T.Vector3) => number = () =
       const tangent = edge.clone().projectOnPlane(normal).normalize()
       const lip = surface * Math.cos(radius) + 0.004 + h.r * 0.024 * (1 + Math.sin(17 * t + phase))
       const inner = h.through
-        ? 0.22 * h.r
+        ? throat(h)
         : Math.sin(radius) * floor * (1 + 0.095 * Math.sin(5 * t - phase))
       const span = surface * Math.sin(radius)
       const point = (r: number, z: number) =>

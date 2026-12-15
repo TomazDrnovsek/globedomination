@@ -1,26 +1,10 @@
 import * as T from 'three'
-import { unit, type Geography } from '../render/geo'
-import { cover, arid } from './terrain'
+import { type Geography } from '../render/geo'
+import type { Canopy } from './canopy'
 
 // Angular brush strokes along the long axis of each formation. Bake once so
 // the number of named areas doesn't affect the shader's cost per pixel.
 type Belt = [longitude: number, latitude: number, length: number, width: number, tilt: number]
-const sand: Belt[] = [
-  // Grand Erg Occidental, Libyan Sand Sea, Ténéré and western Sahara
-  [-1, 30, 6, 3, -12],
-  [24, 24, 7, 5, -58],
-  [11, 18, 6, 4, 30],
-  [-9, 21, 8, 5, 50],
-  [51, 20, 7, 4, 9],
-  [18, -23, 6, 4, 72],
-  [13, -24, 5, 1.3, 78],
-  [83, 39, 7, 3, 7],
-  [106, 43, 11, 4, -10],
-  [71, 27, 4, 2, 68],
-  [123, -21, 6, 3, -4],
-  [136, -25, 6, 4, -29],
-  [-69, -23, 6, 1.6, 81],
-]
 const floodplains: Belt[] = [
   // Amazon, Orinoco, Pantanal, Paraná
   [-61, -4, 18, 7, 6],
@@ -60,8 +44,7 @@ const reefs: Belt[] = [
   [-146, -16, 8, 3, -26],
   [-159, 0, 6, 2, 83],
 ]
-// At high latitudes the reef channel holds ice instead. Glaciers follow
-// the mountain faces and expose bare rock on steep grades.
+// Glaciers follow the mountain faces and expose bare rock on steep grades.
 const glaciers: Belt[] = [
   [-73.4, -48, 4.2, 1.5, 83],
   [-140, 60, 8, 2.4, -18],
@@ -74,9 +57,9 @@ const glaciers: Belt[] = [
 ]
 const W = 1440,
   H = W / 2
-function atlas(geo: Geography) {
+function atlas(geo: Geography, canopy: Canopy) {
   const data = new Uint8Array(W * H * 4)
-  for (const [channel, belts] of [sand, floodplains, reefs, glaciers].entries()) {
+  for (const [channel, belts] of [glaciers, floodplains, reefs].entries()) {
     for (const [lon, lat, a, b, angle] of belts) {
       const theta = (angle * Math.PI) / 180,
         c = Math.cos(theta),
@@ -94,7 +77,7 @@ function atlas(geo: Geography) {
           v += 0.16 * Math.sin(u * 6 + lat) + 0.12 * Math.sin(u * 12 - lon)
           const d = u * u + v * v
           if (d >= 1) continue
-          const i = 4 * (y * W + x) + Math.min(channel, 2)
+          const i = 4 * (y * W + x) + channel
           data[i] = Math.max(
             data[i],
             Math.round(
@@ -109,16 +92,13 @@ function atlas(geo: Geography) {
       }
     }
   }
-  // Sample the movement cover field in land regions. The fine geometry
-  // follows the same valleys, leaving distinct open grassland between stands.
-  const point = new T.Vector3()
   for (let y = 0; y < H; y++)
     for (let x = 0; x < W; x++) {
       const lon = (x + 0.5) / 4 - 180,
         lat = (y + 0.5) / 4 - 90
-      if (Math.abs(lat) > 67 || arid(lon, lat) || !geo.land(lon, lat)) continue
-      const canopy = T.MathUtils.smoothstep(cover(unit(lon, lat, point).toArray()), 0.46, 0.96)
-      data[4 * (y * W + x) + 3] = Math.round(255 * canopy)
+      if (Math.abs(lat) > 67 || !geo.land(lon, lat)) continue
+
+      data[4 * (y * W + x) + 3] = Math.round(255 * canopy.density(lon, lat))
     }
   const map = new T.DataTexture(data, W, H)
   map.wrapS = T.RepeatWrapping
@@ -182,9 +162,9 @@ function tributaries(detail: T.DataTexture) {
   }
 }
 
-export function regionalColor(mat: T.ShaderMaterial, geo: Geography) {
+export function regionalColor(mat: T.ShaderMaterial, geo: Geography, canopy: Canopy) {
   tributaries(mat.uniforms.detail.value)
-  mat.uniforms.biomes = { value: atlas(geo) }
+  mat.uniforms.biomes = { value: atlas(geo, canopy) }
   mat.fragmentShader =
     'uniform sampler2D biomes;\n' +
     mat.fragmentShader
@@ -196,13 +176,10 @@ export function regionalColor(mat: T.ShaderMaterial, geo: Geography) {
       vec3 veins=texture2D(gust,geo*.0043).rgb-.5;
       vec4 biome=texture2D(biomes,tc+grain.xy*vec2(.006,.009)+veins.rg*vec2(.002,.003));
       float low=1.-smoothstep(.17,.5,rock);
-      float grove=biome.a*low*(1.-dry);
+      float grove=biome.a*low;
       float marsh=smoothstep(.04,.77,biome.g+biome.g*(1.2*grain.r+.92*grain.g+.64*veins.r))*low;
-      land=mix(land,mix(vec3(.54,.67,.29),vec3(.075,.38,.22),biome.a),grove*.68);
+      land=mix(land,mix(vec3(.54,.67,.29),vec3(.075,.38,.22),biome.a),grove*.76);
       land=mix(land,mix(vec3(.41,.66,.28),vec3(.06,.43,.315),.47+.41*grain.g+.33*biome.a),.8*marsh);
-      float erg=smoothstep(.06,.89,biome.r+.32*grain.r*biome.r)*low;
-      dry=max(dry,erg)*(1.-marsh);
-      land=mix(land,vec3(.944,.628,.284)+.07*grain.g,erg*.88);
       float ice=smoothstep`,
       )
       .replace(
@@ -210,8 +187,8 @@ export function regionalColor(mat: T.ShaderMaterial, geo: Geography) {
         `
       // Pale broken reef crests enclose a deeper turquoise lagoon. Leave
       // the original beaches and the playable coastline completely intact.
-      float cold=max(step(36.,lat),step(25.,geo.y)*step(65.,geo.x));
-      float shelf=(1.-cold)*biome.b*(1.+.8*grain.r+.78*veins.g+.44*grain.b);
+
+      float shelf=biome.b*(1.+.8*grain.r+.78*veins.g+.44*grain.b);
       float shoal=smoothstep(.22,.63,shelf);
       float crest=smoothstep(.60,.88,shelf);
       vec3 lagoon=mix(vec3(.026,.38,.48),vec3(.09,.75,.72),shoal);
@@ -223,20 +200,12 @@ export function regionalColor(mat: T.ShaderMaterial, geo: Geography) {
         'albedo=mix(albedo,stone,mountain);',
         `
       albedo=mix(albedo,stone,mountain);
-      float glacier=biome.b*island*cold;
+      float glacier=biome.r*island;
       glacier*=1.-smoothstep(.24,.56,slope);
       float cracks=grain.r*.34+veins.b*.29+.12*(tone-.5);
       vec3 frost=mix(vec3(.30,.65,.79),vec3(.895,.971,1.),smoothstep(.25,.68,glacier+cracks));
       albedo=mix(albedo,frost,smoothstep(.12,.49,glacier*(1.+cracks)));
       `,
       )
-      .replace(
-        'float blade=smoothstep',
-        `
-      float dune=fract(sandUV.y*.29+.29*sin(sandUV.x*.79+drift.g*2.)+.31*drift.r);
-      float back=smoothstep(.07,.72,dune)-smoothstep(.72,.79,dune);
-      float slip=smoothstep(.72,.78,dune)*(1.-smoothstep(.78,.97,dune));
-      albedo+=vec3(.19,.178,.099)*erg*island*(back-1.24*slip-.24)*(1.-beach);
-      float blade=smoothstep`,
-      )
+      .replace(/  \/\/ Wind-scoured[\s\S]*?(?=  \/\/ Project independent)/, '')
 }

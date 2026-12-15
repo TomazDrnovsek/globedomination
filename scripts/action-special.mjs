@@ -1,3 +1,4 @@
+import { PNG } from 'pngjs'
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
 import { tsImport } from 'tsx/esm/api'
@@ -97,6 +98,42 @@ try {
     await p.click('#moveA')
     await p.waitForSelector('#cards:visible')
     await wait(200)
+  }
+  // The actual sky layer must be visible from either end, even when
+  // a shallower crater predates the tunnel. Verify with a temporary backdrop.
+  for (const [id, lon] of [
+    [5, 0],
+    [6, 180],
+  ]) {
+    const game = match(7, 0)
+    game.crew[0].at = place(lon + 23, 0)
+    game.drops = []
+    game.holes = [0, 180].map((x) => ({
+      at: place(x, 0),
+      through: true,
+      tool: 16,
+      r: 0.21,
+      deep: true,
+      phase: 0.7,
+    }))
+    game.holes.push({ at: place(0, 0), through: false, tool: 0, r: 0.15, deep: false, phase: 0.1 })
+    send(game, 0, id)
+    await wait(920)
+    const x = 640 - Math.sin((23 * Math.PI) / 180) * 510 * 0.47 * 1.38
+    await p.mouse.move(x, 366)
+    await p.waitForSelector('#map.tunnel')
+    await p.mouse.click(x, 366)
+    await wait(1020)
+    await snap('bore-' + lon)
+    const sky = await p.addStyleTag({ content: '#sky{background:#ff00ff!important}' })
+    const { data } = PNG.sync.read(
+      await p.screenshot({ clip: { x: 602, y: 328, width: 76, height: 76 } }),
+    )
+    let open = 0
+    for (let i = 0; i < data.length; i += 4)
+      if (data[i] > 190 && data[i + 1] < 65 && data[i + 2] > 190) open++
+    await sky.evaluate((node) => node.remove())
+    assert(open > 76 * 76 * 0.75, 'Sky is occluded at ' + lon + ' (' + open + ' clear pixels)')
   }
   for (const tool of [12, 16, 19, 0]) {
     const game = match(7, 0)

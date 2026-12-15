@@ -1941,3 +1941,6 @@
   outline: 2px solid #fff9c1;
   outline-offset: 1px;
 }
+.arcade:has(#arena.onFoot) #map.tunnel:not(:active) {
+  cursor: zoom-in;
+}

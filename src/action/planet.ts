@@ -1,3 +1,4 @@
+import type { Canopy } from './canopy'
 import { formations } from './formations'
 import { Plume } from './plume'
 import { Weather } from './weather'
@@ -19,7 +20,8 @@ import { Field, type Aim } from './field'
 import { ActionEffects } from './effects'
 import { Landing } from './landing'
 import { continent } from './land'
-import { cargo, excavation } from './art'
+import { random } from '../sim/bot'
+import { cargo, excavation, throat } from './art'
 import {
   scale,
   angle,
@@ -90,7 +92,9 @@ export class Planet extends World {
   private landing: Landing
   private actionFx = new ActionEffects(this.scene, this.fx)
   private pulse = this.ring.bind(this)
-  private clearing = { value: new T.Vector3() }
+  private clearing = { value: Array.from({ length: 6 }, () => new T.Vector4()) }
+  private shafts = { value: Array.from({ length: 48 }, () => new T.Vector4()) }
+  private shaftCount = { value: 0 }
   profiles = Array.from({ length: 96 }, () => new T.Vector3())
   cutCount = { value: 0 }
 
@@ -107,14 +111,15 @@ export class Planet extends World {
   private source: T.Matrix4[][]
   private original: T.Matrix4[][]
 
-  constructor(atlas: World['earth']) {
+  constructor(atlas: World['earth'], canopy: Canopy) {
     super(atlas)
     const mat = atlas.earth.material
     mat.uniforms.cuts = { value: this.cuts }
     mat.uniforms.profiles = { value: this.profiles }
-    paintFaces(mat, atlas.geo)
+    paintFaces(mat, atlas.geo, canopy)
     this.weather = new Weather(mat)
-    plant(this.minis, this.surface)
+    plant(this.minis, this.surface, canopy, mat.uniforms.detail.value)
+    canopy.groves(this.minis, this.surface, mat.uniforms.detail.value)
     formations(this.minis, this.surface)
     mat.uniforms.countCuts = this.cutCount
     mat.fragmentShader =
@@ -135,7 +140,31 @@ export class Planet extends World {
       }
       pack.items[0].copy(transform(v, this.surface.elevation(v) - size * 0.024, size * 0.82, heading))
     }
-    // Clear just the small scenery under the active wedge in the field camera.
+    // A previous crater floor or an intersecting shaft must never cap the bore.
+    this.pits.material.onBeforeCompile = (shader) => {
+      shader.uniforms.shafts = this.shafts
+      shader.uniforms.shaftCount = this.shaftCount
+      shader.vertexShader =
+        'varying vec3 pitPosition;\n' +
+        shader.vertexShader.replace(
+          '#include <begin_vertex>',
+          '#include <begin_vertex>\n pitPosition=position;',
+        )
+      shader.fragmentShader =
+        'varying vec3 pitPosition; uniform vec4 shafts[48]; uniform int shaftCount;\n' +
+        shader.fragmentShader.replace(
+          '#include <clipping_planes_fragment>',
+          `
+        #include <clipping_planes_fragment>
+        for(int i=0;i<48;i++){
+          if(i>=shaftCount)break;
+          vec4 axis=shafts[i];
+          vec3 d=cross(pitPosition,axis.xyz);
+          if(dot(d,d)<axis.w*axis.w)discard;
+        }`,
+        )
+    }
+    // Ease trees and their shadows away from each squad as it moves.
     for (const material of [
       this.minis.solid,
       this.minis.regionalMat,
@@ -148,16 +177,47 @@ export class Planet extends World {
         prepare(shader, renderer)
         shader.uniforms.clearing = this.clearing
         shader.vertexShader =
-          'uniform vec3 clearing;\n' +
+          'uniform vec4 clearing[6];\n' +
           shader.vertexShader.replace(
             '#include <project_vertex>',
-            'transformed *= smoothstep(.024, .038, distance(normalize(instanceMatrix[3].xyz), clearing));\n#include <project_vertex>',
+            `vec3 root=normalize(instanceMatrix[3].xyz);
+             float clearance=1.;
+             for(int i=0;i<6;i++){
+               vec3 delta=root-clearing[i].xyz;
+               float r=clearing[i].w;
+               clearance=min(clearance,smoothstep(.55*r*r,1.35*r*r+.000001,dot(delta,delta)));
+             }
+             transformed*=clearance;
+             #include <project_vertex>`,
           )
       }
     }
     this.source = this.minis.packs.map((p) => p.items)
     this.original = this.source.map((items) => items.slice())
     this.reset(false)
+  }
+  override backdrop() {
+    super.backdrop()
+    if (!this.playing) return
+    // Draw distant stars on the actual sky layer, visible beyond the limb
+    // and through either entrance whenever the camera clears the walls.
+    const sky = this.sky.getContext('2d')!,
+      rng = random(4263)
+    sky.save()
+    for (let i = 0; i < (this.w * this.h) / 520; i++) {
+      const x = rng() * this.w,
+        y = rng() * this.h,
+        brightness = rng() ** 6
+      sky.fillStyle = 'rgba(204,236,255,' + (0.13 + 0.83 * brightness) + ')'
+      sky.fillRect(x, y, 1 + brightness, 1 + brightness)
+      if (brightness > 0.86) {
+        sky.globalAlpha = 0.46
+        sky.fillRect(x - 2, y + 0.5, 6, 1)
+        sky.fillRect(x + 0.5, y - 2, 1, 6)
+        sky.globalAlpha = 1
+      }
+    }
+    sky.restore()
   }
   icons() {
     const scene = new T.Scene(),
@@ -206,7 +266,11 @@ export class Planet extends World {
     if (this.prevHoles === key) return
     this.prevHoles = key
     this.cutCount.value = m.holes.length
+    this.shaftCount.value = 0
     m.holes.forEach((p, i) => {
+      // Opposite entrances share one cylindrical cut. Only take one pole.
+      if (p.through && (p.at[0] || p.at[1] || p.at[2]) > 0)
+        this.shafts.value[this.shaftCount.value++].set(...p.at, throat(p) * 0.998)
       this.cuts[i].set(...p.at, p.r)
       const { phase, lobes, stretch } = profile(p)
       this.profiles[i].set(phase, lobes, stretch)
@@ -468,8 +532,8 @@ export class Planet extends World {
     this.landing.update(m, selected, now, ferry)
     this.models.charge.value = 0
     this.models.activeSide.value = -1
-    if (aim) this.clearing.value.fromArray(m.crew[selected].at)
-    else this.clearing.value.setScalar(0)
+    for (const c of this.clearing.value) c.setScalar(0)
+    if (aim) this.clearing.value[selected].set(...m.crew[selected].at, 0.033)
     if (this.menu) return this.update(dt, undefined, 0)
     if (aim) {
       this.setHoles(m)
@@ -604,6 +668,7 @@ export class Planet extends World {
         const afloat = flooded(p, data.sea) || (walking && play?.ferry && !continent(p))
         const crossing = walking && this.bridge.visible
         const s = clamp((i === selected ? 40 : 34) / this.r, 0.024, crossing ? 0.043 : 0.091)
+        this.clearing.value[i].set(...p, s)
         const facing =
           walking && play
             ? bearingTo(step?.from ?? play.from, step?.to ?? play.to)

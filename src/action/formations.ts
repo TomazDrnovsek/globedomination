@@ -48,32 +48,7 @@ function outcrop(
 }
 function sculpture(type: string) {
   const k = new Kit()
-  if (type === 'tepui' || type === 'mesa') {
-    const lush = type === 'tepui'
-    for (const [i, [x, z, s]] of [
-      [0, 0, 1],
-      [-0.6, 0.32, 0.49],
-      [0.68, 0.22, 0.35],
-    ].entries()) {
-      outcrop(
-        k,
-        x,
-        z,
-        s,
-        513 + i,
-        [
-          [-0.44, 1, 0.65, ''],
-          [0.11, 0.82, 0.59, lush ? '#597542' : '#b26840'],
-          [0.29, 0.6, 0.44, lush ? '#75574a' : '#aa4932'],
-          [0.34, 0.57, 0.42, '#edac68'],
-          [0.61, 0.54, 0.39, lush ? '#814838' : '#bd5135'],
-          [0.69, 0.49, 0.35, lush ? '#657737' : '#ec9652'],
-          [0.7, 0, 0, lush ? '#98ac4f' : '#ffc27a'],
-        ],
-        0.165,
-      )
-    }
-  } else if (type === 'caldera') {
+  if (type === 'caldera') {
     outcrop(
       k,
       0,
@@ -149,22 +124,6 @@ function sculpture(type: string) {
 
 type Site = [longitude: number, latitude: number, scale: number, heading: number]
 const sites: Record<string, Site[]> = {
-  // Guiana highlands, Chapada Diamantina and the Congolese sandstone plateau
-  tepui: [
-    [-61, 5.2, 0.051, 0.23],
-    [-64, 5.7, 0.029, -0.31],
-    [-41.5, -12.6, 0.041, 0.88],
-    [15, -4, 0.034, 0.15],
-  ],
-  // Canyonlands, Tassili, Ennedi, Wadi Rum, the Kimberley, the Gobi
-  mesa: [
-    [-113, 36, 0.043, 0.15],
-    [8.6, 25, 0.052, -0.32],
-    [22, 17.4, 0.039, 0.41],
-    [35.5, 29.4, 0.029, 0.21],
-    [126, -17.5, 0.04, 0.32],
-    [103.7, 44, 0.048, -0.24],
-  ],
   // Volcanic arcs including the Cascades, Central America, the Andes and Java
   caldera: [
     [-122, 46.2, 0.042, -0.2],

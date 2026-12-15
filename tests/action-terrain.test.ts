@@ -1,5 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { gunzipSync } from 'node:zlib'
+import { Canopy } from '../src/action/canopy'
 import { excavation } from '../src/action/art'
 import { continent } from '../src/action/land'
 import { positionAt } from '../src/action/march'
@@ -15,6 +18,29 @@ import {
   walkMs,
   type Pit,
 } from '../src/action/rules'
+
+test('Forest atlas locates rainforests, northern woodland and deserts on both hemispheres', () => {
+  const grid = gunzipSync(readFileSync('src/action/canopy.bin'))
+  assert.equal(grid.length, 640 * 320)
+  const canopy = new Canopy(grid)
+  for (const [lon, lat] of [
+    [-65, -4],
+    [21, -1],
+    [114, 1],
+  ])
+    assert.ok(canopy.density(lon, lat) > 0.8)
+  for (const [lon, lat] of [
+    [-74, 49],
+    [95, 60],
+  ])
+    assert.ok(canopy.density(lon, lat) > 0.45)
+  for (const [lon, lat] of [
+    [15, 24],
+    [130, -25],
+  ])
+    assert.ok(canopy.density(lon, lat) < 0.05)
+  assert.equal(canopy.density(-180, 62), canopy.density(180, 62))
+})
 
 function blockedRoute() {
   const game = match(7, 0)

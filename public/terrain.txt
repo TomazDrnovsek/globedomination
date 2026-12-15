@@ -10,3 +10,9 @@ Europe terrain data produced using Copernicus data and information funded by the
 Global ETOPO1 terrain data U.S. National Oceanic and Atmospheric Administration.
 Mexico terrain data source: INEGI, Continental relief, 2016.
 United States 3DEP (formerly NED) and global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey.
+
+Action forest distribution uses NASA EOSDIS Global Imagery Browse Services
+(GIBS), MODIS Combined L3 IGBP Land Cover Type Annual, 2024.
+https://gibs.earthdata.nasa.gov/colormaps/v1.3/MODIS_IGBP_Land_Cover_Type.xml
+The 640 × 320 offline grid uses weighted class frequencies for scenery.
+The weights represent relative tree density for the artwork.
