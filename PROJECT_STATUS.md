@@ -1,0 +1,64 @@
+# Globe Domination handoff
+
+**15 December 2026** · Last playable checkpoint [96898a4](https://github.com/TomazDrnovsek/globedomination/commit/96898a4b81186ad435c15ba931db371d81219b08) on `main`. The documentation came afterward. Check the current Git log for later work.
+
+Both modes are playable locally. The last game change concerned **Action terrain and clutter**. The shared chooser uses the Action globe. The Strategy lobby and battlefield keep their own terrain. No release was deployed and no Vercel connection was made. Start with the owner's next request.
+
+## What changed most recently
+
+| Checkpoint | Decision or fix |
+|---|---|
+| `9980066` | On-globe Barrage replaced the earlier Strategy clash experiments. |
+| `8af2436` through `b3ae150` | Added Action in the same game, split map movement from manual field aiming, refined squad animation, HUD, vehicles, compass and crater detours. |
+| `454a90b` through `5eb0481` | Added weather, flooding, achievements, specials, regional forests, through-holes, merged craters and paced reward cards. |
+| `38d2087` | Removed political lines from Action at both data and shader level. Aligned forest travel, fixed failed pairing and improved touch layouts. |
+| `107c6cb` and `50ae032` | Equal mode picker, refreshed animated title, Action parachute Airlift and centered lobby labels. These supersede the older label-removal entry in [the audit](SESSION-AUDIT.md). |
+| `96898a4` | Integrated natural formations into the terrain, grounded scenery, improved forest and village placement, refined steep coasts and kept squads together on small islands. |
+
+## Where to work
+
+| Area | Entry points |
+|---|---|
+| Shared chooser and branding | [entry](src/entry.ts), [modes](src/ui/modes.ts), [layout](src/ui/modes.css), [wordmark](src/render/wordmark.ts), [title shader](src/render/wordmark.frag) |
+| Action controls and presentation | [start](src/action/start.ts), [HUD](src/action/style.css), [globe](src/action/planet.ts), [field camera](src/action/field.ts), [squad placement](src/action/footing.ts), [squads](src/action/squads.ts), [vehicles](src/action/vehicles.ts) |
+| Action simulation | [rules and bot](src/action/rules.ts), [routes](src/action/march.ts), [steering](src/action/steering.ts), [terrain](src/action/terrain.ts), [climate](src/action/climate.ts), [craters](src/action/craters.ts), [achievements](src/action/honors.ts) |
+| Action feedback | [cards](src/action/cards.ts), [art](src/action/art.ts), [effects](src/action/effects.ts), [sound](src/action/sound.ts), [landing preview](src/action/landing.ts), [parachute](src/action/parachute.ts) |
+| Strategy | [main](src/main.ts), [simulation](src/sim/game.ts), [fronts](src/sim/fronts.ts), [Barrage](src/sim/contact.ts), [controls](src/ui/battle.ts), [order map](src/ui/overview.ts) |
+| Multiplayer | [Strategy client](src/net.ts), [Action client](src/action/online.ts), [matchmaker and Strategy rooms](worker/index.ts), [Action rooms](worker/action.ts), [bindings and migrations](wrangler.jsonc) |
+
+Vite, TypeScript and Three.js run the client. A Cloudflare Worker serves the static build and same-origin WebSockets. SQLite-backed Durable Objects own matchmaking and the two types of duel room. Keep guest FIFO queues separate by mode. No accounts or invites are needed.
+
+Offer bot practice during search and keep search active across practice rounds until canceled or matched. A failed pairing requeues the guest. Only a confirmed match replaces practice with a fresh synchronized 3-2-1 countdown. Online clocks continue. Same-tab reconnect windows are 25 seconds for Strategy and 30 for Action. Rematches need both votes. Preserve seat replacement and round validation.
+
+## Terrain work worth protecting
+
+- [Earth build](scripts/earth.mjs) produces the original Strategy atlas and a separate [Action relief mesh](scripts/action-relief.mjs). Both use the same local coastline data. The latest Action build has 22,070 vertices and 43,798 triangles, including 24 shaped sites and a stitched sandstone arch. It morphs relief continuously on a fixed triangulation. It does **not** subdivide dynamically during zoom.
+- [Earth loading](src/render/earth.ts), [landscape shading](src/action/landscape.ts) and [surface contacts](src/action/surface.ts) share displacement data. The outermost intersection matters at overhangs. Keep roots, shadows, squad feet and crater rims aligned at every scale. [Placement](src/action/formations.ts) reserves shared space across zoom levels. [Scenery](src/action/sculptures.ts) supplies detailed models. Fine vegetation follows the same stands as the main canopy.
+- [Action land build](scripts/action-land.mjs) derives connected regions, a forest mask and a coarser elevation grid for movement and flooding. Preserve lowland heights when smoothing ridges. A previous edit changed a late-game boat route. Test both the atlas and the final compiled shader, since string replacements have silently failed before.
+- Keep [terrain credits](public/terrain.txt), `scripts/relief.gz` and `src/action/canopy.bin`. Ordinary builds use local data. `npm run earth` regenerates ignored `public/earth.bin`, `public/action-earth.bin` and `src/action/land.generated.ts`. Review changes to tracked `src/sim/profiles.json` separately. The original prompt, local skills and skills lockfile were untracked at handoff.
+
+## Run and verify
+
+Use Node 22.23+ and npm. Run `npm ci` on a fresh checkout. For a full local preview run these from the project root.
+
+```sh
+npm test
+npm run build
+npm run preview -- --ip 127.0.0.1 --port 8787
+```
+
+Check for an existing preview first. [Chooser](http://127.0.0.1:8787/) · [Action](http://127.0.0.1:8787/?mode=action) · [Strategy](http://127.0.0.1:8787/?mode=strategy). Vite alone supports quick local practice. Use Wrangler for online and offline-cache tests. Finish rebuilding before starting a two-client test.
+
+In another terminal, with Playwright Chromium installed, run `npm run verify:action` for Action and the opener. Use `npm run verify:browser` and `node scripts/playtest.mjs --full` for Strategy. Keep other guests out of the local queues. See [individual checks and browser options](README.md#verify-and-reproduce).
+
+**Evidence at the playable checkpoint.** Production build and 87 Node tests passed. Local Action browser checks covered the chooser, title, controls, touch layouts, cards, transport, terrain, weather, tunnels, handoff, reconnect, results and rematch. The earlier Strategy review covered all six fronts. The last terrain pass did not rerun the entire Strategy suite. [Balance results](BALANCE.md) are historical Strategy bot simulations.
+
+## Next review, if requested
+
+1. Compare the same spot from orbit, mid-zoom and field view. Useful locations include Kilimanjaro and the neighboring caldera, Amazon tributaries and clearings, Fuji and Shikoku, and the Utah arch. Inspect tight shorelines for vehicle overhang, steep slopes for contact gaps, and small screens for HUD overlap. The original Mac has local captures under `~/.codex/visualizations/2026/12/15/`. Look for `Action-landscape-zoom.mp4`, `land-tanzania-top.png`, `land-tanzania.png`, `action-centered.png` and `strategy-centered-phone.png`. They are outside Git.
+2. Measure real phone performance, thermal behavior and touch handling before claiming device coverage. Phone layouts so far were emulated. Production traffic, latency and Cloudflare capacity remain untested.
+3. Keep the limits clear. Starts use regional presets with one close pair. Continent scoring is approximate. Elevation is exaggerated. Narrow channels depend on grid resolution. Flight and tunnel travel use game rules. Individual trees, buildings and mountain faces do not block shots. Match-length presets remain an idea.
+
+## Starter for a new chat
+
+> Continue Globe Domination in this project on main. Read AGENTS.md, PROJECT_STATUS.md and GAME_DESIGN.md, then check the current Git state and the relevant mode guide. Keep both modes in one game. Preserve Strategy gameplay unless I explicitly ask to change it. Leave deployment to me. My next request is …
