@@ -38,6 +38,20 @@ try {
   await p.waitForSelector('#shoot:enabled')
   const snap = async (name) => p.screenshot({ path: '/tmp/terrain-' + name + '.png' })
   const wait = (ms) => p.waitForTimeout(ms)
+  // Check the opening scale, before the close-up miniature layer is enabled.
+  for (const [i, [region, lon, lat]] of [
+    ['amazon', -56, -12],
+    ['africa', 14, 15],
+    ['asia', 103, 26],
+    ['australia', 137, -20],
+    ['america', -101, 38],
+  ].entries()) {
+    const globe = match(7, 0)
+    globe.crew[0].at = place(lon, lat)
+    send(globe, 0, 100 + i)
+    await wait(920)
+    await snap('orbit-' + region)
+  }
   const scene = match(7, 0)
   scene.drops = []
   scene.turn = 2

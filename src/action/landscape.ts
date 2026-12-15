@@ -1,7 +1,8 @@
 import * as T from 'three'
+import { regionalColor } from './biomes'
 import { random } from '../sim/bot'
 import { transform } from '../render/models'
-import { ll } from '../render/geo'
+import { ll, type Geography } from '../render/geo'
 import type { Miniatures } from '../render/miniatures'
 import type { Surface } from './surface'
 import { continent } from './land'
@@ -47,7 +48,8 @@ export function highlands(geometry: T.BufferGeometry) {
   return geometry
 }
 
-export function paintFaces(mat: T.ShaderMaterial) {
+export function paintFaces(mat: T.ShaderMaterial, geo: Geography) {
+  regionalColor(mat, geo)
   mat.vertexShader =
     'attribute float ridge; varying float faceHeight;\n' +
     mat.vertexShader.replace('tc=uv;', 'faceHeight=ridge;tc=uv;').replace(/vp\.y\+=.*?;/, '')
@@ -89,6 +91,8 @@ export function paintFaces(mat: T.ShaderMaterial) {
         float grit=texture2D(gust,geo*.057).r;
         float cut=bed+.28*(grit-.5)+.52*meander;
         float filterWidth=clamp(fwidth(bed)*.62,.054,.4);
+        float valley=edge(bank,.11,.11)*(1.-regional)*island;
+        albedo=mix(albedo,vec3(.17,.46,.28),valley*.59);
         float lip=edge(bank,.11+.14*meander,.12)*regional*island;
         vec3 silt=mix(vec3(.16,.33,.2),vec3(.79,.65,.36),.46+.33*dry+.3*meander);
         albedo=mix(albedo,silt,lip*(.61+.28*grit));
@@ -96,7 +100,7 @@ export function paintFaces(mat: T.ShaderMaterial) {
         vec3 shallows=mix(vec3(.67,.83,.68),vec3(.14,.66,.68),smoothstep(.28,.65,cut));
         vec3 channel=mix(shallows,vec3(.03,.38,.54),smoothstep(.55,1.22,cut));
         channel+=nearby*.05*texture2D(gust,geo*.08+time*4.).g;
-        albedo=mix(albedo,channel,(.63+.37*regional)*island*edge(cut,.53,filterWidth));
+        albedo=mix(albedo,channel,(.94+.06*regional)*island*edge(cut,mix(.32,.53,regional),filterWidth));
       `,
       )
 }
@@ -109,7 +113,8 @@ export function plant(minis: Miniatures, surface: Surface) {
     east = new T.Vector3(),
     north = new T.Vector3()
   const vertical = new T.Vector3(0, 1, 0)
-  const shadows: T.Matrix4[] = []
+  const shadows: T.Matrix4[] = [],
+    broad: T.Matrix4[] = []
   for (const { mesh, items, near } of minis.packs) {
     const type = mesh.name
     if (!['grove', 'pine', 'palm', 'scrub', 'farm', 'hamlet'].includes(type)) continue
@@ -121,15 +126,17 @@ export function plant(minis: Miniatures, surface: Surface) {
       const m = seeds[i]
       const origin = new T.Vector3().setFromMatrixPosition(m).normalize()
       const density = cover(origin.toArray())
-      if (tree && density < 0.59 + rng() * 0.16) continue
+      if (tree && density < (near ? 0.59 : 0.41) + rng() * 0.16) continue
       if (!tree && (type === 'farm' || type === 'hamlet') && density > 0.82) continue
       east.crossVectors(vertical, origin).normalize()
       north.crossVectors(origin, east)
       const size = m.getMaxScaleOnAxis()
-      const group = tree && near ? 3 + Math.floor(rng() * 6) : 1
+      let group = 1
+      if (tree && near) group = 3 + Math.floor(rng() * 6)
+      else if (tree && density > 0.57) group = 2 + Math.floor(rng() * 3)
       const heading = rng() * Math.PI
       for (let j = 0; j < group && count < capacity; j++) {
-        const d = Math.sqrt(j) * 0.0075,
+        const d = Math.sqrt(j) * (near ? 0.0075 : 0.028),
           theta = j * 2.4 + heading
         v.copy(origin)
           .addScaledVector(east, d * Math.cos(theta))
@@ -137,16 +144,17 @@ export function plant(minis: Miniatures, surface: Surface) {
           .normalize()
         if (!continent(v.toArray())) continue
         const { lon, lat } = ll(v)
-        if (tree && (arid(lon, lat) || cover(v.toArray()) < 0.48)) continue
+        if (tree && (arid(lon, lat) || cover(v.toArray()) < (near ? 0.48 : 0.41))) continue
         const z = surface.elevation(v)
         if (z < 1.005 || z > (tree ? 1.029 : 1.021)) continue
-        const s = size * (tree ? 0.68 + rng() * 0.3 : 1)
+        const s = tree && !near ? 0.012 + rng() * 0.011 : size * (tree ? 0.68 + rng() * 0.3 : 1)
         items[count++] = transform(v, z - 0.055 * s, s, 6.28 * rng()).clone()
-        if (near) {
+        if (near || tree) {
           v.addScaledVector(east, s * 0.26)
             .addScaledVector(north, -s * 0.2)
             .normalize()
-          shadows.push(
+          const shade = near ? shadows : broad
+          shade.push(
             transform(v, z + 0.00028, s)
               .clone()
               .scale(new T.Vector3(1.03, 1, 0.67)),
@@ -158,8 +166,8 @@ export function plant(minis: Miniatures, surface: Surface) {
   }
   const shade = minis.packs.find((p) => p.near && p.mesh.material === minis.localShade)
   if (shade) shade.items = shadows.slice(0, shade.mesh.instanceMatrix.count)
-  // Large old tree shadows are baked at the former positions.
+  // Rebuild contact shadows where the orbital stands actually took root.
   for (const pack of minis.packs)
-    if (pack.mesh.material === minis.shade)
-      pack.items = pack.items.filter((m) => m.getMaxScaleOnAxis() > 0.063)
+    if (!pack.near && pack.mesh.name === 'shade')
+      pack.items = broad.slice(0, pack.mesh.instanceMatrix.count)
 }

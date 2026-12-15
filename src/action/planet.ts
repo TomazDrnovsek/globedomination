@@ -1,3 +1,4 @@
+import { formations } from './formations'
 import { Plume } from './plume'
 import { Weather } from './weather'
 import { flooded, dry } from './climate'
@@ -111,9 +112,10 @@ export class Planet extends World {
     const mat = atlas.earth.material
     mat.uniforms.cuts = { value: this.cuts }
     mat.uniforms.profiles = { value: this.profiles }
-    paintFaces(mat)
+    paintFaces(mat, atlas.geo)
     this.weather = new Weather(mat)
     plant(this.minis, this.surface)
+    formations(this.minis, this.surface)
     mat.uniforms.countCuts = this.cutCount
     mat.fragmentShader =
       'uniform vec4 cuts[96]; uniform vec3 profiles[96]; uniform int countCuts;\n' +
