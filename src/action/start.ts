@@ -1,4 +1,4 @@
-import { cardBook, cardsMarkup } from './cards'
+import { rewards, cardsMarkup } from './cards'
 import { available, cardName, honors, stockFor } from './honors'
 import { flooded, localWeather } from './climate'
 import { launchAudio } from './sound'
@@ -27,7 +27,6 @@ import {
   Move,
   Mouse,
   LayoutGrid,
-  Layers,
   ArrowLeftRight,
 } from 'lucide'
 import './style.css'
@@ -95,9 +94,10 @@ ${squad
 ${compass}</div>
 <button id="options" aria-label="Match menu"><i data-i="menu"></i></button>
 <div id="lens"><button id="find" aria-label="Find squad"><i data-i="center"></i></button><button id="plusZ" aria-label="Zoom in"><i data-i="plus"></i></button><button id="minusZ" aria-label="Zoom out"><i data-i="minus"></i></button></div>
+${cardsMarkup}
 <div id="deck">
 <div role="status" id="unlocks" hidden></div>
-${cardsMarkup}
+<div id="earned" role="status" hidden></div>
 <div id="panelA">
 <div id="triggerMount">
 <button id="shoot" title="Open sights"><i data-i="aim"></i><span id="actionText">Fire</span></button>
@@ -109,7 +109,7 @@ ${cardsMarkup}
 <label>Heading <output id="heading"></output><input id="bearing" aria-label="Heading" type="range" min="0" max="359" value="90"/></label>
 <label>Angle <output id="degrees"></output><input id="loft" aria-label="Angle" type="range" min="5" max="89" value="45"/></label>
 </div>
-<div id="travel"><i data-i="moveA"></i><div id="walkInfo"></div><div id="steps"></div></div>
+<div id="travel"><i data-i="moveA"></i><div id="walkInfo"></div><div id="steps"></div><button id="boat"><i data-i="ship"></i><span id="boatLabel"></span></button></div>
 </div>
 <div id="rack">
 ${shortcuts}
@@ -157,7 +157,6 @@ export async function start(action: boolean) {
     Drag: Move,
     Mouse,
     Kit: LayoutGrid,
-    Cards: Layers,
     Switch: ArrowLeftRight,
   }
   const iconize = () => createIcons({ icons, nameAttr: 'data-i' })
@@ -187,7 +186,7 @@ export async function start(action: boolean) {
   const dial = el('bearing') as HTMLInputElement,
     angleBar = el('loft') as HTMLInputElement
   const instructions =
-    'Each turn lasts 45 seconds. Open Cards for first-to-claim rewards. Hurricanes bend shots and fog cuts visibility. After 16 shots and 20 turns the sea rises. Flooded squads sail on water only. Click land or use WASD to walk. Hills, mountains, forests, sand and snow take longer. Pick land past a crater to walk around it or bridge a blocked route. The first step commits that squad. One landing craft per team unlocks in round two for a crossing to another landmass. Pick equipment from the row or open Armory, then press Fire to open the sights. Drag, use WASD or the arrows to turn and tilt. Hold the red button, the mouse on the field, or Space to charge. Release to fire. Map returns to movement. Overcharge a rocket for orbit. Two deep impacts open a tunnel. After 20 turns everyone loses 10 HP per turn.'
+    'Each turn lasts 45 seconds. Tap an earned card on the left to use its reward. Hurricanes bend shots and fog cuts visibility. After 16 shots and 20 turns the sea rises. Flooded squads sail on water only. Click land or use WASD to walk. Hills, mountains, forests, sand and snow take longer. Pick land past a crater to walk around it or bridge a blocked route. The first step commits that squad. One landing craft per team unlocks in round two for a crossing to another landmass. Pick equipment from the row or open Armory, then press Fire to open the sights. Drag, use WASD or the arrows to turn and tilt. Hold the red button, the mouse on the field, or Space to charge. Release to fire. Map returns to movement. Overcharge a rocket for orbit. Two deep impacts open a tunnel. After 20 turns everyone loses 10 HP per turn.'
   let ferry = false
   let loft = 45,
     bearing = 90,
@@ -329,7 +328,7 @@ export async function start(action: boolean) {
       }
       return
     }
-    book.notify(m)
+    prizes.notify(m)
     ferry = false
     unit = a.unit
     if (a.kind !== 'hop') {
@@ -352,7 +351,7 @@ export async function start(action: boolean) {
   function begin(g: Match) {
     sheet.close()
     stopFlight?.()
-    book.reset()
+    prizes.reset()
     paused = 0
     m = g
     previous = undefined
@@ -426,19 +425,12 @@ export async function start(action: boolean) {
       if (world.reward) world.reward.start += diff
     }
   }
-  const book = cardBook((id) => {
-    unpause()
-    if (can()) issue({ kind: 'card', card: id, turn: m.turn, unit })
-  })
-  book.dialog.onclose = unpause
-  btn('cards').onclick = () => {
-    if (!can() || tool >= 0 || charging) return
+  const prizes = rewards((id) => {
+    if (!can() || tool >= 0 || charging || expanded) return
     clearKeys()
     ferry = false
-    expanded = false
-    if (!online()) paused = clock()
-    book.open(m, unit, online())
-  }
+    issue({ kind: 'card', card: id, turn: m.turn, unit })
+  })
   function pause() {
     if (world.menu || sheet.open || done) return
     charging = undefined
@@ -776,9 +768,11 @@ export async function start(action: boolean) {
     if (tool >= 0 && !world.menu) return
     world.smoothZoom(Math.exp(-e.deltaY * 0.0015), e.clientX, e.clientY)
   }
+  const repeatAfter = new Map<string, number>()
   let queuedStep: [number, number] | undefined
   function clearKeys() {
     keys.clear()
+    repeatAfter.clear()
     queuedStep = undefined
   }
   const direction = (): [number, number] => [
@@ -795,7 +789,12 @@ export async function start(action: boolean) {
     const [x, y] = queuedStep ?? direction()
     queuedStep = undefined
     if (!x && !y) return
-    if (tool >= 0) return adjust(x, y, dt * 48)
+    if (tool >= 0) {
+      // A tap is one degree even if a frame falls between keydown and keyup.
+      const now = performance.now()
+      const held = (key: string) => Number(now >= (repeatAfter.get(key) ?? Infinity))
+      return adjust(held('d') - held('a'), held('w') - held('s'), dt * 48)
+    }
     if (remaining() <= 0.001) {
       clearKeys()
       return tell('Movement spent · press Fire to open sights')
@@ -835,13 +834,14 @@ export async function start(action: boolean) {
   }
   window.onkeyup = (e) => {
     keys.delete(e.key.toLowerCase())
+    repeatAfter.delete(e.key.toLowerCase())
     if (e.code === 'Space') {
       e.preventDefault()
       release('space')
     }
   }
   window.onkeydown = (e) => {
-    if (world.menu || sheet.open || book.dialog.open || e.altKey || e.ctrlKey || e.metaKey) return
+    if (world.menu || sheet.open || e.altKey || e.ctrlKey || e.metaKey) return
     if (e.key === 'Escape') {
       fieldPress = undefined
       if (charging) cancelCharge()
@@ -857,8 +857,10 @@ export async function start(action: boolean) {
       e.preventDefault()
       if (e.repeat) return
       keys.add(k)
-      if (tool >= 0) adjust(...direction(), 1)
-      else if (can()) stride(0)
+      if (tool >= 0) {
+        adjust(Number(k === 'd') - Number(k === 'a'), Number(k === 'w') - Number(k === 's'), 1)
+        repeatAfter.set(k, performance.now() + 105)
+      } else if (can()) stride(0)
       else queuedStep = direction()
       return
     }
@@ -1013,9 +1015,8 @@ export async function start(action: boolean) {
               ? conditions + ' / ' + (m.sea ? status : 'Wind ' + wind(m))
               : status,
     )
-    btn('cards').disabled = !active
     const viewer = mode === 'pass' ? who : online() ? link.seat : 0
-    book.render(m, viewer, now, active)
+    prizes.render(inventory, viewer, now, active, unit)
     btn('boat').hidden = sailing
     const moving = tool === -1
     el('lens').hidden = !moving
@@ -1052,6 +1053,7 @@ export async function start(action: boolean) {
       !!charging ||
       m.spent >= moveRange(m, unit)
     btn('boat').classList.toggle('chosen', ferry)
+    btn('boat').setAttribute('aria-pressed', String(ferry))
     const strength = power()
     if (!active) {
       cancelCharge()

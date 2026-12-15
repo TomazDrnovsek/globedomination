@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { oceanSurface } from './ocean'
 import { regionalColor } from './biomes'
 import { random } from '../sim/bot'
 import { transform } from '../render/models'
@@ -50,6 +51,7 @@ export function highlands(geometry: T.BufferGeometry) {
 
 export function paintFaces(mat: T.ShaderMaterial, geo: Geography, canopy: Canopy) {
   regionalColor(mat, geo, canopy)
+  oceanSurface(mat)
   mat.vertexShader =
     'attribute float ridge; varying float faceHeight;\n' +
     mat.vertexShader.replace('tc=uv;', 'faceHeight=ridge;tc=uv;').replace(/vp\.y\+=.*?;/, '')

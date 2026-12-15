@@ -3,12 +3,15 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { Canopy } from '../src/action/canopy'
+import { Vector3 } from 'three'
+import { sculpture } from '../src/action/sculptures'
 import { excavation } from '../src/action/art'
 import { continent } from '../src/action/land'
 import { positionAt } from '../src/action/march'
 import { terrain } from '../src/action/terrain'
 import {
   angle,
+  carve,
   apply,
   hopRange,
   match,
@@ -130,4 +133,70 @@ test('Crater meshes have planar floors of different widths and repeatable irregu
   assert.deepEqual(broad, floor(7, 2))
   assert.notDeepEqual(broad, floor(7, 3))
   assert(Math.max(...broad) > 2 * Math.max(...floor(2, 2)))
+})
+
+test('Nearby hits grow one basin, even when a new rim links two earlier pits', () => {
+  const game = match(7, 0)
+  carve(game, place(-73, -10), 0)
+  const start = { ...game.holes[0] }
+  carve(game, start.at, 7)
+  const next = game.holes[0]
+  assert.equal(game.holes.length, 1)
+  assert(next.r > start.r && next.depth! > start.depth!)
+  assert.deepEqual(next.at, start.at)
+  carve(game, place(-45, -10), 0)
+  assert.equal(game.holes.length, 2)
+  carve(game, place(-59, -10), 0)
+  assert.equal(game.holes.length, 1)
+  assert(game.holes[0].r > next.r && game.holes[0].depth! > next.depth!)
+  carve(game, place(110, 45), 1)
+  assert.equal(game.holes.length, 2)
+})
+
+test('Growth at either mouth absorbs adjacent floors and keeps a matched tunnel', () => {
+  const game = match(7, 0)
+  carve(game, place(2, 0), 0)
+  carve(game, place(-181, 0), 5)
+  assert(carve(game, place(0, 0), 16))
+  const width = game.holes[0].r
+  carve(game, place(201, 0), 0)
+  assert.equal(game.holes.length, 2)
+  const [a, b] = game.holes
+  assert(a.through && b.through && a.r > width && a.r === b.r)
+  assert(Math.abs(angle(a.at, b.at) - Math.PI) < 1e-6)
+})
+
+test('Sculpted landmark meshes have grounded bases and finite, non-degenerate facets', () => {
+  const a = new Vector3(),
+    b = new Vector3(),
+    c = new Vector3()
+  for (const name of [
+    'fuji',
+    'kibo',
+    'uluru',
+    'table',
+    'torres',
+    'mittens',
+    'arches',
+    'baobab',
+    'caldera',
+    'karst',
+    'acacia',
+    'rock',
+  ]) {
+    const mesh = sculpture(name)!
+    const pos = mesh.getAttribute('position')
+    assert.equal(pos.count, mesh.getAttribute('color').count)
+    assert(pos.count > 300 && pos.count < 18000, name)
+    mesh.computeBoundingBox()
+    assert(mesh.boundingBox!.min.y < 0 && mesh.boundingBox!.max.y > 0.25, name)
+    for (let i = 0; i < pos.count; i += 3) {
+      a.fromBufferAttribute(pos, i)
+      b.fromBufferAttribute(pos, i + 1).sub(a)
+      c.fromBufferAttribute(pos, i + 2).sub(a)
+      const area = b.cross(c).lengthSq()
+      assert(Number.isFinite(area) && area > 1e-18, name + ' facet ' + i / 3)
+    }
+    mesh.dispose()
+  }
 })

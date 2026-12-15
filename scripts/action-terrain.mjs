@@ -1,7 +1,7 @@
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
 import { tsImport } from 'tsx/esm/api'
-const { match, apply, place, angle, hopRange } = await tsImport(
+const { match, apply, place, angle, hopRange, carve } = await tsImport(
   '../src/action/rules.ts',
   import.meta.url,
 )
@@ -38,6 +38,48 @@ try {
   await p.waitForSelector('#shoot:enabled')
   const snap = async (name) => p.screenshot({ path: '/tmp/terrain-' + name + '.png' })
   const wait = (ms) => p.waitForTimeout(ms)
+  // Check a repeated impact and close-up water at the same camera angle.
+  for (const [id, lon, lat, zoom, name] of [
+    [30, -61, -19, 220, 'basin'],
+    [31, -38, -12, 1330, 'sea'],
+    [32, 134.5, 34.8, 1700, 'fuji'],
+    [33, 126, -26, 1700, 'uluru'],
+    [34, 105.6, 25, 1700, 'karst'],
+    [35, 32, -4, 1700, 'kibo'],
+    [36, -115, 37, 1700, 'arch'],
+    [37, -24, 63.4, 1700, 'volcano'],
+  ]) {
+    const game = match(7, 0)
+    game.crew[0].at = place(lon, lat)
+    game.drops = []
+    game.turn = 0
+    if (id === 30) {
+      for (const [x, y, t] of [
+        [-53, -18, 0],
+        [-45, -11, 1],
+        [-45, -26, 7],
+        [-48, -18, 3],
+        [-59, -12, 0],
+      ])
+        carve(game, place(x, y), t)
+      assert.equal(game.holes.length, 1)
+      game.turn = 12
+      game.crew[0].at = place(-79, 0)
+      game.crew[3].at = place(-72, -44)
+      game.claims = [0, 2, 4, 1].map((id) => ({ id, who: 0, used: false }))
+    }
+    send(game, 6100, id)
+    await wait(660)
+    await p.mouse.move(640, 366)
+    await p.mouse.wheel(0, -zoom)
+    await wait(930)
+    await snap(name)
+    if (id === 30) {
+      assert.equal(await p.locator('#hand button').count(), 3)
+      await p.click('#cycleReward')
+      await p.waitForSelector('#hand [data-card="0"]')
+    }
+  }
   // Check the opening scale, before the close-up miniature layer is enabled.
   for (const [i, [region, lon, lat]] of [
     ['amazon', -56, -12],

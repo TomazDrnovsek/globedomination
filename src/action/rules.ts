@@ -553,34 +553,85 @@ export function marks(from: V, to: V, tool: number) {
   const lateral = norm(cross(to, tangent(to, from)))
   return [to, towards(to, lateral, 0.217), towards(to, lateral, -0.217)]
 }
-function carve(m: Match, p: V, tool: number) {
-  const spec = tools[tool],
-    prev = pitAt(m, p)
-  if (prev?.through || m.holes.length >= 96) return false
-  if (prev) {
-    prev.tool = tool
-    prev.r = Math.min(0.39, Math.max(prev.r, spec.r) + 0.032)
-    if (prev.deep && spec.depth) {
-      prev.through = true
-      m.holes.unshift({ ...prev, at: antipode(prev.at) })
-      return true
-    }
-    prev.deep ||= spec.depth
-    prev.depth = Math.min(0.48, (prev.depth ?? 0.08) + spec.r * 0.65)
-  } else {
-    const rng = rand(m.seed + 893 * m.turn + 32321 * m.holes.length)
-    const r = spec.r * (0.88 + 0.24 * rng())
-    m.holes.push({
-      at: p,
-      r,
-      tool,
-      deep: spec.depth,
-      through: false,
-      phase: rng() * Math.PI * 2,
-      depth: r * (spec.depth ? 1.46 : 0.55 + spec.power / 260),
-    })
+// Match the angular footprint used by travel and the visible chipped lip.
+// Only sample the two outlines in the ambiguous band between the bounds.
+function touches(a: Pit, b: Pit) {
+  const d = angle(a.at, b.at)
+  if (d > 1.36 * (a.r + b.r)) return false
+  if (d < a.r + b.r) return true
+  const small = a.r < b.r ? a : b
+  const large = a.r < b.r ? b : a
+  for (let i = 0; i < 64; i++) {
+    const r = rim(small, (i * Math.PI) / 32)
+    const p = shot(small.at, 0, (i * 360) / 64, 45, r / reach(0))
+    if (inside(large, p, 0.07 * (a.r + b.r))) return true
   }
   return false
+}
+
+// Resolve a blast into one basin before collision, relocation or rendering.
+// Absorb both ends of a tunnel together, preserving its original axis.
+export function carve(m: Match, p: V, tool: number) {
+  const spec = tools[tool],
+    prev = pitAt(m, p)
+  if (prev?.through) return false
+  const rng = rand(m.seed + 893 * m.turn + 32321 * m.holes.length)
+  const r = spec.r * (0.88 + 0.24 * rng())
+  const opens = tool === 16 || !!(spec.depth && prev?.deep)
+  const basin: Pit = {
+    at: p,
+    r,
+    tool,
+    deep: spec.depth,
+    through: tool === 16,
+    phase: rng() * Math.PI * 2,
+    depth: r * (spec.depth ? 1.46 : 0.55 + spec.power / 260),
+  }
+  const rest = m.holes.slice()
+  // Fold the directly hit crater first, then rescan as the rim grows.
+  if (prev) rest.unshift(...rest.splice(rest.indexOf(prev), 1))
+  for (;;) {
+    const index = rest.findIndex(
+      (h) => touches(basin, h) || (basin.through && touches({ ...basin, at: antipode(basin.at) }, h)),
+    )
+    if (index < 0) break
+    const [old] = rest.splice(index, 1)
+    if (old.through) {
+      const pair = rest.findIndex((h) => h.through && dot(h.at, old.at) < -0.99999999)
+      if (pair >= 0) rest.splice(pair, 1)
+    }
+    const a = basin.r,
+      b = old.r
+    const other = basin.through && dot(basin.at, old.at) < 0 ? antipode(old.at) : old.at
+    const distance = angle(basin.at, other)
+    if (!basin.through) {
+      if (old.through || old === prev) basin.at = other
+      else basin.at = norm(add(scale(basin.at, a * a), scale(other, b * b)))
+    }
+    if (!basin.through && (old === prev || old.through || b > a)) {
+      basin.phase = old.phase
+      basin.tool = old.tool
+    }
+    const wide = Math.max(a, b),
+      narrow = Math.min(a, b)
+    // Offset hits widen the bowl more. Direct hits mostly deepen it.
+    // Taper growth so a single repeatedly hit site cannot eat the globe.
+    const overlap = Math.min(1, distance / (a + b))
+    const gain = narrow * (0.225 + 0.365 * overlap)
+    basin.r = wide + gain * Math.max(0, 1 - (wide / 0.47) ** 3)
+    const low = old.depth ?? 0.13,
+      high = basin.depth!
+    basin.depth =
+      Math.max(low, high) +
+      Math.min(low, high) * (0.64 - 0.31 * overlap) * Math.max(0, 1 - Math.max(low, high) / 0.65)
+    basin.deep ||= old.deep
+    basin.through ||= old.through || opens
+  }
+  if (rest.length + (basin.through ? 2 : 1) > 96) return false
+  if (basin.through) rest.unshift({ ...basin, at: antipode(basin.at) })
+  rest.unshift(basin)
+  m.holes = rest
+  return opens
 }
 function hit(m: Match, play: Play) {
   const tool = play.tool,
@@ -616,16 +667,11 @@ function hit(m: Match, play: Play) {
     strikes.push(...hitTrap)
     play.bonus = 'Chain reaction!'
   }
-  if (tool === 16 && m.holes.length <= 94) {
-    const center = strikes[0]
-    // A matched pair has the same axis and bore diameter, even on an old impact.
-    const phase = rand(m.seed + 893 * m.turn)() * Math.PI * 2
-    const radius = w.r * (0.93 + 0.14 * Math.sin(phase) ** 2)
-    for (const at of [center, antipode(center)]) {
-      m.holes.unshift({ at, r: radius, deep: true, through: true, tool, phase })
-    }
-    play.opened = true
-  } else for (const p of strikes) play.opened = carve(m, p, tool) || play.opened
+  // The other end of the bore and an exit flash are not additional blasts.
+  const blasts = tool === 16 ? [strikes[0]] : strikes
+  for (const p of blasts) {
+    if (p !== play.emergence) play.opened = carve(m, p, tool) || play.opened
+  }
   m.drops = m.drops.filter((d) => !pitAt(m, d.at))
   if (tool === 6) m.traps.push(towards(play.exit ?? play.to, play.from, 0.215))
   let stolen = 0

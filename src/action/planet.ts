@@ -1,4 +1,5 @@
 import type { Canopy } from './canopy'
+import { sculpture } from './sculptures'
 import { formations } from './formations'
 import { Plume } from './plume'
 import { Weather } from './weather'
@@ -134,11 +135,13 @@ export class Planet extends World {
     for (const [i, [type, lon, lat, size, heading]] of icons.entries()) {
       const pack = this.minis.packs[i]
       const v = unit(lon, lat)
-      if (type === 'taj') {
+      const shape = type === 'taj' ? landmark(type, true) : sculpture(type)
+      if (shape) {
         pack.mesh.geometry.dispose()
-        pack.mesh.geometry = landmark(type, true)
+        pack.mesh.geometry = shape
       }
-      pack.items[0].copy(transform(v, this.surface.elevation(v) - size * 0.024, size * 0.82, heading))
+      const scale = type === 'fuji' ? 0.51 : type === 'table' ? 0.7 : 0.82
+      pack.items[0].copy(transform(v, this.surface.elevation(v) - size * 0.024, size * scale, heading))
     }
     // A previous crater floor or an intersecting shaft must never cap the bore.
     this.pits.material.onBeforeCompile = (shader) => {
@@ -164,8 +167,10 @@ export class Planet extends World {
         }`,
         )
     }
-    // Ease trees and their shadows away from each squad as it moves.
+    // Clear large silhouettes too, so peaks cannot cover a squad.
+    const monuments = this.minis.packs[0].mesh.material as T.MeshLambertMaterial
     for (const material of [
+      monuments,
       this.minis.solid,
       this.minis.regionalMat,
       this.minis.shade,

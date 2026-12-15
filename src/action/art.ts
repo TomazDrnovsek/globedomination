@@ -212,7 +212,8 @@ export function excavation(holes: Pit[], ground: (v: T.Vector3) => number = () =
       normal = new T.Vector3(...h.at),
       depth = h.depth ?? 0.13
     const { phase, wall, floor } = profile(h)
-    const floorHeight = 1 - depth
+    // A broad basin needs extra depth to clear the curvature at its lip.
+    const floorHeight = 1 - Math.max(depth, 1 - Math.cos(1.3 * h.r) + 0.045)
     const columns = Array.from({ length: n }, (_, i) => {
       const t = (2 * Math.PI * i) / n,
         radius = rim(h, t)
@@ -246,7 +247,8 @@ export function excavation(holes: Pit[], ground: (v: T.Vector3) => number = () =
         right = columns[(i + 1) % n]
       for (let j = 0; j < left.length - 1; j++) {
         const bottom = !h.through && j === 7
-        const c = new T.Color(bottom ? '#503a33' : palette[j])
+        const c = new T.Color(bottom ? '#513734' : palette[j])
+        if (bottom) c.multiplyScalar(0.94 + 0.08 * Math.sin(phase + Math.floor(i / 8) * 5))
         if (!bottom) c.multiplyScalar(0.94 + 0.17 * Math.sin(phase + Math.floor(i / 4) * 4 + j))
         const vertices = bottom
           ? [left[j], right[j], left[j + 1]]

@@ -1,126 +1,10 @@
 import * as T from 'three'
 import { unit } from '../render/geo'
-import { Kit, transform } from '../render/models'
+import { transform } from '../render/models'
 import type { Miniatures } from '../render/miniatures'
-import { random } from '../sim/bot'
+import { sculpture } from './sculptures'
 import { continent } from './land'
 import type { Surface } from './surface'
-
-// Rings run from buried talus up the cliff, then inward over the summit.
-// Each stratum shares its fractured outline with the adjacent one.
-type Ring = [height: number, width: number, depth: number, color: string]
-function outcrop(
-  k: Kit,
-  x: number,
-  z: number,
-  size: number,
-  seed: number,
-  rings: Ring[],
-  roughness = 0.05,
-) {
-  const rng = random(seed),
-    count = 14
-  const side = Array.from({ length: count }, (_, i) => {
-    const a = (2 * Math.PI * (i + 0.33 * rng())) / count
-    const radius = 0.82 + 0.29 * rng() + 0.13 * Math.sin(3 * a)
-    return { u: Math.cos(a) * radius, v: Math.sin(a) * radius, rift: (rng() - 0.5) * roughness }
-  })
-  let last: number[][] = []
-  for (const [h, w, d, color] of rings) {
-    const row = side.map(({ u, v, rift }) => [
-      size * (u * w + 0.07 * h),
-      size * (h + rift * w),
-      size * v * d,
-    ])
-    if (last.length) {
-      const triangles: number[] = []
-      for (let j = 0; j < count; j++) {
-        const next = (j + 1) % count
-        triangles.push(...last[j], ...row[j], ...row[next])
-        if (w) triangles.push(...row[next], ...last[next], ...last[j])
-      }
-      const g = new T.BufferGeometry()
-      g.setAttribute('position', new T.Float32BufferAttribute(triangles, 3))
-      k.add(g, color, x, 0, z)
-    }
-    last = row
-  }
-}
-function sculpture(type: string) {
-  const k = new Kit()
-  if (type === 'caldera') {
-    outcrop(
-      k,
-      0,
-      0,
-      1,
-      909,
-      [
-        [-0.44, 1, 1, ''],
-        [0.08, 0.88, 0.79, '#697d45'],
-        [0.25, 0.62, 0.58, '#805846'],
-        [0.64, 0.33, 0.31, '#633f3a'],
-        [0.68, 0.26, 0.23, '#f19555'],
-        [0.49, 0.19, 0.16, '#a63620'],
-        [0.51, 0, 0, '#ffb32b'],
-      ],
-      0.32,
-    )
-  } else if (type === 'karst') {
-    for (const [i, [x, z, s]] of [
-      [-0.62, 0.1, 0.79],
-      [-0.26, -0.32, 1.14],
-      [0.16, 0.19, 0.94],
-      [0.56, -0.1, 0.68],
-      [0.73, 0.29, 0.45],
-      [-0.39, 0.38, 0.53],
-    ].entries()) {
-      outcrop(
-        k,
-        x,
-        z,
-        s,
-        271 + i,
-        [
-          [-0.39, 0.38, 0.39, ''],
-          [0.12, 0.33, 0.32, '#42764b'],
-          [0.36, 0.21, 0.23, '#6a7563'],
-          [0.71, 0.15, 0.19, '#9b9e83'],
-          [0.83, 0.13, 0.14, '#43814b'],
-          [0.89, 0, 0, '#8eac45'],
-        ],
-        0.48,
-      )
-    }
-  } else if (type === 'acacia') {
-    for (const [x, z, s] of [
-      [-0.4, -0.23, 1],
-      [0.55, 0.18, 0.72],
-    ]) {
-      k.drum('#704328', x, 0.26 * s, z, 0.09 * s, 0.67 * s, 0.047 * s, 5)
-      for (let i = 0; i < 4; i++) {
-        const a = i * 2.4,
-          dx = Math.sin(a) * s,
-          dz = Math.cos(a) * s
-        k.add(
-          new T.CylinderGeometry(0.026 * s, 0.047 * s, 0.55 * s, 5).rotateX(0.72).rotateY(a),
-          '#633c28',
-          x + 0.18 * dx,
-          0.61 * s,
-          z + 0.18 * dz,
-        )
-        k.add(
-          new T.DodecahedronGeometry(s).scale(0.39, 0.17, 0.35),
-          i % 2 ? '#92a733' : '#688534',
-          x + 0.34 * dx,
-          (0.79 + i * 0.044) * s,
-          z + 0.34 * dz,
-        )
-      }
-    }
-  }
-  return k.finish()
-}
 
 type Site = [longitude: number, latitude: number, scale: number, heading: number]
 const sites: Record<string, Site[]> = {
@@ -166,7 +50,7 @@ export function formations(minis: Miniatures, surface: Surface) {
       items.push(transform(v, ground - size * 0.045, size, heading).clone())
       clear.push(v)
     }
-    const mesh = new T.InstancedMesh(sculpture(type), minis.solid, items.length)
+    const mesh = new T.InstancedMesh(sculpture(type)!, minis.packs[0].mesh.material, items.length)
     mesh.name = type
     mesh.frustumCulled = false
     minis.packs.push({ mesh, items, radius: 0.085, near: false })
@@ -175,6 +59,11 @@ export function formations(minis: Miniatures, surface: Surface) {
   // Leave room for the new silhouettes in the orbital layer.
   const center = new T.Vector3()
   for (const p of minis.packs) {
+    if (!p.near && p.mesh.name === 'rock') {
+      p.mesh.geometry.dispose()
+      p.mesh.geometry = sculpture('rock')!
+      p.mesh.material = minis.packs[0].mesh.material
+    }
     if (p.near || !['grove', 'pine', 'rock', 'hamlet', 'shade', 'palm'].includes(p.mesh.name)) continue
     p.items = p.items.filter((m) => {
       center.setFromMatrixPosition(m).normalize()

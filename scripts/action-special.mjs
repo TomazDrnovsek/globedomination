@@ -67,11 +67,12 @@ try {
   await p.mouse.move(620, 367)
   await p.waitForSelector('#map.walkable.tooFar')
   assert.match(await p.locator('#map').evaluate((el) => getComputedStyle(el).cursor), /not-allowed/)
-  await p.click('#cards')
-  assert.equal(await p.locator('#hand button').count(), 20)
+  assert.equal(await p.locator('#hand button').count(), 2)
   await snap('cards')
   await p.setViewportSize({ width: 390, height: 844 })
+  await p.waitForSelector('#cycleReward:visible')
   await snap('phone')
+  await p.click('#cycleReward')
   await p.click('#hand [data-card="1"]')
   await p.waitForSelector('#quick3.chosen')
   assert.match(await p.innerText('#quick3'), /meteor/i)
@@ -96,7 +97,7 @@ try {
     await wait(680)
     await snap(name + '-aim')
     await p.click('#moveA')
-    await p.waitForSelector('#cards:visible')
+    await p.waitForSelector('#travel:visible')
     await wait(200)
   }
   // The actual sky layer must be visible from either end, even when
