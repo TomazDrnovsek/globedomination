@@ -84,18 +84,18 @@ export const tools = [
     depth: true,
   },
   {
-    name: 'Skip bomb',
+    name: 'Skip grenade',
     desc: 'Bounces past the target',
-    reach: 1.55,
+    reach: 1.24,
     r: 0.12,
     power: 44,
     kick: 0.28,
     depth: false,
   },
   {
-    name: 'Cryo shell',
+    name: 'Cryo grenade',
     desc: 'Stops movement for one round',
-    reach: 1.72,
+    reach: 1.06,
     r: 0.164,
     power: 34,
     kick: 0.09,
@@ -120,9 +120,9 @@ export const tools = [
     depth: false,
   },
   {
-    name: 'Incendiary',
+    name: 'Fire flask',
     desc: 'Burns for two more rounds',
-    reach: 1.9,
+    reach: 1.14,
     r: 0.145,
     power: 34,
     kick: 0.13,
@@ -138,9 +138,9 @@ export const tools = [
     depth: false,
   },
   {
-    name: 'Ricochet',
+    name: 'Ricochet disc',
     desc: 'Bounces back toward you',
-    reach: 2.26,
+    reach: 1.52,
     r: 0.161,
     power: 46,
     kick: 0.19,
@@ -262,7 +262,21 @@ export function shot(a: V, tool: number, bearing: number, loft: number, power: n
 }
 export const walkMs = (a: V, b: V, ferry = false) =>
   Math.max(140, Math.round(angle(a, b) * (ferry ? 5200 : 10500)))
-export type Flight = { dir: V; distance: number; drift: number; height: number; duration: number }
+export function delivery(id: number) {
+  if ([3, 4, 7, 9, 16].includes(id)) return 'Throw'
+  if ([0, 2, 17, 19].includes(id)) return 'Rocket'
+  if ([10, 11, 15].includes(id)) return 'Drone'
+  if ([6, 14, 18].includes(id)) return 'Deploy'
+  return 'Shell'
+}
+export type Flight = {
+  acceleration?: number
+  dir: V
+  distance: number
+  drift: number
+  height: number
+  duration: number
+}
 // Preserve the full signed sweep. Interpolating endpoints would take the short
 // route around the globe, losing every completed orbit.
 export function flight(
@@ -278,20 +292,30 @@ export function flight(
   const boost = tool === 0 || tool === 19 ? Math.max(0, (power - 0.85) / 0.15) ** 2 : 0
   const extra = boost * ((tool === 19 ? 18 : 13) + rand(m.seed + 7919 * m.turn + 393)() * 2)
   const distance = reach(tool, loft) * power + extra
+  const mode = delivery(tool)
+  const speed = { Rocket: 1150, Throw: 1490, Shell: 1320, Drone: 1820, Deploy: 1550 }[mode]
+  const arc = { Rocket: 0.72, Throw: 1.45, Shell: tool === 13 ? 1.6 : 1, Drone: 0.5, Deploy: 1.18 }[mode]
   const drift = tool === 13 ? 0 : (wind(m) * 0.019 * Math.min(distance, 1.8) * loft) / 45
   return {
     dir,
     distance,
     drift,
-    height: Math.min(0.48, distance * 0.25 * Math.tan((loft * Math.PI) / 180)),
-    duration: 1360 + Math.round(extra * 290),
+    height: Math.min(0.48, arc * distance * 0.25 * Math.tan((loft * Math.PI) / 180)),
+    acceleration: mode === 'Rocket' ? 0.55 : mode === 'Throw' ? -0.13 : 0,
+    duration: speed + Math.round(220 * power + extra * 290),
   }
 }
 export function trace(a: V, f: Flight, u: number): V {
   const p = towards(a, f.dir, f.distance * u)
   return norm(add(p, scale(cross(a, f.dir), f.drift * u * u)))
 }
-export const impactMs = (p: Play) => (p.flight?.duration ?? 1360) + (p.exit ? 1770 : 0)
+// Change the travel clock, keeping preview, replay and the authoritative endpoint identical.
+export function flightPoint(a: V, f: Flight, t: number, start: number) {
+  const u = t * (1 - (f.acceleration ?? 0) * (1 - t))
+  return scale(trace(a, f, u), 1.012 + (start - 1.012) * (1 - u) + 4 * f.height * u * (1 - u))
+}
+export const bounceMs = (p: Play) => (!p.exit && (p.tool === 3 || p.tool === 9) ? 540 : 0)
+export const impactMs = (p: Play) => (p.flight?.duration ?? 1360) + (p.exit ? 1770 : bounceMs(p))
 export function landing(m: Match, i: number, aim: V, tool: number, loft = 45) {
   const a = m.crew[i].at,
     d = angle(a, aim)

@@ -43,7 +43,10 @@ export class Link {
         sessionStorage.setItem('actionSeat', t)
         this.open(t)
       }
-      if (f.type === 'reject') this.waiting = false
+      if (f.type === 'reject') {
+        this.waiting = false
+        this.status('Order declined · check your turn and retry', false)
+      }
       if (f.type === 'state') {
         const fresh = f.id !== this.id
         this.offset = f.now - Date.now()
@@ -57,7 +60,7 @@ export class Link {
     }
   }
   send(order?: Command, again = false, quit = false) {
-    if (this.socket?.readyState !== 1) return
+    if (this.socket?.readyState !== 1) return this.status('Offline · order not sent', false)
     this.waiting = true
     this.socket.send(JSON.stringify({ order, again, quit, id: this.id }))
   }

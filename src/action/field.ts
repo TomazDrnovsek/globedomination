@@ -1,49 +1,17 @@
 import * as T from 'three'
+import { ranks } from './squads'
 import { continent } from './land'
 import { pitAt } from './rules'
 import { reduce } from '../render/world'
 import type { Planet } from './planet'
-import { bearingTo, flight, trace, shot, side, names, type Match, type V, type Flight } from './rules'
+import { bearingTo, flight, flightPoint, shot, side, names, type Match, type V } from './rules'
 const vec = (v: V) => new T.Vector3(...v)
-const point = (p: V, f: Flight, u: number, start: number) =>
-  vec(trace(p, f, u)).multiplyScalar(1.012 + (start - 1.012) * (1 - u) + 4 * f.height * u * (1 - u))
 export type Aim = { tool: number; loft: number; power: number }
 export class Field {
   camera = new T.PerspectiveCamera(48, 1, 0.004, 6)
   elapsed = 0
   private gradient?: CanvasGradient
   private height = 0
-  private terrain?: T.Mesh
-  private samples = new Map<string, number>()
-  private elevation(w: Planet, v: T.Vector3) {
-    // Bake the field shader displacement once. Raycast only when a foot
-    // position changes, so each member stands on its own terrain triangle.
-    if (!this.terrain) {
-      const attrs = w.earth.earth.geometry.attributes
-      const pos = attrs.position.clone()
-      for (let i = 0; i < pos.count; i++) {
-        const e = attrs.elevation.getX(i)
-        const lift =
-          T.MathUtils.smoothstep(e, 0, 0.053) * 0.009 + e * 0.014 + 0.063 * Math.max(0, e - 0.17)
-        pos.setXYZ(i, pos.getX(i) * (1 + lift), pos.getY(i) * (1 + lift), pos.getZ(i) * (1 + lift))
-      }
-      this.terrain = new T.Mesh(
-        new T.BufferGeometry().setAttribute('position', pos),
-        new T.MeshBasicMaterial({ side: T.DoubleSide }),
-      )
-    }
-    const key = v
-      .toArray()
-      .map((n) => n.toFixed(5))
-      .join(',')
-    const cached = this.samples.get(key)
-    if (cached !== undefined) return cached
-    const ray = new T.Raycaster(v.clone().multiplyScalar(1.14), v.clone().negate(), 0, 0.2)
-    const result = (ray.intersectObject(this.terrain, false)[0]?.point.length() ?? 1.01) + 0.0007
-    if (this.samples.size > 384) this.samples.clear()
-    this.samples.set(key, result)
-    return result
-  }
   private sky(world: Planet) {
     const c = world.sky.getContext('2d')!
     if (!this.gradient || this.height !== world.h) {
@@ -70,14 +38,14 @@ export class Field {
     const c = this.camera
     c.aspect = width / h
     c.updateProjectionMatrix()
-    // A three-person wedge spans ~0.06 globe units. Keep the leader in
+    // Keep the three-person wedge in
     // the lower third, with clear ground and a strip of sky above the horizon.
     this.elapsed += dt
     const f = reduce ? 1 : T.MathUtils.smoothstep(this.elapsed, 0, 0.52)
     c.up.copy(up)
     const u = w.earth.uniforms
     u.relief.value = 1
-    const ground = (v: T.Vector3) => this.elevation(w, v)
+    const ground = (v: T.Vector3) => w.surface.elevation(v) + 0.0003
     const level = Math.max(ground(up), w.earth.support(up) - 0.02)
     const back = 0.174 + (1 - f) * 0.12
     c.position
@@ -85,7 +53,7 @@ export class Field {
       .multiplyScalar(level + 0.116 + (1 - f) * 0.44)
       .addScaledVector(forward, -back)
     const right = new T.Vector3().crossVectors(forward, up)
-    const offset = Math.min(0.074, 0.05 * c.aspect)
+    const offset = Math.min(0.071, 0.033 * c.aspect)
     c.position.addScaledVector(right, offset)
     const view = forward
       .clone()
@@ -99,6 +67,9 @@ export class Field {
     u.nearby.value = u.regional.value = 1
     w.minis.update(w.clock, true, 3300, c, dt)
     w.models.begin(w.clock)
+    w.models.charge.value = aim.power
+    w.models.activeSide.value = side(id)
+    w.models.aiming.value = aim.loft / 90
     w.fx.begin(w.clock)
     const project = (v: T.Vector3) => {
       if (v.clone().sub(c.position).dot(view) <= 0) return
@@ -108,28 +79,39 @@ export class Field {
     }
     const horizon = Math.acos(1.005 / c.position.length())
     const sub = c.position.clone().normalize()
-    for (const [i, g] of m.crew.entries()) {
+    // Render the active formation first so only its members brace for the shot.
+    for (const i of [id, ...Array.from(m.crew.keys()).filter((i) => i !== id)]) {
+      const g = m.crew[i]
       if (!g.hp) continue
       const v = vec(g.at)
       if (v.angleTo(sub) > horizon + 0.18) continue
-      const s = i === id ? 0.03 : 0.034
+      const s = i === id ? 0.0168 : 0.018
       const facing = i === id ? bearing : bearingTo(g.at, p)
       const z = ground(v)
       const front = vec(shot(g.at, 0, facing, 45, 0.12))
         .projectOnPlane(v)
         .normalize()
       const lateral = new T.Vector3().crossVectors(front, v)
-      for (const [j, type] of ['leader', 'guard', 'scout'].entries()) {
+      for (const [j, type] of ranks.entries()) {
         const foot = v
           .clone()
-          .addScaledVector(front, s * (j === 0 ? 0.37 : -0.28))
-          .addScaledVector(lateral, s * (j === 0 ? 0 : j === 1 ? -0.61 : 0.61))
+          .addScaledVector(front, s * [0.48, -0.36, -0.16][j])
+          .addScaledVector(lateral, s * [0, -0.88, 0.84][j])
           .normalize()
         for (let step = 0; step < 6 && (!continent(foot.toArray()) || pitAt(m, foot.toArray())); step++)
           foot.lerp(v, 0.4).normalize()
         const floor = ground(foot)
         const heading = bearingTo(foot.toArray(), front.toArray())
-        w.models.put(type, side(i), foot, floor, s, Math.PI - (heading * Math.PI) / 180, 0)
+        const yaw = [0, 0.51, -0.66][j]
+        w.models.put(
+          type,
+          side(i),
+          foot,
+          floor,
+          s * [1, 1.08, 0.94][j],
+          Math.PI - (heading * Math.PI) / 180 + yaw,
+          0,
+        )
         w.fx.stamp(foot, s * 0.43, floor + 0.0004)
       }
       if (i === id || v.angleTo(sub) > horizon) continue
@@ -152,9 +134,11 @@ export class Field {
         o = w.objects[i < m.drops.length ? i : i - m.drops.length + 6]
       if (!o || v.angleTo(sub) > horizon) continue
       o.visible = true
-      o.position.copy(v).multiplyScalar(ground(v) + 0.012)
-      o.scale.setScalar(0.024)
-      o.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), v)
+      const size = i < m.drops.length ? 0.021 : 0.014
+      o.position.copy(v).multiplyScalar(ground(v) + size * 0.37)
+      o.scale.setScalar(size)
+      const face = c.position.clone().sub(o.position).projectOnPlane(v).normalize()
+      o.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(v.clone().cross(face), v, face))
     }
     w.models.end()
     w.fx.end(h * 3)
@@ -171,9 +155,9 @@ export class Field {
     let last: { x: number; y: number } | undefined
     for (let i = 0; i <= 150; i++) {
       const t = i / 150
-      const arc = point(p, path, t, level + 0.03)
+      const arc = vec(flightPoint(p, path, t, level + 0.017))
       if (
-        path.distance * t > 0.65 ||
+        arc.angleTo(up) > 0.65 ||
         arc.angleTo(sub) > horizon + Math.acos(Math.min(1, 1.008 / arc.length()))
       )
         break

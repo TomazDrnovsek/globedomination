@@ -18,7 +18,7 @@ import {
   Maximize,
   Move,
   Mouse,
-  PackageOpen,
+  ChevronUp,
 } from 'lucide'
 import './style.css'
 import { makeEarth } from '../render/earth'
@@ -27,6 +27,7 @@ import { Planet } from './planet'
 import { Link } from './online'
 import {
   FERRY_RANGE,
+  delivery,
   boatReady,
   walkMs,
   impactMs,
@@ -82,9 +83,10 @@ ${squad
 <div id="travel"><div id="walkInfo"></div><button id="boat"><i data-i="ship"></i><span id="boatLabel"></span></button></div>
 <div id="rack">
 <button id="moveA"><i data-i="moveA"></i><span id="moveText">Move</span></button>
-<div id="slots">${tools.map((u, i) => `<button id="tool${i}" title="${u.desc}"><img alt="">${u.name}<span id="stock${i}"></span></button>`).join('')}</div>
-<button id="kit" aria-expanded="false"><i data-i="kit"></i><span id="kitCount"></span></button>
-<button id="shoot" class="hot">Hold fire</button>
+<button id="shoot" class="hot"><i data-i="aim"></i><span id="actionText">Aim</span></button>
+<button id="kit" aria-controls="slots" aria-expanded="false"><img id="equipped" alt=""><span><b id="kitCount">Weapons</b><small id="weaponName"></small></span><i data-i="kit"></i></button>
+<div id="slots" hidden>${tools.map((u, i) => `<button id="tool${i}" title="${u.desc}"><img alt=""><strong>${u.name}</strong><small>${delivery(i)}</small><span id="stock${i}"></span></button>`).join('')}</div>
+
 </div></div>
 </div>
 </section>
@@ -124,7 +126,7 @@ export async function start(action: boolean) {
     Full: Maximize,
     Drag: Move,
     Mouse,
-    Kit: PackageOpen,
+    Kit: ChevronUp,
   }
   const iconize = () => createIcons({ icons, nameAttr: 'data-i' })
   const audio = () => {
@@ -154,14 +156,15 @@ export async function start(action: boolean) {
   const dial = el('bearing') as HTMLInputElement,
     angleBar = el('loft') as HTMLInputElement
   const instructions =
-    'Each turn lasts 45 seconds. Pick a squad, then click land or use WASD to walk. The first step commits that squad. One landing craft per team unlocks in round two for a crossing to another landmass. Choose a weapon to enter field view. Drag to turn and tilt, or use arrows. Hold Fire or Space for power, then release. Map returns to movement. Overcharge a rocket for orbit. Two deep impacts open a tunnel. After 20 turns everyone loses 10 HP per turn.'
+    'Each turn lasts 45 seconds. Pick a squad, then click land or use WASD to walk. The first step commits that squad. One landing craft per team unlocks in round two for a crossing to another landmass. Choose equipment in Weapons, then press Aim. Drag, use WASD or the arrows to turn and tilt. Hold Fire or Space for power, then release. Map returns to movement. Overcharge a rocket for orbit. Two deep impacts open a tunnel. After 20 turns everyone loses 10 HP per turn.'
   let ferry = false
   let loft = 45,
     bearing = 90,
     expanded = false,
-    page = 0,
+    equipped = 0,
     searching = false
   const keys = new Set<string>()
+  const loadout = [0, 0]
   if (action) btn('guideA').onclick = () => show('Action', instructions, [['Got it', () => {}]])
   const sheet = el('sheet') as HTMLDialogElement
   sheet.oncancel = (e) => e.preventDefault()
@@ -241,11 +244,10 @@ export async function start(action: boolean) {
   let charging: { start: number; source: number | 'space'; turn: number } | undefined
   function lineUp(first = false) {
     tool = -1
-    hover = undefined
     ferry = false
     loft = 32
     bearing = m.crew[unit].heading ?? 90
-    page = 0
+    if (!m.ammo[m.turn % 2][equipped]) equipped = 0
     expanded = false
     charging = undefined
     world.centerOn(soldier(unit), first ? 1.38 : world.zoom)
@@ -253,7 +255,8 @@ export async function start(action: boolean) {
   function prepare() {
     if (m.result !== -2) return
     unit = choose(m)
-    keys.clear()
+    equipped = loadout[m.turn % 2]
+    clearKeys()
     phase = String(m.turn)
     lineUp(true)
   }
@@ -266,7 +269,7 @@ export async function start(action: boolean) {
     unit = a.unit
     if (a.kind !== 'hop') {
       tool = -1
-      keys.clear()
+      clearKeys()
       expanded = false
     }
     if (a.kind === 'fire') {
@@ -284,6 +287,8 @@ export async function start(action: boolean) {
     paused = 0
     m = g
     previous = undefined
+    equipped = 0
+    loadout.fill(0)
     done = false
     if (!ready) {
       world.icons().forEach((url, i) => (btn('tool' + i).querySelector('img')!.src = url))
@@ -325,17 +330,20 @@ export async function start(action: boolean) {
   if (action) btn('net').onclick = connect
   if (action && sessionStorage.getItem('actionSeat')) connect()
   function issue(order: Command) {
-    if (online()) return link.send(order)
+    if (online()) {
+      link.send(order)
+      return
+    }
     const old = structuredClone(m)
     if (apply(m, m.turn % 2, order, clock())) {
       previous = old
       changed()
-    }
+    } else tell(clock() >= m.until ? 'Time expired' : 'Order cancelled · try again')
   }
   function pause() {
     if (world.menu || sheet.open || done) return
     charging = undefined
-    keys.clear()
+    clearKeys()
     if (!online()) paused = clock()
     const resume = () => {
       if (paused) {
@@ -426,51 +434,58 @@ export async function start(action: boolean) {
   names.forEach((_, i) => (btn('soldier' + i).onclick = () => pick(i)))
   function select(id: number) {
     if (!can() || charging || id >= unlocked(m.turn) || (id >= 0 && !m.ammo[m.turn % 2][id])) return
-    keys.clear()
+    clearKeys()
     ferry = false
     if (id === -1) world.centerOn(soldier(unit), Math.max(1.8, world.zoom))
-    else page = Math.floor(id / 4)
-    hover = undefined
+    else equipped = id
     tool = id
     expanded = false
     noteEnd = 0
     if (id >= 0) tell(tools[id].name + ' · ' + tools[id].desc)
     sound('tap')
   }
-  tools.forEach((_, i) => (btn('tool' + i).onclick = () => select(i)))
+  function equip(i: number) {
+    if (!can() || charging || i >= unlocked(m.turn) || !m.ammo[m.turn % 2][i]) return
+    loadout[m.turn % 2] = i
+    if (tool >= 0) return select(i)
+    equipped = i
+    expanded = false
+    ferry = false
+    tell(tools[i].name + ' · ' + tools[i].desc)
+    sound('tap')
+  }
+  tools.forEach((_, i) => (btn('tool' + i).onclick = () => equip(i)))
   btn('moveA').onclick = () => select(-1)
   btn('kit').onclick = () => {
-    if (!charging) expanded = !expanded
+    if (!charging) {
+      clearKeys()
+      expanded = !expanded
+      noteEnd = 0
+    }
   }
   btn('boat').onclick = () => {
     if (!can() || !boatReady(m) || tool >= 0) return
     ferry = !ferry
     expanded = false
-    keys.clear()
+    clearKeys()
     noteEnd = 0
     world.centerOn(soldier(unit), ferry ? 1.05 : 1.75)
   }
   const remaining = () => Math.max(0, (ferry ? FERRY_RANGE : hopRange(unit)) - m.spent)
   function walk(at: V) {
     const problem = check(m, at, unit, -1, 45, ferry)
-    if (problem) return tell(problem)
+    if (problem) return tell(remaining() <= 0.001 ? 'Movement spent · press Aim' : problem)
+    noteEnd = 0
     if (clock() + walkMs(soldier(unit), at, ferry) > m.until) return tell('Too far for the time left')
     issue({ unit, turn: m.turn, kind: 'hop', at, ferry })
   }
   const trigger = btn('shoot')
   const power = () =>
     charging ? Math.max(0.05, Math.min(1, ((performance.now() - charging.start) / 2450) ** 1.65)) : 0
-  const quickTool = () =>
-    Math.max(
-      0,
-      tools.findIndex(
-        (_, i) => Math.floor(i / 4) === page && i < unlocked(m.turn) && m.ammo[m.turn % 2][i] !== 0,
-      ),
-    )
   function charge(source: number | 'space') {
     if (!can() || expanded || charging) return
     if (tool < 0) {
-      select(quickTool())
+      select(equipped)
       return
     }
     charging = { start: performance.now(), source, turn: m.turn }
@@ -481,18 +496,42 @@ export async function start(action: boolean) {
     const strength = power(),
       turn = charging.turn
     charging = undefined
-    if (!can() || turn !== m.turn || tool < 0) return
+    if (!can() || turn !== m.turn || tool < 0) return tell('Shot cancelled · turn unavailable')
     issue({ unit, turn, kind: 'fire', tool, bearing, loft, power: strength })
   }
   trigger.onpointerdown = (e) => {
     if (e.button !== 0) return
-    trigger.setPointerCapture(e.pointerId)
+    e.preventDefault()
     charge(e.pointerId)
+    if (charging?.source === e.pointerId && !trigger.hasPointerCapture(e.pointerId))
+      trigger.setPointerCapture(e.pointerId)
   }
-  trigger.onpointerup = (e) => release(e.pointerId)
-  trigger.onpointercancel = trigger.onlostpointercapture = (e) => {
-    if (charging?.source === e.pointerId) charging = undefined
+  // Release once, even if a browser moves capture to another element during a drag.
+  window.addEventListener('pointerup', (e) => release(e.pointerId), true)
+  function cancelCharge() {
+    if (!charging) return
+    charging = undefined
+    tell('Charge cancelled · hold again')
   }
+  window.addEventListener(
+    'pointercancel',
+    (e) => {
+      if (charging?.source === e.pointerId) cancelCharge()
+    },
+    true,
+  )
+  trigger.onclick = (e) => {
+    if (e.detail === 0 && tool < 0) select(equipped)
+  }
+  window.addEventListener(
+    'pointermove',
+    (e) => {
+      // If the OS consumed a release outside the window, don't leave the next press blocked.
+      if (charging?.source === e.pointerId && e.pointerType === 'mouse' && !(e.buttons & 1))
+        cancelCharge()
+    },
+    true,
+  )
   trigger.oncontextmenu = (e) => e.preventDefault()
   dial.oninput = () => {
     bearing = dial.valueAsNumber
@@ -509,10 +548,6 @@ export async function start(action: boolean) {
   btn('minusZ').onclick = () => world.smoothZoom(1 / 1.3)
   const map = el('map')
   const pointers = new Map<number, [number, number]>()
-  let hover: [number, number] | undefined
-  map.onpointerleave = () => {
-    hover = undefined
-  }
   let down = [0, 0],
     drag = false,
     aiming = false
@@ -521,7 +556,6 @@ export async function start(action: boolean) {
     return m.crew[i].hp && a.z > 0 && Math.hypot(x - a.x, y - a.y) < Math.max(30, world.r * 0.019)
   }
   map.onpointerdown = (e) => {
-    hover = undefined
     map.setPointerCapture(e.pointerId)
     pointers.set(e.pointerId, [e.clientX, e.clientY])
     drag = pointers.size > 1
@@ -533,7 +567,6 @@ export async function start(action: boolean) {
     }
   }
   map.onpointermove = (e) => {
-    if (!pointers.size && e.pointerType === 'mouse' && tool < 0 && can()) hover = [e.clientX, e.clientY]
     const p = pointers.get(e.pointerId)
     if (!p) return
     const x = e.clientX,
@@ -582,16 +615,45 @@ export async function start(action: boolean) {
     if (tool >= 0 && !world.menu) return
     world.smoothZoom(Math.exp(-e.deltaY * 0.0015), e.clientX, e.clientY)
   }
-  function stride() {
-    if (!can() || charging || expanded || tool >= 0 || ferry || !keys.size) return
-    const x = Number(keys.has('d')) - Number(keys.has('a')),
-      y = Number(keys.has('w')) - Number(keys.has('s'))
-    if ((x || y) && remaining() > 0.001)
-      walk(world.step(soldier(unit), x, y, Math.min(0.025, 40 / world.r, remaining())))
+  let queuedStep: [number, number] | undefined
+  function clearKeys() {
+    keys.clear()
+    queuedStep = undefined
+  }
+  const direction = (): [number, number] => [
+    Number(keys.has('d')) - Number(keys.has('a')),
+    Number(keys.has('w')) - Number(keys.has('s')),
+  ]
+  function adjust(x: number, y: number, amount: number) {
+    bearing = (bearing + x * amount + 360) % 360
+    loft = Math.max(5, Math.min(89, loft + y * amount))
+    noteEnd = 0
+  }
+  function stride(dt: number) {
+    if (!can() || expanded || ferry) return
+    const [x, y] = queuedStep ?? direction()
+    queuedStep = undefined
+    if (!x && !y) return
+    if (tool >= 0) return adjust(x, y, dt * 48)
+    if (remaining() <= 0.001) {
+      clearKeys()
+      return tell('Movement spent · press Aim')
+    }
+    const from = soldier(unit)
+    let step = Math.min(0.025, 40 / world.r, remaining())
+    let dest = world.step(from, x, y, step)
+    // Shorten the last step along a coast or crater edge, without crossing it.
+    while (step > 0.003 && check(m, dest, unit, -1)) {
+      step *= 0.5
+      dest = world.step(from, x, y, step)
+    }
+    if (check(m, dest, unit, -1) || clock() + walkMs(from, dest) > m.until) clearKeys()
+    walk(dest)
   }
   window.onblur = () => {
-    keys.clear()
-    charging = undefined
+    clearKeys()
+    pointers.clear()
+    cancelCharge()
   }
   window.onkeyup = (e) => {
     keys.delete(e.key.toLowerCase())
@@ -601,28 +663,34 @@ export async function start(action: boolean) {
     }
   }
   window.onkeydown = (e) => {
-    if (world.menu || sheet.open) return
+    if (world.menu || sheet.open || e.altKey || e.ctrlKey || e.metaKey) return
     if (e.key === 'Escape') {
-      if (charging) charging = undefined
+      if (charging) cancelCharge()
       else if (expanded) expanded = false
       else if (tool >= 0 && can()) select(-1)
       else if (ferry) btn('boat').click()
       else pause()
       return
     }
-    if (!can()) return
     const k = e.key.toLowerCase()
-    if (/^[wasd]$/.test(k) && tool < 0 && !ferry) {
+    const stepping = myTurn() && phase === String(m.turn) && m.moved === unit && m.last?.kind === 'hop'
+    if (/^[wasd]$/.test(k) && !expanded && !ferry && (can() || stepping)) {
+      e.preventDefault()
+      if (e.repeat) return
       keys.add(k)
-      if (!e.repeat) stride()
+      if (tool >= 0) adjust(...direction(), 1)
+      else if (can()) stride(0)
+      else queuedStep = direction()
       return
     }
-    if (e.key.startsWith('Arrow') && tool >= 0) {
+    if (!can()) return
+    if (e.key.startsWith('Arrow') && tool >= 0 && !expanded) {
       e.preventDefault()
-      const delta = (/Up|Right/.test(e.key) ? 1 : -1) * (e.shiftKey ? 5 : 1)
-      if (/left|right/.test(k)) bearing = (bearing + delta + 360) % 360
-      else loft = Math.max(5, Math.min(89, loft + delta))
-      noteEnd = 0
+      adjust(
+        Number(k === 'arrowright') - Number(k === 'arrowleft'),
+        Number(k === 'arrowup') - Number(k === 'arrowdown'),
+        e.shiftKey ? 5 : 1,
+      )
       return
     }
     if (e.code === 'Space') {
@@ -631,10 +699,10 @@ export async function start(action: boolean) {
       return
     }
     if (e.repeat) return
-    if (/^[1-4]$/.test(k)) select(page * 4 + Number(k) - 1)
+    if (/^[0-9]$/.test(k)) equip((Number(k) + 9) % 10)
     if (k === 'm') select(-1)
   }
-  function update() {
+  function update(dt: number) {
     const now = clock()
     if (now >= m.begins && m.result === -2 && phase !== String(m.turn)) prepare()
     if (now >= m.begins && m.result === -2 && !online() && !paused) {
@@ -646,7 +714,7 @@ export async function start(action: boolean) {
       } else if (mode === 'bot' && old % 2 === 1 && now >= m.begins + 1900) issue(robot(m))
     }
     if (m.result !== -2 && now >= m.begins && !done) finish()
-    stride()
+    stride(dt)
     const left = Math.max(0, Math.ceil((m.until - Math.max(now, m.begins)) / 1000)),
       anim = now < m.begins
     const active = can(),
@@ -658,7 +726,7 @@ export async function start(action: boolean) {
       b.disabled =
         !active || tool >= 0 || !g.hp || side(i) !== who || !!charging || (m.moved >= 0 && m.moved !== i)
       b.classList.toggle('readout', side(i) !== (mode === 'pass' ? who : online() ? link.seat : 0))
-      b.classList.toggle('chosen', i === unit)
+      b.classList.toggle('chosen', i === unit && !inFlight)
       const txt = !g.hp
           ? 'OUT'
           : g.hp +
@@ -722,7 +790,7 @@ export async function start(action: boolean) {
     el('lens').hidden = !moving
     el('travel').hidden = !moving
     arena.classList.toggle('field', !moving)
-    set('moveText', moving ? 'Move' : 'Map')
+    set('moveText', moving ? 'Move' : 'Back to map')
     set(
       'boatLabel',
       m.turn < 2 ? 'Boat · Round 2' : !m.boats[who] ? 'Boat used' : ferry ? 'Cancel boat' : 'Boat ×1',
@@ -730,18 +798,27 @@ export async function start(action: boolean) {
     btn('boat').disabled = !active || !boatReady(m) || !!charging || m.spent >= hopRange(unit)
     btn('boat').classList.toggle('chosen', ferry)
     const strength = power()
-    if (!active) charging = undefined
+    if (!active) {
+      cancelCharge()
+      expanded = false
+    }
     const limit = unlocked(m.turn)
     for (let j = 0; j < tools.length; j++) {
       const button = btn('tool' + j)
-      button.hidden = !expanded && Math.floor(j / 4) !== page
-      button.classList.toggle('chosen', j === tool)
+      button.classList.toggle('chosen', j === equipped)
       const stock = m.ammo[who][j]
       button.disabled = !active || !!charging || j >= limit || !stock
       set('stock' + j, j >= limit ? 'R' + (2 + Math.floor((j - 10) / 2)) : stock < 0 ? '' : '×' + stock)
     }
     btn('kit').disabled = !active || !!charging
-    set('kitCount', expanded ? 'Close' : 'All ' + limit)
+    set('kitCount', expanded ? 'Close' : 'Weapons')
+    set('weaponName', tools[equipped].name)
+    const icon = el('equipped') as HTMLImageElement
+    if (icon.dataset.id !== String(equipped)) {
+      icon.src = btn('tool' + equipped).querySelector('img')!.src
+      icon.dataset.id = String(equipped)
+    }
+    el('slots').hidden = !expanded
     btn('kit').setAttribute('aria-expanded', String(expanded))
     el('slots').classList.toggle('open', expanded)
     btn('moveA').classList.toggle('chosen', moving && !ferry)
@@ -749,13 +826,16 @@ export async function start(action: boolean) {
     trigger.disabled = !active || expanded
     trigger.classList.toggle('charging', !!charging)
     trigger.style.setProperty('--charge', Math.round(strength * 100) + '%')
+    const throwing = delivery(tool) === 'Throw'
     set(
-      'shoot',
+      'actionText',
       moving
-        ? 'Aim ' + tools[quickTool()].name
+        ? 'Aim'
         : charging
           ? Math.round(strength * 100) + '%'
-          : 'Hold to fire',
+          : throwing
+            ? 'Hold to throw'
+            : 'Hold to fire',
     )
     el('aimControls').hidden = moving
     el('walkInfo').hidden = !moving
@@ -764,7 +844,8 @@ export async function start(action: boolean) {
         'walkInfo',
         ferry
           ? 'Tap another landmass to cross'
-          : Math.round((remaining() / hopRange(unit)) * 100) + '% move · Click land or WASD',
+          : Math.round((remaining() / hopRange(unit)) * 100) +
+              (world.mobile ? '% move · Tap land' : '% move · Click land or WASD'),
       )
     else {
       dial.disabled = angleBar.disabled = !active
@@ -786,44 +867,26 @@ export async function start(action: boolean) {
               : moving
                 ? ferry
                   ? 'One crossing · Uses all remaining movement'
-                  : 'Choose a weapon to enter field view'
+                  : remaining() <= 0.001
+                    ? 'Movement spent · press Aim'
+                    : 'Choose a weapon, then press Aim'
                 : charging
                   ? strength > 0.85 && (tool === 0 || tool === 19)
                     ? 'Overcharge · Orbit range unpredictable'
-                    : 'Release to fire · ' + tools[tool].desc
-                  : 'Drag to aim · Hold Fire or Space, then release',
+                    : (throwing ? 'Release to throw · ' : 'Release to fire · ') + tools[tool].desc
+                  : world.mobile
+                    ? 'Drag to aim · Hold for power, release to launch'
+                    : 'Drag or WASD to aim · Hold the button or Space for power',
     )
   }
   function frame(time: number) {
     const dt = Math.max(0, Math.min(0.06, (time - last) / 1000))
     last = time
-    if (!world.menu) update()
+    if (!world.menu) update(dt)
     const active = can() || !!paused
     const aim =
       tool >= 0 && (active || (online() && link.waiting)) ? { tool, loft, power: power() } : undefined
     world.draw(dt, m, clock(), unit, bearing, previous, aim)
-    if (can() && tool < 0) {
-      const from = soldier(unit)
-      world.walkGuide(from, remaining())
-      if (hover && !expanded) {
-        const p = world.pick(...hover)
-        if (
-          p &&
-          !m.crew.some((_, i) => i !== unit && side(i) === side(unit) && near(i, hover![0], hover![1]))
-        ) {
-          const ms = walkMs(from, p, ferry)
-          const problem =
-            check(m, p, unit, -1, 45, ferry) ||
-            (clock() + ms > m.until ? 'Too far for the time left' : '')
-          world.route(
-            from,
-            p,
-            problem || (ferry ? 'Cross' : 'Walk') + ' · ' + (ms / 1000).toFixed(1) + 's',
-            !problem,
-          )
-        }
-      }
-    }
     requestAnimationFrame(frame)
   }
   requestAnimationFrame(frame)

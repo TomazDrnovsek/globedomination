@@ -88,7 +88,7 @@
   border-color: #ffe7b5;
   color: var(--ink);
 }
-#teams .chosen span {
+#teams .chosen:not(.readout) span {
   color: var(--ink);
 }
 #watch {
@@ -160,7 +160,7 @@
 }
 #rack {
   display: grid;
-  grid-template-columns: 1fr 4.5fr 1fr 1fr;
+  grid-template-columns: 1fr 1.22fr 1fr;
   gap: 5px;
   position: relative;
 }
@@ -169,12 +169,11 @@
 }
 #slots {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
   gap: 4px;
 }
 #slots.open {
   position: absolute;
-  bottom: calc(100% + 45px);
+  bottom: calc(100% + 6px);
   width: 100%;
   padding: 6px;
   max-height: calc(100dvh - 248px);
@@ -187,7 +186,6 @@
 }
 #slots img {
   height: 33px;
-  filter: saturate(0.75);
 }
 #slots span {
   position: absolute;
@@ -196,7 +194,6 @@
   font: 500 11px var(--mono);
 }
 #rack #shoot {
-  font: 400 23px Anton;
   background: #de402d;
   border-color: #ff8a6f;
 }
@@ -318,9 +315,7 @@
     background: #071219;
     color: var(--paper);
   }
-  #rack #shoot {
-    font-size: 17px;
-  }
+
   #info {
     top: 84px;
     font-size: 11px;
@@ -390,7 +385,7 @@
   }
   #slots.open {
     max-height: calc(100dvh - 152px);
-    bottom: calc(100% + 33px);
+    bottom: calc(100% + 4px);
   }
   #aimControls {
     padding: 0 5px;
@@ -406,7 +401,6 @@
 }
 
 #rack #shoot {
-  font: 700 clamp(14px, 1.55vw, 21px) var(--head);
   touch-action: none;
   -webkit-touch-callout: none;
   user-select: none;
@@ -418,15 +412,14 @@
     0 1px 3px #000,
     0 -1px 3px #000;
 }
-#rack:has(.open) #kit {
-  grid-column: 2/4;
-}
+
 #arena {
   position: absolute;
   inset: 0;
 }
 
 #teams .squad button.readout {
+  color: var(--paper);
   background: none;
   border-color: transparent;
   opacity: 1;
@@ -438,9 +431,6 @@
   line-height: 1.04;
 }
 @media (max-width: 739px) {
-  #rack #shoot {
-    font-size: 13px;
-  }
 }
 #travel {
   display: flex;
@@ -487,13 +477,8 @@
 #rack #shoot {
   padding-inline: 3px;
 }
-#rack:has(.open) #kit {
-  grid-column: 2/4;
-}
-#rack:has(.open) #shoot {
-  grid-column: 4;
-}
-#arena:has(#slots.open) #info {
+
+#arena:has(#slots.open) :is(#info, #hint) {
   display: none;
 }
 @media (max-width: 740px) {
@@ -510,12 +495,7 @@
   #slots.open {
     grid-template-columns: repeat(4, 1fr);
   }
-  #rack {
-    grid-template-columns: 1fr 4.65fr 1fr 1.19fr;
-  }
-  #rack #shoot {
-    font-size: 13px;
-  }
+
   #slots button img {
     max-height: 24px;
   }
@@ -532,5 +512,128 @@
   }
   #rack button {
     font-size: 11px;
+  }
+}
+#panelA,
+#teams {
+  pointer-events: auto;
+}
+#rack #shoot {
+  font: 400 clamp(17px, 2.1vw, 26px)/1 Anton;
+  flex-direction: row;
+  gap: 9px;
+  letter-spacing: 0.045em;
+  color: #fffbea;
+  box-shadow: inset 0 -4px 0 #70160e66;
+}
+#arena:not(.field) #shoot {
+  background: var(--gold);
+  border-color: #ffe8b5;
+  color: #112531;
+  box-shadow: inset 0 -4px 0 #a96d3488;
+}
+#arena.field #shoot svg {
+  display: none;
+}
+#rack #kit {
+  flex-direction: row;
+  gap: 8px;
+}
+#kit img {
+  width: 44px;
+}
+#kit svg {
+  width: 16px;
+}
+#kit[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+#kit span {
+  text-align: left;
+}
+#kit b {
+  font-size: 17px;
+}
+#kit small,
+#slots small {
+  color: var(--gold);
+  font: 600 12px/1.1 var(--head);
+  display: block;
+  margin-top: 3px;
+  letter-spacing: 0.04em;
+}
+#slots .chosen small {
+  color: var(--ink);
+}
+#rack #slots button {
+  height: 80px;
+}
+#slots.open {
+  max-height: calc(100dvh - 224px);
+}
+#slots button:disabled {
+  opacity: 0.55;
+}
+#rack #slots img {
+  max-height: 35px;
+}
+#rack #slots span {
+  font-weight: bold;
+}
+@media (max-width: 740px) {
+  #rack #kit {
+    gap: 4px;
+    flex-direction: column;
+  }
+  #kit :is(img, svg) {
+    display: none;
+  }
+  #kit span {
+    text-align: center;
+  }
+  #kit b {
+    font-size: 14px;
+  }
+  #kit small,
+  #slots small {
+    font-size: 10px;
+  }
+  #rack #shoot {
+    font-size: clamp(14px, 4.2vw, 20px);
+    gap: 4px;
+  }
+  #rack #slots button {
+    height: 72px;
+    font-size: 12px;
+  }
+}
+@media (max-height: 540px) {
+  #slots.open {
+    max-height: calc(100dvh - 112px);
+  }
+  #rack #slots button {
+    height: 66px;
+  }
+  #rack #shoot {
+    font-size: 16px;
+  }
+}
+#rack #moveA.chosen {
+  background: #153940;
+  color: #90f4d8;
+  border-color: #4f9a94;
+}
+#rack #moveA {
+  flex-direction: row;
+  gap: 7px;
+}
+#kit[aria-expanded='true'] {
+  border-color: var(--gold);
+}
+@media (max-width: 740px) {
+  #rack #moveA {
+    flex-direction: column;
+    gap: 3px;
+    font-size: 13px;
   }
 }

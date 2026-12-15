@@ -3,6 +3,12 @@ import { continent } from '../src/action/land'
 import assert from 'node:assert/strict'
 import {
   trace,
+  flight,
+  flightPoint,
+  bounceMs,
+  impactMs,
+  delivery,
+  norm,
   rim,
   pitAt,
   shot,
@@ -225,4 +231,55 @@ test('Seeded chipped rims and collision boundaries agree at different bearings',
     assert(!pitAt(m, shot(h.at, 0, a, 45, (1.01 * r) / reach(0))))
   }
   assert(Math.max(...radii) - Math.min(...radii) > 0.25 * h.r)
+})
+
+test('Action travel profiles change motion without changing the authoritative landing', () => {
+  const m = match(7, 0),
+    a = m.crew[2].at
+  const modes = new Set()
+  for (const id of tools.keys()) {
+    modes.add(delivery(id))
+    const path = flight(m, 2, id, 181, 33, 0.8)
+    const start = flightPoint(a, path, 0, 1.03)
+    const end = flightPoint(a, path, 1, 1.03)
+    assert(angle(norm(start), a) < 1e-6)
+    assert(angle(norm(end), trace(a, path, 1)) < 1e-6)
+    const mid = flightPoint(a, path, 0.5, 1.03)
+    assert(mid.every(Number.isFinite))
+    if (delivery(id) === 'Rocket') assert(angle(a, norm(mid)) < path.distance * 0.5)
+    if (delivery(id) === 'Throw') assert(angle(a, norm(mid)) > path.distance * 0.5)
+  }
+  assert.equal(modes.size, 5)
+})
+test('The skip and return animations finish before handing off a turn', () => {
+  for (const tool of [3, 9]) {
+    const m = match(7, 0)
+    fire(m, tool, towards(m.crew[0].at, m.crew[3].at, 0.53))
+    const play = m.last!
+    assert.equal(play.points.length, 2)
+    assert(angle(play.points[0], play.points[1]) > 0.3)
+    assert(bounceMs(play) > 0)
+    assert.equal(impactMs(play), play.flight!.duration + bounceMs(play))
+    assert(m.begins > impactMs(play))
+  }
+})
+test('India start can take all four cardinal steps and fire on the same turn', () => {
+  const m = match(7, 0)
+  assert(angle(m.crew[2].at, place(77, 21)) < 1e-6)
+  for (const heading of [0, 270, 180, 90]) {
+    const at = shot(m.crew[2].at, 0, heading, 45, 0.025 / reach(0))
+    assert(apply(m, 0, { kind: 'hop', turn: 0, unit: 2, at }, m.begins))
+  }
+  const command = {
+    kind: 'fire' as const,
+    unit: 2,
+    turn: 0,
+    tool: 0,
+    bearing: 181,
+    loft: 33,
+    power: 0.8,
+  }
+  assert(apply(m, 0, command, m.begins))
+  assert.equal(m.turn, 1)
+  assert(!apply(m, 0, command, m.begins))
 })

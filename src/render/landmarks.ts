@@ -28,7 +28,7 @@ const rust = '#bd5337',
   sand = '#e1bb75',
   stone = '#837262',
   snow = '#fff8e9'
-export function landmark(type: string) {
+export function landmark(type: string, grounded = false) {
   const k = new Kit()
   switch (type) {
     case 'paris': {
@@ -339,7 +339,13 @@ export function landmark(type: string) {
         }
       break
     case 'taj':
-      k.box('#d6a467', 0, 0.034, 0, 1.51, 0.116, 1.15)
+      if (grounded) {
+        k.box('#e2d7bf', 0, -0.053, 0, 0.91, 0.279, 0.74)
+        for (const x of [-0.62, 0.62])
+          for (const z of [-0.45, 0.45]) k.drum(snow, x, -0.025, z, 0.088, 0.255, 0.071)
+        for (const x of [-0.47, 0.47])
+          for (const z of [-0.29, 0, 0.29]) k.drum('#486637', x, 0.067, z, 0.051, 0.23, 0.015)
+      } else k.box('#d6a467', 0, 0.034, 0, 1.51, 0.116, 1.15)
       k.box(snow, 0, 0.31, 0, 0.84, 0.48, 0.68)
       for (const x of [-0.62, 0.62])
         for (const z of [-0.45, 0.45]) {

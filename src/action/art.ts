@@ -32,10 +32,68 @@ export function cargo(id: number) {
   const k = new Kit(),
     band = stripes[id] ?? gold
   if (id === 20) {
-    k.box('#b76221', 0, 0, 0, 0.79, 0.69, 0.65)
-    for (const x of [-0.26, 0.26]) k.box(gold, x, 0, 0, 0.082, 0.76, 0.71)
-    k.box(white, 0, 0, 0.34, 0.34, 0.085, 0.016)
-    k.box(white, 0, 0, 0.34, 0.085, 0.34, 0.016)
+    k.box(ink, 0, 0, 0, 0.92, 0.72, 0.56)
+    k.box('#208477', 0, 0, 0, 0.86, 0.65, 0.63)
+    k.box(ink, 0, 0.41, 0, 0.36, 0.15, 0.13)
+    for (const sign of [-1, 1]) {
+      k.box('#9bdbc3', sign * 0.39, 0, 0, 0.065, 0.69, 0.66)
+      for (const [w, h] of [
+        [0.46, 0.15],
+        [0.15, 0.46],
+      ]) {
+        k.box(white, 0, 0, sign * 0.325, w, h, 0.02)
+        k.box(white, 0, sign * 0.367, 0, w, 0.02, h)
+      }
+    }
+  } else if ([3, 4, 16].includes(id)) {
+    k.loft(
+      ink,
+      0,
+      0,
+      [
+        [-0.45, 0.17, 0.17],
+        [-0.32, 0.32, 0.32],
+        [0.09, 0.33, 0.33],
+        [0.27, 0.2, 0.2],
+      ],
+      12,
+    )
+    for (let j = 0; j < 10; j++) {
+      const a = (j * Math.PI) / 5
+      for (const y of [-0.22, -0.015, 0.15]) {
+        const r = y === 0.15 ? 0.264 : 0.31
+        k.box(
+          y === -0.015 ? band : id === 4 ? '#428bb2' : '#647068',
+          Math.sin(a) * r,
+          y,
+          Math.cos(a) * r,
+          0.178,
+          0.157,
+          0.075,
+          0,
+          a,
+        )
+      }
+    }
+    k.drum(steel, 0, 0.31, 0, 0.16, 0.17, 0.13)
+    k.box(white, 0.07, 0.415, 0, 0.42, 0.07, 0.16)
+    k.box(white, 0.32, 0.24, 0, 0.08, 0.42, 0.14, 0, 0, 0.38)
+    k.add(new T.TorusGeometry(0.117, 0.023, 6, 16), gold, -0.2, 0.35, 0.08)
+  } else if (id === 7) {
+    k.loft('#b64325', 0, 0, [
+      [-0.45, 0.21, 0.21],
+      [-0.38, 0.26, 0.26],
+      [0.12, 0.26, 0.26],
+      [0.26, 0.105, 0.105],
+      [0.46, 0.105, 0.105],
+    ])
+    k.drum(band, 0, -0.065, 0, 0.267, 0.218)
+    k.drum(ink, 0, 0.418, 0, 0.125, 0.11)
+    k.box(white, 0.167, 0.43, 0, 0.33, 0.1, 0.09, 0, 0, -0.45)
+  } else if (id === 9) {
+    k.drum(ink, 0, 0, 0, 0.51, 0.19, 0.51, 16, 0, 0.35)
+    k.drum(gold, 0, 0, 0, 0.54, 0.088, 0.54, 16, 0, 0.35)
+    k.add(new T.TorusGeometry(0.3, 0.067, 6, 18), steel, -0.04, 0.098, 0, Math.PI / 2, 0, 0.35)
   } else if ([10, 11, 15].includes(id)) {
     k.box(steel, 0, 0, 0, 0.4, 0.55, 0.31)
     k.box(band, 0, 0, 0.165, 0.22, 0.33, 0.06)
@@ -94,7 +152,6 @@ export function cargo(id: number) {
           )
       for (const g of k.parts.slice(start)) {
         if (count === 3) g.scale(0.6, 0.68, 0.6).translate((j - 1) * 0.34, j === 1 ? 0.135 : -0.1, 0)
-        g.rotateZ(-0.57)
       }
     }
   }

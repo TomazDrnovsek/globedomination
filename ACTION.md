@@ -5,29 +5,31 @@ Choose **Action** at the shared opening screen. Play against a bot, share one de
 ## Your first turn
 
 1. **Look around.** Drag the globe to rotate. Pinch or scroll to zoom. The locator switches between a close view of your squad and a wider view. The opposing roster shows health only.
-2. **Move.** Pick your squad on the globe or the roster. Click or tap land, or walk with WASD. Hover over the globe to preview travel time and blocked routes. The first step commits that squad. Travel costs time and movement. Walk around water and craters and collect gold crates.
-3. **Enter field view.** Choose a weapon from the row or open **All**. Drag anywhere on the battlefield to turn and tilt. You can also use the sliders or arrow keys. Shift increases keyboard steps to five degrees. **Map** or Escape leaves field view. Movement stays locked while aiming.
-4. **Charge.** The white dots show a sample arc at 19% power. Hold Fire or Space to see the gold arc and power bar. Release to launch. Escape cancels a charge. Wind can bend the path, and the horizon hides distant landings. Your own squads can be hit too.
+2. **Move.** Pick your squad on the globe or the roster. Click or tap land, or walk with WASD. A solid teal path marks a walk in progress. A diamond marks the destination. The first step commits that squad. Travel costs time and movement. Walk around water and craters and collect green medical kits.
+3. **Enter field view.** Open **Weapons** to pick equipment or use 1–9 and 0 for the first ten items. Press **Aim** for the squad camera. Drag on the battlefield or use A/D to turn and W/S to change elevation. The sliders and arrow keys also work. Shift increases keyboard steps to five degrees. **Back to map** or Escape leaves field view. Movement stays locked while aiming.
+4. **Charge.** The white dots show a sample arc at 19% power. Hold the central **Fire** or **Throw** button, or press and hold Space to see the gold arc and power bar. Release to launch. Escape cancels a charge. Wind can bend the path, and the horizon hides distant landings. Your own squads can be hit too.
 5. **Watch the landing.** Impacts can shove survivors into hazards or block the next route. Two deep impacts in the same crater open a shaft. A shot entering an open shaft emerges on the opposite side and arcs back to the surface. Both emergence and landing can damage nearby squads.
 
 Each turn lasts 45 seconds. Each side acts once per round. Time running out passes the turn. After 20 turns, each further turn costs every survivor 10 HP. Healing ends at sudden death. Opening the menu pauses local play. Online clocks keep running.
 
-Scouts can walk farther, mechanics collect supplies from farther away and heavies resist displacement. Orange crates restore up to 22 HP and add one charge to an item. From round two, each team has one **Boat** per match. Choose it on the map and click a different landmass in reach. The crossing uses all remaining movement. The squad automatically disembarks and may still enter field view.
+Scouts can walk farther, mechanics collect supplies from farther away and heavies resist displacement. Green medical kits restore up to 22 HP and add one charge to an item. From round two, each team has one **Boat** per match. Choose it on the map and click a different landmass in reach. The crossing uses all remaining movement. The squad automatically disembarks and may still enter field view.
 
 ## Equipment
+
+The weapon panel shows the equipped item in gold. A number prefixed by × is the remaining stock. R2 through R6 indicate unlock rounds. Thrown items follow higher arcs. Rockets accelerate and drones bank. The skip grenade and ricochet disc each show two landings.
 
 | Round | Item | Game effect |
 | --- | --- | --- |
 | 1 | Rocket | Pushes squads away. Overcharging can send it into orbit |
 | 1 | Cluster bomb | Three impacts across a line |
 | 1 | Bunker buster | Digs deep and can open a tunnel |
-| 1 | Skip bomb | Bounces forward for a second impact |
-| 1 | Cryo shell | Freezes movement on the next turn |
+| 1 | Skip grenade | Bounces forward for a second impact |
+| 1 | Cryo grenade | Freezes movement on the next turn |
 | 1 | Vacuum bomb | Pulls squads together |
 | 1 | Mine layer | Leaves a trap near the rim |
-| 1 | Incendiary | Applies two rounds of ongoing damage |
+| 1 | Fire flask | Applies two rounds of ongoing damage |
 | 1 | EMP burst | Chains to nearby squads |
-| 1 | Ricochet | Bounces back toward you |
+| 1 | Ricochet disc | Bounces back toward you |
 | 2 | Shield drone | Shields the active squad after impact |
 | 2 | Repair drone | Converts half of opposing damage to health |
 | 3 | Airburst | Four impacts around the center |
@@ -46,7 +48,7 @@ The first four items have unlimited stock. Items 5–12 start with two charges e
 - The [Armageddon manual](https://ftp.zx.net.nz/pub/archive/ftp.team17.com/pub/t17/manuals/Worms_Armageddon.pdf#page=17) separates elevation from a held power input. [Team17’s mobile guide](https://www.team17.com/news/worms-w-md-mobilize-out-now-on-apple-android) also describes camera gestures, wind, turn limits and different input styles. Action uses one consistent hold-and-release gesture for its entire inventory.
 - The [Worms 3D manual](https://oldgamesdownload.com/manual/worms-3d-windows-manual-english/) separates rotation, elevation, camera and power. [Ultimate Mayhem](https://store.steampowered.com/app/70600/Worms_Ultimate_Mayhem/) makes destruction part of the 3D playing field. Here, heading follows local north on a sphere. The same crater data controls the cutaway geometry, movement and far-side exits.
 - [Armageddon](https://store.steampowered.com/app/217200/) lists more than 55 weapons and tools. [W.M.D](https://www.team17.com/games/worms-w-m-d) lists over 80. The design decision here is to start with ten options and unlock pairs within a match. This schedule belongs to Globe Domination.
-- [Team17’s developers](https://www.gamesradar.com/annelid-antics-how-worms-made-an-art-of-refining-a-timeless-genre/) describe comedy emerging from unintended consequences. The squad can be caught by its own rebound, trigger a forgotten trap or accidentally open a shaft underneath another squad. Both game modes use the same military miniatures and map.
+- [Team17’s developers](https://www.gamesradar.com/annelid-antics-how-worms-made-an-art-of-refining-a-timeless-genre/) describe comedy emerging from unintended consequences. The squad can be caught by its own rebound, trigger a forgotten trap or accidentally open a shaft underneath another squad. Both modes share a map. Action has its own animated squad models.
 
 ## Implementation and limits
 

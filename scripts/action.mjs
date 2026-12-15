@@ -77,7 +77,9 @@ async function move(p, mobile, game) {
     await p.waitForFunction((v) => document.querySelector('#walkInfo').textContent !== v, before)
     await ready(p)
   }
+  await p.click('#kit')
   await p.click('#tool2')
+  await p.click('#shoot')
   await p.waitForSelector('#arena.field')
   await p.waitForTimeout(1100)
   await p.screenshot({ path: '/tmp/field-' + width + '.png' })
@@ -125,6 +127,7 @@ async function move(p, mobile, game) {
   await p.click('#kit')
   await p.waitForSelector('#tool19:disabled')
   await p.click('#tool2')
+  await p.click('#shoot')
   const button = await p.locator('#shoot').boundingBox()
   const pt = { x: button.x + button.width / 2, y: button.y + button.height / 2 }
   const touch = mobile ? await p.context().newCDPSession(p) : null
@@ -203,7 +206,7 @@ try {
   await ready(A)
   assert.equal(a.last().seat, 0)
   assert.deepEqual(a.last().m, b.last().m)
-  await A.click('#tool0')
+  await A.click('#shoot')
   await A.keyboard.down('Space')
   await A.waitForTimeout(970)
   assert.match(await A.innerText('#shoot'), /\d+%/)

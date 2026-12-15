@@ -1,6 +1,10 @@
 import * as T from 'three'
 import { World, reduce } from '../render/world'
-import { ll } from '../render/geo'
+import { ActionModels, ranks } from './squads'
+import { Surface } from './surface'
+import { icons, landmark } from '../render/landmarks'
+import { transform } from '../render/models'
+import { ll, unit } from '../render/geo'
 import { Field, type Aim } from './field'
 import { continent } from './land'
 import { cargo, excavation } from './art'
@@ -14,7 +18,10 @@ import {
   names,
   walkMs,
   inside,
-  trace,
+  pitAt,
+  flightPoint,
+  delivery,
+  bounceMs,
   impactMs,
   type V,
   type Match,
@@ -24,6 +31,8 @@ import { sound } from '../ui/audio'
 const vec = (p: V) => new T.Vector3(...p)
 const clamp = T.MathUtils.clamp
 export class Planet extends World {
+  override models = new ActionModels(this.scene)
+  surface = new Surface(this.earth.earth.geometry)
   override layout() {
     if (!this.playing) return super.layout()
     const { w, h } = this,
@@ -37,7 +46,7 @@ export class Planet extends World {
     return !this.playing
   }
   centerOn(p: V, zoom = this.zoom) {
-    this.seek({ ...ll(vec(p)), zoom })
+    this.seek({ ...ll(vec(p).normalize()), zoom })
   }
   soldierScreen(p: V) {
     return this.screen(scale(p, this.earth.support(vec(p))))
@@ -63,6 +72,7 @@ export class Planet extends World {
   )
   cuts = Array.from({ length: 96 }, () => new T.Vector4())
   field = new Field()
+  private clearing = { value: new T.Vector3() }
   phases = new Float32Array(96)
   cutCount = { value: 0 }
 
@@ -104,6 +114,36 @@ export class Planet extends World {
     for (const obj of [...this.objects, ...this.toys]) obj.visible = false
     this.debris.count = 0
     this.debris.frustumCulled = false
+    // Anchor the monuments to their terrain, upright along the local normal.
+    for (const [i, [type, lon, lat, size, heading]] of icons.entries()) {
+      const pack = this.minis.packs[i]
+      const v = unit(lon, lat)
+      if (type === 'taj') {
+        pack.mesh.geometry.dispose()
+        pack.mesh.geometry = landmark(type, true)
+      }
+      pack.items[0].copy(transform(v, this.surface.elevation(v) - size * 0.024, size * 0.82, heading))
+    }
+    // Clear just the small scenery under the active wedge in the field camera.
+    for (const material of [
+      this.minis.solid,
+      this.minis.regionalMat,
+      this.minis.shade,
+      this.minis.localShade,
+    ]) {
+      const prepare = material.onBeforeCompile.bind(material)
+      material.customProgramCacheKey = () => 'action-clearing'
+      material.onBeforeCompile = (shader, renderer) => {
+        prepare(shader, renderer)
+        shader.uniforms.clearing = this.clearing
+        shader.vertexShader =
+          'uniform vec3 clearing;\n' +
+          shader.vertexShader.replace(
+            '#include <project_vertex>',
+            'transformed *= smoothstep(.024, .038, distance(normalize(instanceMatrix[3].xyz), clearing));\n#include <project_vertex>',
+          )
+      }
+    }
     this.source = this.minis.packs.map((p) => p.items)
     this.original = this.source.map((items) => items.slice())
     this.reset(false)
@@ -119,9 +159,11 @@ export class Planet extends World {
     this.renderer.setSize(76, 76, false)
     const icons = this.toys.map((toy) => {
       scene.add(toy)
+      toy.rotation.z = -0.52
       toy.visible = true
       this.renderer.render(scene, c)
       const url = this.renderer.domElement.toDataURL()
+      toy.rotation.z = 0
       this.scene.add(toy)
       toy.visible = false
       return url
@@ -179,59 +221,101 @@ export class Planet extends World {
     ctx.lineWidth = width
     ctx.stroke()
   }
-  route(from: V, to: V, label: string, valid: boolean) {
-    const c = this.ctx
-    const d = angle(from, to)
-    const color = valid ? '#ffda80' : '#ff8870'
+  private route(from: V, to: V) {
+    const c = this.ctx,
+      d = angle(from, to)
+    const q = this.screen(to)
+    if (q.z <= 0) return
     c.save()
-    c.strokeStyle = color
-    c.lineWidth = 2
-    c.setLineDash([5, 4])
     c.beginPath()
-    for (let i = 0; i <= 40; i++) {
-      const p = this.screen(towards(from, to, (d * i) / 40))
+    for (let i = 0; i <= 36; i++) {
+      const p = this.screen(towards(from, to, (d * i) / 36))
       if (p.z > 0) c.lineTo(p.x, p.y)
     }
+    c.strokeStyle = '#083743ce'
+    c.lineWidth = 6
     c.stroke()
-    const q = this.screen(to)
-    if (q.z > 0) {
-      c.setLineDash([])
-      c.beginPath()
-      c.arc(q.x, q.y, 7, 0, Math.PI * 2)
-      c.stroke()
-      c.fillStyle = '#061820ed'
-      c.font = '700 15px "Barlow Condensed"'
-      const width = c.measureText(label).width + 18
-      const x = clamp(q.x - width / 2, 4, this.w - width - 4)
-      c.fillRect(x, q.y - 41, width, 24)
-      c.fillStyle = color
-      c.fillText(label, x + 9, q.y - 24)
-    }
+    c.strokeStyle = '#7dffdf'
+    c.lineWidth = 3
+    c.stroke()
+    c.translate(q.x, q.y)
+    c.rotate(Math.PI / 4)
+    c.fillStyle = '#073344'
+    c.fillRect(-6, -6, 12, 12)
+    c.strokeRect(-6, -6, 12, 12)
     c.restore()
   }
-  walkGuide(from: V, range: number) {
-    this.ctx.save()
-    this.ctx.setLineDash([6, 6])
-    this.ring(from, range, '#fffed69e')
-    this.ctx.restore()
-  }
-  private replay(play: Play, f: number) {
+  private replay(play: Play, age: number) {
     const flight = play.flight!
-    const ctx = this.ctx
-    let p = play.from
-    const steps = clamp(Math.round((flight.distance * this.r) / 12), 12, 480)
-    for (let i = 0; i <= steps; i++) {
-      const u = f - Math.min(0.25, 1.3 / flight.distance) * (1 - i / steps)
-      if (u < 0) continue
-      p = scale(trace(play.from, flight, u), 1.012 + 0.036 * (1 - u) + 4 * flight.height * u * (1 - u))
-      const q = this.screen(p)
-      if (q.z < 0 && Math.hypot(q.x - this.cx, q.y - this.cy) < this.r) continue
-      ctx.fillStyle = '#ffcc6d'
-      ctx.beginPath()
-      ctx.arc(q.x, q.y, 0.6 + (2.6 * i) / steps, 0, Math.PI * 2)
-      ctx.fill()
+    const mode = delivery(play.tool)
+    const size = clamp(39 / this.r, 0.019, 0.16)
+    const toy = this.toys[play.tool]
+    const start = this.earth.support(vec(play.from)) + 0.011
+    const ms = age * 1000
+    const position = (time: number) => {
+      const extra = time - flight.duration
+      if (extra <= 0)
+        return vec(flightPoint(play.from, flight, clamp(time / flight.duration, 0, 1), start))
+      if (play.exit && play.emergence) {
+        if (extra < 770) return vec(play.to).lerp(vec(play.emergence), extra / 770)
+        const u = clamp((extra - 770) / 1000, 0, 1)
+        return vec(
+          towards(play.emergence, play.exit, angle(play.emergence, play.exit) * u),
+        ).multiplyScalar(1.015 + 0.8 * u * (1 - u))
+      }
+      if (bounceMs(play)) {
+        const u = clamp(extra / bounceMs(play), 0, 1)
+        return vec(towards(play.to, play.points[1], angle(play.to, play.points[1]) * u)).multiplyScalar(
+          1.012 + 0.38 * u * (1 - u),
+        )
+      }
+      return vec(play.to).multiplyScalar(1.012)
     }
-    return p
+    const p = position(ms)
+    const dir = position(ms + 3)
+      .sub(position(ms - 3))
+      .normalize()
+    toy.visible = true
+    toy.position.copy(p)
+    toy.scale.setScalar(size)
+    const up = new T.Vector3(0, 1, 0)
+    if (mode === 'Rocket' || mode === 'Shell') {
+      toy.quaternion.setFromUnitVectors(up, dir)
+      if (mode === 'Rocket') {
+        const trail = p.clone().addScaledVector(dir, -size * 0.37)
+        const flicker = reduce ? 1 : 1 + 0.16 * Math.sin(ms * 0.069)
+        for (let i = 0; i < 8; i++) {
+          this.fx.light.add(
+            trail,
+            size * (0.54 - i * 0.048) * flicker,
+            i < 3 ? 0xfff4b0 : 0xff7532,
+            1 - i * 0.09,
+          )
+          trail.addScaledVector(dir, -size * 0.084 * flicker)
+        }
+        for (let i = 1; i <= 16; i++) {
+          if (ms < i * 16) break
+          const v = position(ms - i * 16).addScaledVector(dir, -size * 0.53)
+          this.fx.haze.add(v, size * (0.22 + i * 0.035), 0xe2e1d6, 0.55 * (1 - i / 17), 1)
+        }
+      }
+    } else if (mode === 'Drone') {
+      const right = new T.Vector3().crossVectors(dir, p).normalize()
+      toy.quaternion.setFromRotationMatrix(
+        new T.Matrix4().makeBasis(right, dir, right.clone().cross(dir)),
+      )
+      toy.rotateY(0.14 * Math.sin(age * 5))
+      this.fx.light.add(p, size * 0.72, 0x55ffff, 0.72)
+    } else {
+      toy.quaternion.copy(this.camera.quaternion)
+      if (mode === 'Throw' && play.tool !== 9) toy.rotateX(age * 6).rotateZ(0.5)
+      else toy.rotateX(0.44).rotateY(age * 4)
+    }
+    if (ms > flight.duration && bounceMs(play)) {
+      const u = (ms - flight.duration) / bounceMs(play)
+      this.ring(play.to, 0.12 * Math.sqrt(u), '#ffd57d', 3)
+      this.fx.fire(vec(play.to), 1 - u, 0)
+    }
   }
   private explode(p: V, f: number, big: boolean) {
     const tmp = new T.Object3D(),
@@ -278,6 +362,10 @@ export class Planet extends World {
     previous?: Match,
     aim?: Aim,
   ) {
+    this.models.charge.value = 0
+    this.models.activeSide.value = -1
+    if (aim) this.clearing.value.fromArray(m.crew[selected].at)
+    else this.clearing.value.setScalar(0)
     if (this.menu) return this.update(dt, undefined, 0)
     if (aim) {
       this.setHoles(m)
@@ -305,12 +393,15 @@ export class Planet extends World {
           this.centerOn(age < duration - 0.65 ? play.from : play.to, 0.94)
         } else
           this.centerOn(
-            trace(play.from, play.flight, clamp(age / duration, 0, 1)),
+            flightPoint(play.from, play.flight, clamp(age / duration, 0, 1), 1),
             Math.min(this.zoom, 1.34),
           )
       } else {
         this.follow = play
-        this.centerOn(play.exit ?? play.to, play.opened ? 1.95 : 1.55)
+        this.centerOn(
+          play.exit ?? (bounceMs(play) ? play.points[1] : play.to),
+          play.opened ? 1.95 : 1.55,
+        )
       }
     }
     if (play?.kind === 'hop' && age < end && this.zoom > 1.5 && !reduce) {
@@ -329,13 +420,15 @@ export class Planet extends World {
           v = vec(p)
         if (!obj || v.dot(c.position) < 0) continue
         obj.visible = true
-        const size = clamp(23 / this.r, 0.014, 0.078)
+        const size = id < 6 ? clamp(36 / this.r, 0.018, 0.112) : clamp(23 / this.r, 0.014, 0.078)
         obj.position.copy(v).multiplyScalar(this.earth.support(v) + size * 0.5)
         obj.quaternion.copy(c.quaternion)
         obj.rotateY(0.38 + 0.25 * Math.sin(this.clock * 2))
         obj.scale.setScalar(size)
         this.fx.stamp(v, size * 0.6, this.earth.support(v))
       }
+      const labels: { x: number; y: number }[] = []
+      const centers = data.crew.map((g) => this.soldierScreen(g.at))
       for (const [i, g] of data.crew.entries()) {
         if (!g.hp) continue
         let p = g.at,
@@ -343,9 +436,8 @@ export class Planet extends World {
           walking = false
         if (play?.kind === 'hop' && play.unit === i && age < end) {
           walking = true
-          if (i === selected)
-            this.route(play.from, play.to, play.ferry ? 'Land here' : 'Destination', true)
           p = towards(play.from, play.to, angle(play.from, play.to) * clamp(age / end, 0, 1))
+          if (i === selected) this.route(p, play.to)
         } else if (previous && play?.damage[i] && boom >= 0 && boom < 0.67) {
           const f = 1 - (1 - boom / 0.67) ** 2,
             a = previous.crew[i].at
@@ -357,7 +449,7 @@ export class Planet extends World {
         const a = this.screen(scale(p, ground + rise))
         if (a.z < 0) continue
         const afloat = walking && play?.ferry && !continent(p)
-        const s = clamp((i === selected ? 52 : 42) / this.r, 0.032, 0.123)
+        const s = clamp((i === selected ? 40 : 34) / this.r, 0.024, 0.091)
         const facing =
           walking && play
             ? bearingTo(play.from, play.to)
@@ -366,16 +458,28 @@ export class Planet extends World {
               : side(i)
                 ? 195
                 : 165
-        this.models.put(
-          afloat ? 'ship' : 'squad',
-          side(i),
-          v,
-          afloat ? 1.006 : ground + rise,
-          s,
-          Math.PI - (facing * Math.PI) / 180,
-          afloat ? 0.18 : 0.61,
-          walking,
-        )
+        const yaw = Math.PI - (facing * Math.PI) / 180
+        if (afloat) this.models.put('ship', side(i), v, 1.006, s, yaw, 0.18, walking)
+        else {
+          const base = transform(v, 1, s, yaw).clone()
+          for (const [j, rank] of ranks.entries()) {
+            const foot = new T.Vector3([0, -0.51, 0.51][j], 0, [0.4, -0.31, -0.23][j])
+              .applyMatrix4(base)
+              .normalize()
+            if (!continent(foot.toArray()) || pitAt(data, foot.toArray())) foot.lerp(v, 0.65).normalize()
+            const z = 1 + (this.surface.elevation(foot) - 1) * this.earth.uniforms.relief.value
+            this.models.put(
+              rank,
+              side(i),
+              foot,
+              z + rise + 0.002,
+              s * 0.8,
+              yaw + [0, 0.24, -0.24][j],
+              0.48,
+              walking,
+            )
+          }
+        }
         this.fx.stamp(v, s * 1.1, ground - 0.003, side(i) ? 0x96281d : 0x225d72)
         this.fx.light.add(
           v.clone().multiplyScalar(ground),
@@ -391,8 +495,24 @@ export class Planet extends World {
           i === selected ? 3 : 1.5,
         )
         ctx.save()
-        const x = a.x,
-          y = a.y + Math.max(26, 0.96 * s * this.r + 6)
+        const x = a.x
+        const gap = Math.max(28, s * this.r + 13)
+        const offsets = [gap, -gap, gap + 25, -gap - 25, gap + 50, -gap - 50]
+        const y =
+          a.y +
+          (offsets.find(
+            (d) =>
+              !labels.some((q) => Math.abs(x - q.x) < 73 && Math.abs(a.y + d - q.y) < 24) &&
+              !centers.some(
+                (q, k) =>
+                  k !== i &&
+                  data.crew[k].hp &&
+                  q.z > 0 &&
+                  Math.abs(q.x - x) < 50 &&
+                  Math.abs(a.y + d - q.y) < 31,
+              ),
+          ) ?? gap)
+        labels.push({ x, y })
         const tag = names[i] + '  ' + g.hp
         ctx.font = '700 14px "Barlow Condensed"'
         ctx.textAlign = 'center'
@@ -406,24 +526,7 @@ export class Planet extends World {
       }
       if (play && flying) {
         if (boom < 0) {
-          const f = clamp(age / duration, 0, 1)
-          const p = this.replay(play, f)
-          const toy = this.toys[play.tool]
-          toy.visible = true
-          toy.position.fromArray(p)
-          toy.quaternion.copy(c.quaternion)
-          toy.rotateZ(age * 7)
-          toy.scale.setScalar(clamp(38 / this.r, 0.022, 0.15))
-          if (play.exit && play.emergence && age >= duration) {
-            const u = age - duration
-            if (u < 0.77) toy.position.lerpVectors(vec(play.to), vec(play.emergence), u / 0.77)
-            else {
-              const t = u - 0.77
-              toy.position
-                .copy(vec(towards(play.emergence, play.exit, angle(play.emergence, play.exit) * t)))
-                .multiplyScalar(1.015 + 0.8 * t * (1 - t))
-            }
-          }
+          this.replay(play, age)
         } else if (boom < 1.07) {
           const big = play.tool === 19 || play.opened
           if (this.impact !== play) {
@@ -431,7 +534,7 @@ export class Planet extends World {
             this.shake = big ? 10 : 5
             sound(big ? 'blast' : 'hit')
           }
-          const point = play.exit ?? play.to
+          const point = play.exit ?? (bounceMs(play) ? play.points[1] : play.to)
           this.fx.flash.set(...point, 1.4 * Math.max(0, 1 - boom * 4))
           this.explode(point, boom / 1.07, big)
           ctx.save()
