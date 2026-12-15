@@ -65,27 +65,15 @@ canvas {
   flex-direction: column;
   align-items: flex-start;
   pointer-events: none;
-  --title: min(7.51vw, 12.95vh);
-  --buttons: min(28vw, 43vh, 404px);
+  --buttons: min(30vw, 48vh, 440px);
 }
-#brand img {
-  width: calc(var(--title) * 1.32);
-  height: auto;
-  margin-bottom: calc(var(--title) * 0.17);
-}
+/* The heading provides the accessible name and the exact shader bounds. */
 h1 {
-  font:
-    400 var(--title)/1.045 Anton,
-    sans-serif;
-  letter-spacing: -0.025em;
-  text-transform: uppercase;
-  margin: 0 0 0 -0.022em;
-  color: var(--paper);
-  filter: drop-shadow(0 5px 0 #02090c4a);
-  mask-image: url('/wear.svg');
-}
-h1 span {
-  font-size: 0.985em;
+  width: min(33.1vw, 55vh);
+  aspect-ratio: 500 / 180;
+  margin: 0;
+  color: transparent;
+  font-size: 0;
 }
 .caption,
 .text,
@@ -101,7 +89,8 @@ small,
   text-transform: uppercase;
 }
 .caption {
-  margin-top: calc(var(--title) * 0.22);
+  width: 100%;
+  margin-top: min(1.7vw, 3.2vh);
   display: flex;
   gap: 0.92em;
   align-items: center;
@@ -112,16 +101,19 @@ small,
   color: var(--red);
   font-size: 0.8em;
 }
+.caption i:last-child {
+  transform: scaleX(-1);
+}
 .caption i {
-  width: 1.55em;
-  background: var(--red);
+  flex: 1;
+  background: linear-gradient(90deg, transparent, var(--red));
   height: 2px;
 }
 #lobby {
-  margin-top: calc(var(--title) * 0.48);
+  margin-top: min(2.4vw, 4.2vh);
   width: var(--buttons);
   display: grid;
-  gap: 12px;
+  gap: 8px;
   pointer-events: auto;
 }
 button {
@@ -341,10 +333,9 @@ button:disabled {
   #menu {
     inset: 0;
     transform: none;
-    --title: min(14vw, 6.65vh);
     align-items: center;
     justify-content: space-between;
-    padding: calc(var(--top) + 10px) 0 var(--bot);
+    padding: max(6.6vh, calc(var(--top) + 12px)) 0 var(--bot);
   }
   #brand {
     display: flex;
@@ -352,12 +343,8 @@ button:disabled {
     align-items: center;
     text-align: center;
   }
-  #brand img {
-    width: calc(var(--title) * 1.36);
-    margin-bottom: 1vh;
-  }
   h1 {
-    line-height: 1.03;
+    width: min(79vw, 39vh);
   }
   .caption {
     font-size: 10px;
@@ -382,11 +369,15 @@ button:disabled {
     display: none;
   }
   #tools {
-    right: 12px;
-    top: var(--top);
-    gap: 3px;
+    top: auto;
+    bottom: var(--bot);
+    right: 7vw;
+    left: 7vw;
+    justify-content: space-between;
+    pointer-events: none;
   }
   #tools button {
+    pointer-events: auto;
     border: 0;
     background: transparent;
   }
@@ -395,15 +386,13 @@ button:disabled {
   }
 }
 @media (max-height: 610px) and (orientation: landscape) {
+  h1 {
+    width: min(34vw, 63vh);
+  }
   #menu {
-    --title: min(7.6vw, 12vh);
     --buttons: clamp(225px, 32vw, 340px);
     left: 6vw;
     top: 51%;
-  }
-  #brand img {
-    width: 74px;
-    margin-bottom: 4px;
   }
   #lobby {
     margin-top: 4vh;
@@ -865,25 +854,22 @@ footer button:first-child {
   }
 }
 
-body:not(.playing) #menu:before {
-  content: '';
-  position: absolute;
-  inset: -14% -24%;
-  background: radial-gradient(closest-side, #040c11d1, transparent);
-  z-index: -1;
-  pointer-events: none;
-}
-
 @media (max-height: 700px) and (orientation: portrait) {
   #menu {
-    --title: min(12vw, 6.1vh);
-    padding-top: var(--top);
-  }
-  #brand img {
-    height: 3.1vh;
+    padding-top: max(5.8vh, var(--top));
   }
   .caption {
     font-size: 9px;
+  }
+}
+@media (max-height: 610px) and (orientation: portrait) {
+  #menu .caption {
+    display: none;
+  }
+  #menu #campaign {
+    font-size: 10px;
+    padding: 0 9px;
+    gap: 6px;
   }
 }
 @media (min-width: 761px) and (max-width: 1100px) {
@@ -940,28 +926,6 @@ body:not(.playing) #menu:before {
   }
 }
 
-/* Opening title. The globe stays interactive during the reveal. */
-#brand img {
-  width: calc(var(--title) * 0.8);
-  margin: 0 0 0.45rem -0.06em;
-  display: block;
-}
-h1 {
-  filter: drop-shadow(0 3px #495866) drop-shadow(0 8px 13px #0009);
-  overflow: visible;
-}
-h1 span {
-  display: block;
-  width: max-content;
-  background: linear-gradient(174deg, #fffefa 8%, #f8f2de 47%, #c2cac5 90%);
-  background-clip: text;
-  color: transparent;
-  transform-origin: 20% center;
-}
-#lobby {
-  margin-top: calc(var(--title) * 0.3);
-  gap: 8px;
-}
 #campaign {
   font: 500 clamp(10px, 1vw, 13px) var(--mono);
   letter-spacing: 0.045em;
@@ -1002,68 +966,16 @@ h1 span {
   font-size: 18px;
 }
 @media (prefers-reduced-motion: no-preference) {
-  body:not(.playing) #brand img {
-    animation: mark 1040ms cubic-bezier(0.16, 0.88, 0.18, 1) both;
-  }
-  body:not(.playing) h1 span {
-    animation: imprint 850ms cubic-bezier(0.18, 0.88, 0.23, 1) both;
-  }
-  body:not(.playing) h1 span + span {
-    animation-delay: 145ms;
-  }
-  body:not(.playing) h1:after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(110deg, transparent 37%, #fff5ce80 49%, transparent 61%);
-    mix-blend-mode: overlay;
-    transform: translateX(-150%);
-    animation: sweep 1.15s 0.41s ease-in both;
-    pointer-events: none;
-  }
   body:not(.playing) .caption {
     animation: reveal 0.56s 0.22s both;
   }
   body:not(.playing) #lobby {
     animation: reveal 0.5s 0.12s both;
   }
-  @keyframes mark {
-    from {
-      transform: scale(1.43) rotate(-23deg);
-      opacity: 0;
-    }
-    to {
-      opacity: 1;
-      transform: none;
-    }
-  }
-  @keyframes imprint {
-    0% {
-      opacity: 0;
-      transform: perspective(12em) translateZ(2.4em) translateY(0.18em);
-      letter-spacing: 0.065em;
-    }
-    64% {
-      opacity: 1;
-      transform: scale(0.993);
-    }
-    100% {
-      opacity: 1;
-      transform: none;
-    }
-  }
   @keyframes reveal {
     from {
       opacity: 0;
       transform: translateY(7px);
-    }
-  }
-  @keyframes sweep {
-    from {
-      transform: translateX(-150%);
-    }
-    to {
-      transform: translateX(160%);
     }
   }
 }
@@ -1318,14 +1230,6 @@ h1 span {
   }
 }
 @media (max-width: 739px) and (orientation: portrait) {
-  #menu {
-    --title: min(12.5vw, 5.75vh);
-  }
-  #brand img {
-    height: 5.5vh;
-    width: auto;
-    margin-bottom: 0.3vh;
-  }
   #lobby {
     margin: 0;
     gap: 5px;
@@ -1335,12 +1239,6 @@ h1 span {
   }
 }
 @media (max-height: 650px) and (orientation: landscape) {
-  #brand img {
-    width: 8vh;
-  }
-  #menu {
-    --title: min(7vw, 10.4vh);
-  }
   #lobby {
     gap: 4px;
     margin-top: 2vh;
@@ -1381,11 +1279,11 @@ h1 span {
   }
 }
 @media (max-height: 410px) and (orientation: landscape) {
-  #menu {
-    --title: 9.6vh;
+  h1 {
+    width: min(34vw, 64vh);
   }
-  #brand img {
-    display: none;
+  .caption {
+    margin-top: 1.85vh;
   }
   #lobby {
     gap: 0;

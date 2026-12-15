@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { Wordmark } from './wordmark'
 import { makeEarth } from './earth'
 import { Miniatures } from './miniatures'
 import { Models } from './models'
@@ -30,6 +31,7 @@ export class World {
   fx = new Effects(this.scene)
   minis: Miniatures
   models: Models
+  mark: Wordmark
   w = 0
   h = 0
   cx = 0
@@ -72,6 +74,7 @@ export class World {
   constructor(public earth: Awaited<ReturnType<typeof makeEarth>>) {
     this.scene.add(earth.earth, this.light, new T.HemisphereLight(0xfff9f1, 0x8292bb, 1.67))
     this.models = new Models(this.scene)
+    this.mark = new Wordmark(this.scene, earth.uniforms.grid.value)
     this.minis = new Miniatures(this.scene, earth.geo, earth.peaks)
     this.renderer.setClearColor(0, 0)
     this.resize()
@@ -92,6 +95,7 @@ export class World {
     this.h = innerHeight
     this.dpr = Math.min(devicePixelRatio, 2)
     const { w, h, dpr } = this
+    this.mark.resize()
     this.renderer.setPixelRatio(dpr)
     this.renderer.setSize(w, h, false)
     for (const canvas of [this.hud, this.sky]) {
@@ -121,6 +125,7 @@ export class World {
   reset(playing: boolean) {
     this.opening = false
     this.playing = playing
+    this.mark.reset(playing)
     if (playing) this.frameFront()
     this.lastEvent = 0
     this.scars = []
@@ -319,6 +324,7 @@ export class World {
     fx.begin(this.clock)
     models.begin(this.clock)
     if (!g) {
+      this.mark.update(dt)
       const scale = this.minis.zoom.value
       for (let i = 0; i < demo.length; i++) {
         const p = demo[i]
