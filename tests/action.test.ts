@@ -283,3 +283,47 @@ test('India start can take all four cardinal steps and fire on the same turn', (
   assert.equal(m.turn, 1)
   assert(!apply(m, 0, command, m.begins))
 })
+
+test('Collection reports actual repair, including full HP and sudden death', () => {
+  for (const [hp, turn, delta] of [
+    [97, 0, 3],
+    [100, 0, 0],
+    [40, 20, 0],
+  ]) {
+    const m = match(75, 0)
+    m.crew[0].hp = hp
+    m.turn = turn
+    const { at, item } = m.drops[0]
+    assert(apply(m, 0, { kind: 'hop', turn, unit: 0, at }, 0))
+    assert.deepEqual(m.last!.pickup, { hp: delta, items: [item] })
+    assert.equal(m.crew[0].hp, hp + delta)
+  }
+})
+test('Drone drops finish before the next player gets control', () => {
+  for (const id of [10, 11, 15]) {
+    const m = match(7, 0)
+    m.turn = 10
+    fire(m, id, towards(m.crew[0].at, m.crew[3].at, 0.4))
+    const p = m.last!
+    assert.equal(impactMs(p) - p.flight!.duration, 760)
+    assert.equal(m.begins, impactMs(p) + 1220)
+    assert.equal(p.points.length, id === 15 ? 3 : 1)
+  }
+})
+test('Landing preview excludes home, water and routes obstructed by a crater', async () => {
+  const { fillLandings } = await import('../src/action/land')
+  const { clearRoutes } = await import('../src/action/landing')
+  const from = place(2, 49)
+  const mask = new Uint8Array(4096 * 2048)
+  fillLandings(continent(from), mask)
+  const cell = (lon: number, lat: number) =>
+    mask[Math.floor(1024 + (lat * 2048) / 180) * 4096 + Math.floor(2048 + (lon * 2048) / 180)]
+  assert.equal(cell(2, 49), 0)
+  assert.equal(cell(-35, 42), 0)
+  assert.equal(cell(0, 52), 255)
+  const center = shot(from, 0, 90, 45, 0.4 / reach(0))
+  const stop = clearRoutes(from, [{ at: center, r: 0.1, through: false, deep: false }])
+  assert(stop[stop.length / 4] > Math.cos(0.4))
+  assert(stop[stop.length / 4] < Math.cos(0.2))
+  assert.equal(stop[0], -1)
+})

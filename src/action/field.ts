@@ -1,10 +1,11 @@
 import * as T from 'three'
+import { squadLabel } from './labels'
 import { ranks } from './squads'
 import { continent } from './land'
 import { pitAt } from './rules'
 import { reduce } from '../render/world'
 import type { Planet } from './planet'
-import { bearingTo, flight, flightPoint, shot, side, names, type Match, type V } from './rules'
+import { bearingTo, flight, flightPoint, shot, side, type Match, type V } from './rules'
 const vec = (v: V) => new T.Vector3(...v)
 export type Aim = { tool: number; loft: number; power: number }
 export class Field {
@@ -117,15 +118,7 @@ export class Field {
       if (i === id || v.angleTo(sub) > horizon) continue
       const screen = project(v.clone().multiplyScalar(z + s * 1.25))
       if (!screen) continue
-      ctx.save()
-      ctx.font = 'bold 15px "Barlow Condensed"'
-      ctx.textAlign = 'center'
-      ctx.fillStyle = '#061820eb'
-      ctx.fillRect(screen.x - 39, screen.y - 21, 78, 22)
-      ctx.fillStyle = side(i) ? '#ff755f' : '#fcf3cf'
-      ctx.fillText(names[i] + '  ' + g.hp, screen.x, screen.y - 5)
-      ctx.fillRect(screen.x - 39, screen.y, (78 * g.hp) / 100, 3)
-      ctx.restore()
+      squadLabel(ctx, screen.x, screen.y - 14, i, g.hp, w.mobile || h < 540)
     }
     for (const obj of [...w.toys, ...w.objects]) obj.visible = false
     w.debris.count = 0
@@ -134,7 +127,7 @@ export class Field {
         o = w.objects[i < m.drops.length ? i : i - m.drops.length + 6]
       if (!o || v.angleTo(sub) > horizon) continue
       o.visible = true
-      const size = i < m.drops.length ? 0.021 : 0.014
+      const size = i < m.drops.length ? 0.026 : 0.014
       o.position.copy(v).multiplyScalar(ground(v) + size * 0.37)
       o.scale.setScalar(size)
       const face = c.position.clone().sub(o.position).projectOnPlane(v).normalize()
@@ -192,20 +185,5 @@ export class Field {
       }
     }
     ctx.restore()
-    if (aim.power) {
-      const size = Math.min(210, width * 0.45)
-      const y = h - (h < 540 ? 122 : 187)
-      const x = (width - size) / 2
-      ctx.fillStyle = '#061820eb'
-      ctx.fillRect(x - 4, y - 4, size + 8, 15)
-      ctx.fillStyle = '#34505e'
-      ctx.fillRect(x, y, size, 7)
-      ctx.fillStyle = '#ffcb6e'
-      ctx.fillRect(x, y, size * aim.power, 7)
-      if (aim.tool === 0 || aim.tool === 19) {
-        ctx.fillStyle = '#ed6245'
-        ctx.fillRect(x + size * 0.85, y, Math.max(2, size * (aim.power - 0.85)), 7)
-      }
-    }
   }
 }

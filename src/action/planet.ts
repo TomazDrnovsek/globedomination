@@ -5,7 +5,10 @@ import { Surface } from './surface'
 import { icons, landmark } from '../render/landmarks'
 import { transform } from '../render/models'
 import { ll, unit } from '../render/geo'
+import { squadLabel } from './labels'
 import { Field, type Aim } from './field'
+import { ActionEffects } from './effects'
+import { Landing } from './landing'
 import { continent } from './land'
 import { cargo, excavation } from './art'
 import {
@@ -15,7 +18,6 @@ import {
   towards,
   side,
   tools,
-  names,
   walkMs,
   inside,
   pitAt,
@@ -72,6 +74,9 @@ export class Planet extends World {
   )
   cuts = Array.from({ length: 96 }, () => new T.Vector4())
   field = new Field()
+  private landing: Landing
+  private actionFx = new ActionEffects(this.scene, this.fx)
+  private pulse = this.ring.bind(this)
   private clearing = { value: new T.Vector3() }
   phases = new Float32Array(96)
   cutCount = { value: 0 }
@@ -110,6 +115,7 @@ export class Planet extends World {
         } vec3 n=normalize`,
       )
 
+    this.landing = new Landing(mat)
     this.scene.add(this.pits, this.debris, ...this.objects, ...this.toys)
     for (const obj of [...this.objects, ...this.toys]) obj.visible = false
     this.debris.count = 0
@@ -221,6 +227,70 @@ export class Planet extends World {
     ctx.lineWidth = width
     ctx.stroke()
   }
+  private crates: { x: number; y: number; r: number; at: V }[] = []
+  pickCrate(x: number, y: number) {
+    return this.crates.find((c) => Math.abs(x - c.x) < c.r && Math.abs(y - c.y) < c.r * 0.9)?.at
+  }
+  reward?: { at: V; start: number; text: string; played: boolean }
+  collect(play: Play) {
+    if (!play.pickup) return
+    const { hp, items } = play.pickup
+    const text = [...(hp ? ['+' + hp + ' HP'] : []), ...items.map((i) => '+1 ' + tools[i].name)].join(
+      ' · ',
+    )
+    this.reward = {
+      at: play.to,
+      start: play.at + walkMs(play.from, play.to, play.ferry),
+      text,
+      played: false,
+    }
+  }
+  private drawReward(now: number) {
+    const reward = this.reward
+    if (!reward || now < reward.start) return
+    const f = (now - reward.start) / 1650
+    if (f >= 1) {
+      this.reward = undefined
+      return
+    }
+    if (!reward.played) {
+      sound('claim')
+      reward.played = true
+    }
+    const { x, y, z } = this.soldierScreen(reward.at)
+    if (z <= 0) return
+    const ctx = this.ctx
+    ctx.save()
+    ctx.globalAlpha = Math.min(1, 4 * (1 - f))
+    if (!reduce) {
+      this.ring(reward.at, 0.04 + 0.18 * Math.sqrt(f), '#87ffc3', 3 * (1 - f))
+      ctx.fillStyle = '#73ffad'
+      for (let j = 0; j < 9; j++) {
+        const a = j * 2.4,
+          r = 22 + 55 * Math.sqrt(f),
+          w = 4 * (1 - f)
+        const px = x + r * Math.cos(a),
+          py = y + r * 0.68 * Math.sin(a) - f * 50
+        ctx.fillRect(px - w, py - w * 3, 2 * w, 6 * w)
+        ctx.fillRect(px - w * 3, py - w, 6 * w, 2 * w)
+      }
+    }
+    ctx.font = '700 18px "Barlow Condensed"'
+    ctx.textAlign = 'center'
+    const w = ctx.measureText(reward.text).width + 24
+    const left = clamp(x, w / 2 + 6, this.w - w / 2 - 6)
+    const top = clamp(
+      y - 94 - (reduce ? 0 : 24 * f),
+      this.h < 540 ? 82 : 140,
+      this.h - (this.h < 540 ? 144 : 210),
+    )
+    ctx.fillStyle = '#063c32'
+    ctx.fillRect(left - w / 2, top, w, 30)
+    ctx.fillStyle = '#88ffb8'
+    ctx.fillRect(left - w / 2, top, w, 2)
+    ctx.fillText(reward.text, left, top + 21)
+    ctx.restore()
+  }
   private route(from: V, to: V) {
     const c = this.ctx,
       d = angle(from, to)
@@ -279,20 +349,20 @@ export class Planet extends World {
     toy.position.copy(p)
     toy.scale.setScalar(size)
     const up = new T.Vector3(0, 1, 0)
+    if (!play.exit && [1, 12, 17].includes(play.tool) && ms > flight.duration * 0.61) {
+      toy.visible = false
+      this.actionFx.split(
+        play,
+        position(flight.duration * 0.61),
+        (ms / flight.duration - 0.61) / 0.39,
+        size,
+      )
+      return
+    }
     if (mode === 'Rocket' || mode === 'Shell') {
       toy.quaternion.setFromUnitVectors(up, dir)
       if (mode === 'Rocket') {
-        const trail = p.clone().addScaledVector(dir, -size * 0.37)
-        const flicker = reduce ? 1 : 1 + 0.16 * Math.sin(ms * 0.069)
-        for (let i = 0; i < 8; i++) {
-          this.fx.light.add(
-            trail,
-            size * (0.54 - i * 0.048) * flicker,
-            i < 3 ? 0xfff4b0 : 0xff7532,
-            1 - i * 0.09,
-          )
-          trail.addScaledVector(dir, -size * 0.084 * flicker)
-        }
+        this.actionFx.exhaust(toy, play.tool, ms)
         for (let i = 1; i <= 16; i++) {
           if (ms < i * 16) break
           const v = position(ms - i * 16).addScaledVector(dir, -size * 0.53)
@@ -300,12 +370,8 @@ export class Planet extends World {
         }
       }
     } else if (mode === 'Drone') {
-      const right = new T.Vector3().crossVectors(dir, p).normalize()
-      toy.quaternion.setFromRotationMatrix(
-        new T.Matrix4().makeBasis(right, dir, right.clone().cross(dir)),
-      )
-      toy.rotateY(0.14 * Math.sin(age * 5))
-      this.fx.light.add(p, size * 0.72, 0x55ffff, 0.72)
+      if (!play.exit) this.actionFx.drone(play, toy, ms, size, this.pulse)
+      else toy.quaternion.setFromUnitVectors(up, dir)
     } else {
       toy.quaternion.copy(this.camera.quaternion)
       if (mode === 'Throw' && play.tool !== 9) toy.rotateX(age * 6).rotateZ(0.5)
@@ -361,7 +427,10 @@ export class Planet extends World {
     bearing: number,
     previous?: Match,
     aim?: Aim,
+    ferry = false,
   ) {
+    this.actionFx.reset()
+    this.landing.update(m, selected, now, ferry)
     this.models.charge.value = 0
     this.models.activeSide.value = -1
     if (aim) this.clearing.value.fromArray(m.crew[selected].at)
@@ -411,6 +480,7 @@ export class Planet extends World {
       const { camera: c, ctx } = this
       for (const x of [...this.toys, ...this.objects]) x.visible = false
       this.debris.count = 0
+      this.crates.length = 0
       const cargoes = [
         ...data.drops.map((d, i) => ({ p: d.at, id: i })),
         ...data.traps.map((p, i) => ({ p, id: i + 6 })),
@@ -418,12 +488,36 @@ export class Planet extends World {
       for (const { p, id } of cargoes) {
         const obj = this.objects[id],
           v = vec(p)
-        if (!obj || v.dot(c.position) < 0) continue
+        if (!obj || v.dot(c.position) < 0 || (id < 6 && (ferry || (flying && boom < 0)))) continue
         obj.visible = true
-        const size = id < 6 ? clamp(36 / this.r, 0.018, 0.112) : clamp(23 / this.r, 0.014, 0.078)
-        obj.position.copy(v).multiplyScalar(this.earth.support(v) + size * 0.5)
+        const size = id < 6 ? clamp(43 / this.r, 0.017, 0.153) : clamp(23 / this.r, 0.014, 0.078)
+        const pulse = reduce ? 0 : Math.sin(this.clock * 3 + id)
+        obj.position
+          .copy(v)
+          .multiplyScalar(this.earth.support(v) + size * (id < 6 ? 0.57 + 0.07 * pulse : 0.5))
+        if (id < 6) {
+          const { x, y } = this.project(obj.position)
+          this.crates.push({ x, y, r: Math.max(14, size * this.r * 0.54), at: p })
+          this.fx.light.add(obj.position, size * 2.05, 0x21ff9a, 0.54 + 0.14 * pulse)
+          const radius = size * this.r * 0.58
+          ctx.save()
+          ctx.translate(x, y)
+          ctx.lineWidth = 1.45
+          ctx.strokeStyle = '#c2ffdd'
+          ctx.shadowColor = '#18ff99'
+          ctx.shadowBlur = 5
+          ctx.beginPath()
+          for (let k = 0; k < 4; k++) {
+            ctx.moveTo(-radius, -radius * 0.56)
+            ctx.lineTo(-radius, -radius)
+            ctx.lineTo(-radius * 0.56, -radius)
+            ctx.rotate(Math.PI / 2)
+          }
+          ctx.stroke()
+          ctx.restore()
+        }
         obj.quaternion.copy(c.quaternion)
-        obj.rotateY(0.38 + 0.25 * Math.sin(this.clock * 2))
+        obj.rotateY(id < 6 ? 0.26 + 0.12 * pulse : 0.38 + 0.25 * pulse)
         obj.scale.setScalar(size)
         this.fx.stamp(v, size * 0.6, this.earth.support(v))
       }
@@ -487,43 +581,70 @@ export class Planet extends World {
           i === selected ? 0xffbe47 : side(i) ? 0xff4430 : 0x55ccff,
           0.65,
         )
-        const color = side(i) ? '#ff604d' : '#f5f0dd'
+        if (flying && boom < 0) continue
         this.ring(
           p,
           s * 1.01,
-          g.guard ? '#71d4f5' : i === selected ? '#ffce70' : side(i) ? '#ff604d' : '#92d9ea',
+          g.guard ? '#71d4f5' : i === selected ? '#ffce70' : side(i) ? '#ff695d' : '#4cede0',
           i === selected ? 3 : 1.5,
         )
-        ctx.save()
-        const x = a.x
-        const gap = Math.max(28, s * this.r + 13)
-        const offsets = [gap, -gap, gap + 25, -gap - 25, gap + 50, -gap - 50]
-        const y =
-          a.y +
-          (offsets.find(
-            (d) =>
-              !labels.some((q) => Math.abs(x - q.x) < 73 && Math.abs(a.y + d - q.y) < 24) &&
-              !centers.some(
-                (q, k) =>
-                  k !== i &&
-                  data.crew[k].hp &&
-                  q.z > 0 &&
-                  Math.abs(q.x - x) < 50 &&
-                  Math.abs(a.y + d - q.y) < 31,
-              ),
-          ) ?? gap)
+        const compact = this.mobile || this.h < 540
+        // Avoid drawing clipped or detached tags when a squad is off screen.
+        if (a.x < 0 || a.x > this.w || a.y < 0 || a.y > this.h) continue
+        const half = compact ? 38 : 49
+        const gap = Math.max(28, s * this.r + (compact ? 14 : 18))
+        const run = gap + half - 8
+        // At phone scale the kit can sit directly above or below a group.
+        // Prefer a short sideways connection to an ambiguous distant label.
+        const offsets = [
+          [0, -gap],
+          [0, gap],
+          [run, 0],
+          [-run, 0],
+          [0, -gap - 30],
+          [0, gap + 30],
+        ]
+        const [dx, dy] = offsets.find(([dx, dy]) => {
+          const x = a.x + dx,
+            y = a.y + dy
+          if (
+            x < half ||
+            x > this.w - half ||
+            y < (this.h < 540 ? 74 : compact ? 109 : 148) ||
+            y > this.h - (this.h < 540 ? 112 : compact ? 185 : 200)
+          )
+            return false
+          return (
+            !this.crates.some((q) => Math.abs(x - q.x) < q.r + half && Math.abs(y - q.y) < q.r + 14) &&
+            !labels.some((q) => Math.abs(x - q.x) < 2 * half && Math.abs(y - q.y) < 30) &&
+            !centers.some(
+              (q, k) =>
+                k !== i &&
+                data.crew[k].hp &&
+                q.z > 0 &&
+                Math.abs(q.x - x) < half + 15 &&
+                Math.abs(y - q.y) < 32,
+            )
+          )
+        }) ?? [0, gap]
+        const x = clamp(a.x + dx, half, this.w - half),
+          y = a.y + dy
+        const len = Math.hypot(x - a.x, y - a.y)
+        if (len > s * this.r + 21) {
+          ctx.save()
+          ctx.strokeStyle = side(i) ? '#ff9079' : '#7dfcd9'
+          ctx.lineWidth = 1.5
+          ctx.beginPath()
+          const t = (s * this.r) / len
+          ctx.moveTo(a.x + (x - a.x) * t, a.y + (y - a.y) * t)
+          ctx.lineTo(x, y)
+          ctx.stroke()
+          ctx.restore()
+        }
         labels.push({ x, y })
-        const tag = names[i] + '  ' + g.hp
-        ctx.font = '700 14px "Barlow Condensed"'
-        ctx.textAlign = 'center'
-        const w = ctx.measureText(tag).width + 14
-        ctx.fillStyle = '#071219ed'
-        ctx.fillRect(x - w / 2, y - 10, w, 21)
-        ctx.fillStyle = color
-        ctx.fillRect(x - w / 2, y + 9, (w * g.hp) / 100, 3)
-        ctx.fillText(tag, x, y + 5)
-        ctx.restore()
+        squadLabel(ctx, x, y, i, g.hp, compact)
       }
+      this.drawReward(now)
       if (play && flying) {
         if (boom < 0) {
           this.replay(play, age)
@@ -536,16 +657,19 @@ export class Planet extends World {
           }
           const point = play.exit ?? (bounceMs(play) ? play.points[1] : play.to)
           this.fx.flash.set(...point, 1.4 * Math.max(0, 1 - boom * 4))
-          this.explode(point, boom / 1.07, big)
           ctx.save()
           ctx.globalAlpha = (1 - boom / 1.07) ** 2
-          for (const q of play.points) {
-            this.ring(q, tools[play.tool].r * (1 + Math.sqrt(boom)), '#ffce80', 5)
-            this.fx.fire(vec(q), 1.6 * (1 - boom / 1.07), 0)
+          if (!this.actionFx.impact(play, boom / 1.07, this.pulse)) {
+            this.explode(point, boom / 1.07, big)
+            for (const q of play.points) {
+              this.ring(q, tools[play.tool].r * (1 + Math.sqrt(boom)), '#ffce80', 5)
+              this.fx.fire(vec(q), 1.6 * (1 - boom / 1.07), 0)
+            }
           }
           ctx.restore()
         }
       }
+      this.actionFx.flush()
     })
   }
 }

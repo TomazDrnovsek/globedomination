@@ -38,6 +38,7 @@ export type Play = {
   damage: number[]
   points: V[]
   bonus?: string
+  pickup?: { hp: number; items: number[] }
 }
 export type Match = {
   seed: number
@@ -315,7 +316,9 @@ export function flightPoint(a: V, f: Flight, t: number, start: number) {
   return scale(trace(a, f, u), 1.012 + (start - 1.012) * (1 - u) + 4 * f.height * u * (1 - u))
 }
 export const bounceMs = (p: Play) => (!p.exit && (p.tool === 3 || p.tool === 9) ? 540 : 0)
-export const impactMs = (p: Play) => (p.flight?.duration ?? 1360) + (p.exit ? 1770 : bounceMs(p))
+export const dropMs = (p: Play) => (!p.exit && delivery(p.tool) === 'Drone' ? 760 : 0)
+export const impactMs = (p: Play) =>
+  (p.flight?.duration ?? 1360) + (p.exit ? 1770 : bounceMs(p) + dropMs(p))
 export function landing(m: Match, i: number, aim: V, tool: number, loft = 45) {
   const a = m.crew[i].at,
     d = angle(a, aim)
@@ -707,9 +710,12 @@ export function apply(m: Match, team: number, c: Command, now: number) {
     m.begins = Math.min(m.until, now + walkMs(from, play.to, c.ferry))
     m.drops = m.drops.filter((d) => {
       if (angle(d.at, u.at) > (i % 3 === 1 ? 0.32 : 0.185)) return true
+      const hp = u.hp
+      play.pickup ??= { hp: 0, items: [] }
       if (m.turn < 20) u.hp = Math.min(100, u.hp + 22)
       m.ammo[team][d.item]++
-      play.bonus = 'Supply! +1 ' + tools[d.item].name + ' · repair'
+      play.pickup.hp += u.hp - hp
+      play.pickup.items.push(d.item)
       return false
     })
     const trapped = m.traps.find((t) => {

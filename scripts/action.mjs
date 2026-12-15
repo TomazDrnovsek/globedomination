@@ -161,6 +161,7 @@ async function crossing(a, b) {
         await p.click('#soldier' + id)
         await p.click('#boat')
         await p.waitForTimeout(1700)
+        await p.screenshot({ path: '/tmp/hud-boat.png' })
         const r = 510 * 0.47 * 1.05
         const x = 640 + Math.sin((k * Math.PI) / 180) * Math.sin(d) * r
         const y = 366 - Math.cos((k * Math.PI) / 180) * Math.sin(d) * r
@@ -189,9 +190,9 @@ try {
   await A.getByText('Pass turn', { exact: true }).click()
   await A.waitForSelector('#shoot:disabled')
   await ready(A)
+  await A.waitForSelector('#boat:enabled')
   await A.click('#kit')
   await A.waitForSelector('#tool11:enabled')
-  await A.waitForSelector('#boat:enabled')
   await A.screenshot({ path: '/tmp/kit.png' })
   await A.click('#tool4')
   await A.click('#options')

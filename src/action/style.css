@@ -1,3 +1,5 @@
+@import '@fontsource/barlow/latin-800-italic.css';
+@import '@fontsource/barlow-condensed/latin-700-italic.css';
 .arcade #lobby small {
   display: block;
   text-align: left;
@@ -15,237 +17,12 @@
   gap: 8%;
   font-size: clamp(18px, 2vw, 32px);
 }
-#arcade {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-#arcade :is(button, input, dialog) {
-  pointer-events: auto;
-}
-#teams,
-#panelA,
-#slots.open,
-#info,
-#hint {
-  background: #07171ff5;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  box-shadow: 0 6px 21px #02101933;
-}
-#teams {
-  position: absolute;
-  top: var(--top);
-  left: 50%;
-  transform: translateX(-50%);
-  display: grid;
-  grid-template-columns: 1fr 114px 1fr;
-  width: min(76vw, 708px);
-  gap: 10px;
-  padding: 8px;
-}
-.squad {
-  --team: var(--paper);
-}
-.squad.t1 {
-  --team: #ff705a;
-  grid-column: 3;
-}
-.squad small {
-  color: var(--team);
-  display: block;
-  text-align: left;
-  margin-bottom: 5px;
-}
-.t1 small {
-  text-align: right;
-}
-.squad > div {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 4px;
-}
-.squad button,
-#rack button {
-  background: #172d37;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  font: 700 15px/1 var(--head);
-  letter-spacing: 0.02em;
-  padding: 3px 1px;
-}
-.squad span {
-  color: var(--team);
-  font-size: 13px;
-}
-#teams .squad button:disabled {
-  opacity: 0.82;
-}
-#teams .squad .chosen,
-#rack .chosen {
-  background: var(--gold);
-  border-color: #ffe7b5;
-  color: var(--ink);
-}
-#teams .chosen:not(.readout) span {
-  color: var(--ink);
-}
-#watch {
-  grid-area: 1/2;
-  display: grid;
-  justify-items: center;
-  align-content: center;
-  border-inline: 1px solid var(--line);
-}
-#watch b {
-  font: 400 36px Anton;
-}
-#watch.urgent b {
-  color: var(--red);
-}
-#watch span {
-  font: 500 12px var(--mono);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--gold);
-}
-#info,
-#hint,
-#walkInfo {
-  padding: 5px 12px;
-  width: max-content;
-  max-width: 96vw;
-  text-align: center;
-  font: 700 16px var(--head);
-  letter-spacing: 0.025em;
-}
-#info {
-  position: absolute;
-  top: calc(var(--top) + 88px);
-  left: 50%;
-  transform: translateX(-50%);
-  text-transform: uppercase;
-  font: 500 12px var(--mono);
-}
-#hint,
-#walkInfo {
-  margin: 0 auto 4px;
-  min-height: 29px;
-}
-#hint:empty {
-  visibility: hidden;
-}
-#lens {
-  position: absolute;
-  right: var(--edge);
-  bottom: var(--bot);
-  display: grid;
-  gap: 5px;
-}
-#options {
-  position: absolute;
-  top: var(--top);
-  left: var(--edge);
-}
-#deck {
-  position: absolute;
-  bottom: var(--bot);
-  left: 50%;
-  transform: translateX(-50%);
-  width: min(78vw, 720px);
-}
-#panelA {
-  padding: 6px;
-}
-#rack {
-  display: grid;
-  grid-template-columns: 1fr 1.22fr 1fr;
-  gap: 5px;
-  position: relative;
-}
-#rack button {
-  height: 60px;
-}
-#slots {
-  display: grid;
-  gap: 4px;
-}
-#slots.open {
-  position: absolute;
-  bottom: calc(100% + 6px);
-  width: 100%;
-  padding: 6px;
-  max-height: calc(100dvh - 248px);
-  overflow: auto;
-  pointer-events: auto;
-  touch-action: pan-y;
-}
-#slots.open button {
-  touch-action: pan-y;
-}
-#slots img {
-  height: 33px;
-}
-#slots span {
-  position: absolute;
-  right: 4px;
-  top: 4px;
-  font: 500 11px var(--mono);
-}
-#rack #shoot {
-  background: #de402d;
-  border-color: #ff8a6f;
-}
-#aimControls {
-  display: flex;
-  gap: 24px;
-  padding: 0 10px 5px;
-}
-#aimControls label {
-  display: flex;
-  gap: 7px;
-  align-items: center;
-  font: 700 16px var(--head);
-  text-transform: uppercase;
-  flex: 1;
-}
-#aimControls output {
-  color: var(--gold);
-  font: 500 13px var(--mono);
-  min-width: 36px;
-}
-#aimControls input {
-  width: 0;
-  flex: 1;
-  cursor: pointer;
-  margin: 0;
-  height: 34px;
-  accent-color: var(--gold);
-  touch-action: none;
-}
-#sheet h2 {
-  padding: 22px 24px 0;
-  margin: 0;
-}
-#sheet p {
-  padding: 0 24px;
-}
 @media (max-width: 900px) {
   .arcade #lobby:has(#strategy) {
     width: 36vw;
   }
   .arcade #lobby :is(#strategy, #action) svg:last-child {
     display: none;
-  }
-  #deck {
-    width: 80vw;
-  }
-  #lens {
-    right: 6px;
-  }
-  #rack button {
-    font-size: 13px;
   }
 }
 @media (max-width: 739px) and (orientation: portrait) {
@@ -256,384 +33,1334 @@
   .arcade #lobby :is(#strategy, #action) {
     font-size: 21px;
   }
-  #teams {
-    width: 98vw;
-    grid-template-columns: 1fr 57px 1fr;
-    gap: 3px;
-    top: 8px;
-    padding: 4px;
-  }
-  #watch b {
-    font-size: 26px;
-  }
-  #watch span {
-    font-size: 10px;
-    letter-spacing: 0;
-  }
-  .squad > div {
-    gap: 2px;
-  }
-  .squad button {
-    min-width: 0;
-    font-size: 12px;
-    padding: 2px 0;
-  }
-  .squad small {
-    font-size: 10px;
-  }
-  .squad span {
-    font-size: 11px;
-  }
-  #deck {
-    width: 99vw;
-    bottom: max(6px, env(safe-area-inset-bottom));
-  }
-  #lens {
-    right: 6px;
-    bottom: calc(172px + env(safe-area-inset-bottom));
-    display: flex;
-  }
-  #options {
-    left: 6px;
-    top: auto;
-    bottom: calc(172px + env(safe-area-inset-bottom));
-  }
-  #rack,
-  #slots {
-    gap: 2px;
-  }
-  #rack button {
-    min-width: 0;
-    font-size: 11px;
-    height: 60px;
-    padding: 1px;
-  }
-  #slots span {
-    font-size: 10px;
-    right: 1px;
-    top: 0;
-    background: #071219;
-    color: var(--paper);
-  }
-
-  #info {
-    top: 84px;
-    font-size: 11px;
-  }
-  #hint {
-    font-size: 14px;
-    padding: 4px;
-  }
-  #panelA {
-    padding: 3px;
-  }
-  #aimControls {
-    gap: 12px;
-    padding: 0 4px 2px;
-  }
-  #aimControls label {
-    font-size: 13px;
-    gap: 3px;
-  }
-  #aimControls output {
-    font-size: 11px;
-    min-width: 28px;
-  }
 }
 @media (max-height: 540px) and (orientation: landscape) {
   .arcade #lobby:has(#strategy) {
     width: max(36vw, 248px);
   }
+}
+#arcade,
+#arena {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  --shell: #081923f7;
+  --rim: #47606c;
+  --cell: #172e3b;
+  --type: #edeee4;
+  --soft: #b0c9d2;
+  --signal: #ffcd72;
+}
+#arcade :is(button, input, dialog),
+#teams,
+#deck {
+  pointer-events: auto;
+}
+#arena {
+  color: var(--type);
+}
+#arena button,
+#sheet button {
+  background: var(--cell);
+  border: 1px solid #375161;
+  border-radius: 4px;
+  color: var(--type);
+  font: 700 15px/1 var(--head);
+  letter-spacing: 0.025em;
+  min-width: 0;
+}
+#arena button:enabled:hover,
+#sheet button:hover {
+  border-color: #a6c8d6;
+  background: #254351;
+}
+#arena button:disabled {
+  opacity: 0.54;
+}
+#teams,
+#lens,
+#arena #options,
+#sheet {
+  background: var(--shell);
+  border: 1px solid var(--rim);
+  border-radius: 8px;
+  box-shadow: 0 4px 14px #0003;
+}
+#teams,
+#deck {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+/* Team ribbons frame the turn clock. Transparent gutters keep the map interactive. */
+#arena {
+  --steel-edge: #62829b;
+  --panel: linear-gradient(164deg, #1d364aef, #081a2afc 78%);
+  --inset: max(env(safe-area-inset-bottom), clamp(12px, calc(10vh - 45px), 62px));
+  --topline: max(env(safe-area-inset-top), clamp(10px, 2.1vh, 26px));
+  --edge: clamp(14px, 2.35vw, 46px);
+  --type: #f4f7fc;
+}
+#teams {
+  --dial: clamp(114px, 12vw, 194px);
+  --height: clamp(94px, 11.5vh, 122px);
+  --flag: clamp(26px, 3.55vh, 38px);
+  --wing: 6.5%;
+  --frame: polygon(
+    0 0,
+    100% 0,
+    calc(100% - var(--wing)) 99%,
+    calc(99.5% - var(--wing)) 100%,
+    calc(var(--wing) + 0.5%) 100%,
+    var(--wing) 99%
+  );
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--dial) minmax(0, 1fr);
+  width: min(84vw, 1480px);
+  top: var(--topline);
+  height: var(--height);
+  border: 0;
+  background: none;
+  box-shadow: none;
+  filter: drop-shadow(0 6px 10px #02070f66);
+  isolation: isolate;
+}
+#teams::before,
+#teams::after,
+#watch::before,
+#info::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  clip-path: var(--frame);
+  pointer-events: none;
+  z-index: -1;
+}
+#teams::before {
+  background: linear-gradient(100deg, #67d6ffbb, #4b687d99 35% 65%, #ff7b78bf);
+}
+#teams::after {
+  inset: 0 1px 1px;
+  background: linear-gradient(110deg, #163247fb, #081621fa 46%, #141826fb 70%, #322031fc);
+}
+.squad {
+  position: relative;
+  --team: #6fdfff;
+  --health: #43efb8;
+  --ribbon: #0475a5;
+  --tint: #034c7555;
+  padding: var(--flag) 0 0 17%;
+}
+.squad.t1 {
+  grid-column: 3;
+  --team: #ff9a91;
+  --health: #ff6255;
+  --ribbon: #b82d30;
+  --tint: #a53e4944;
+  padding-inline: 0 17%;
+}
+.squad small,
+.squad small b,
+.teamName {
+  display: flex;
+  align-items: center;
+}
+.squad small {
+  position: absolute;
+  top: 0;
+  inset-inline: 5% -7%;
+  height: var(--flag);
+  padding-inline: 12% 13%;
+  justify-content: space-between;
+  text-transform: uppercase;
+}
+.squad small::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 4.3% 100%);
+  background:
+    linear-gradient(90deg, transparent 4%, var(--team) 20%, transparent 84%) top/100% 1px no-repeat,
+    linear-gradient(90deg, var(--ribbon), var(--tint) 62%, transparent);
+}
+.squad.t1 small {
+  flex-direction: row-reverse;
+  inset-inline: -7% 5%;
+  padding-inline: 13% 12%;
+}
+.squad.t1 small::before {
+  transform: scaleX(-1);
+}
+.teamName {
+  gap: 14px;
+  color: #f6fafc;
+  font: italic 800 clamp(16px, 1.42vw, 24px)/1 Barlow;
+  letter-spacing: 0.045em;
+  text-shadow: 0 2px 3px #000b;
+}
+.teamName::after {
+  content: '';
+  width: 1.75em;
+  height: 0.69em;
+  transform: skewX(-35deg);
+  background: repeating-linear-gradient(90deg, var(--team) 0 23%, transparent 23% 36%);
+  opacity: 0.75;
+}
+.t1 .teamName {
+  flex-direction: row-reverse;
+}
+.t1 .teamName::after {
+  transform: skewX(35deg);
+}
+.squad small b,
+#whose,
+#info,
+.squad button span,
+.quick span,
+#slots span,
+#walkInfo {
+  font: 600 12px/1.1 Barlow;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.squad small b {
+  color: #f3f9ff;
+  gap: 6px;
+  white-space: nowrap;
+}
+.squad small b:has(span:empty) {
+  display: none;
+}
+.squad small svg {
+  width: 15px;
+  height: 15px;
+}
+.squad > div {
+  height: 100%;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5%;
+}
+#teams .squad button {
+  display: grid;
+  grid-template-columns: clamp(20px, 2vw, 32px) max-content;
+  gap: 0 9px;
+  align-content: center;
+  justify-content: center;
+  text-align: left;
+  border: 0;
+  background: none;
+  padding: 0 1px 12px;
+  font-size: clamp(15px, 1.22vw, 20px);
+  letter-spacing: 0.045em;
+  text-shadow: 0 1px 2px #0009;
+}
+.squad button svg {
+  grid-row: span 2;
+  color: var(--team);
+  width: 100%;
+  height: auto;
+  fill: var(--tint);
+  stroke-width: 1.65;
+  filter: drop-shadow(0 1px 3px #030c17);
+}
+.squad button span {
+  font-size: clamp(11px, 0.88vw, 14px);
+  color: #ccdae6;
+  font-variant-numeric: tabular-nums;
+}
+.squad button::after {
+  content: '';
+  position: absolute;
+  bottom: 15%;
+  left: 5%;
+  width: 90%;
+  height: clamp(4px, 0.65vh, 7px);
+  border-radius: 8px;
+  background:
+    linear-gradient(#ffffff44, transparent 70%),
+    linear-gradient(to right, var(--health) var(--hp), #ffffff1d var(--hp));
+  box-shadow: 0 1px 3px #0008;
+}
+#teams .squad button.readout {
+  opacity: 1;
+}
+#teams .squad button.chosen:not(.readout),
+#teams .squad button:enabled:hover {
+  background: linear-gradient(transparent, #f8be5a21);
+  color: var(--signal);
+  opacity: 1;
+}
+#teams .squad button.chosen:not(.readout) svg {
+  color: var(--signal);
+}
+#teams .squad .chosen:not(.readout)::after {
+  box-shadow: 0 0 8px #f4cd7350;
+}
+#watch {
+  --frame: polygon(0 98%, 17% 3%, 19% 0, 81% 0, 83% 3%, 100% 98%, 99% 100%, 1% 100%);
+  grid-area: 1/2;
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 6px;
+  clip-path: var(--frame);
+  background: linear-gradient(#abbfcb, #f4a54d 88%, #ffcd6d);
+  isolation: isolate;
+}
+#watch::before {
+  inset: 1px 1.5px 2px;
+  background:
+    radial-gradient(ellipse at bottom, #9c602d5c, transparent 67%), linear-gradient(#273441, #111a24);
+}
+#watch::after {
+  content: '';
+  width: 55%;
+  height: 5px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, #ffbe50 var(--time), #ffffff2e var(--time));
+  box-shadow: 0 0 8px #ffbc494f;
+}
+#secs {
+  font: 400 clamp(32px, 4.2vh, 46px)/1 Anton;
+  text-shadow: 0 2px 3px #0009;
+}
+#whose {
+  color: var(--signal);
+  font-weight: 700;
+  font-size: clamp(12px, 1.06vw, 17px);
+}
+#watch.urgent #secs {
+  color: #ff735d;
+}
+#info {
+  --frame: polygon(0 0, 100% 0, calc(100% - 24px) 100%, 24px 100%);
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  padding: 7px 40px;
+  clip-path: var(--frame);
+  background: #799bb88c;
+  isolation: isolate;
+  font: 700 clamp(13px, 1.05vw, 17px)/1.1 var(--head);
+  letter-spacing: 0.095em;
+}
+#info::before {
+  inset: 0 1px 1px;
+  background: linear-gradient(#091725, #102436fa);
+}
+#arena #options,
+#lens {
+  position: absolute;
+  width: clamp(44px, 3.4vw, 56px);
+}
+#arena #options {
+  top: var(--topline);
+  left: var(--edge);
+  aspect-ratio: 1;
+  border-radius: 4px;
+}
+#lens {
+  right: var(--edge);
+  bottom: calc(var(--inset) + 2.5vh);
+  display: grid;
+  gap: 6px;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+#lens button,
+#arena #options,
+#commandLine button {
+  background: linear-gradient(145deg, #244059e8, #0b1c2bef 70%, #20374ae8);
+  border: 1px solid var(--steel-edge);
+  box-shadow:
+    inset 0 0 8px #97dbff0c,
+    0 3px 8px #0004;
+  border-radius: 7px;
+}
+#lens button {
+  width: 100%;
+  aspect-ratio: 1;
+}
+#lens button:hover,
+#arena #options:hover {
+  border-color: #bfeaff;
+  background: #21405b;
+}
+#deck {
+  width: min(85vw, 1480px);
+  bottom: var(--inset);
+}
+#commandLine,
+#travel,
+#aimControls,
+#aimControls label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+#commandLine {
+  order: 2;
+  min-height: clamp(48px, 6vh, 66px);
+  justify-content: space-between;
+  padding: 0 3%;
+  border-top: 1px solid #577287;
+  background: linear-gradient(110deg, #101d2bf7, #12283aed, #091a29fa);
+}
+#hint {
+  font: 600 clamp(14px, 1.17vw, 19px)/1.15 Barlow;
+  color: #d0e0e5;
+  padding: 0 4px;
+  text-wrap: pretty;
+}
+#travel {
+  color: var(--soft);
+  white-space: nowrap;
+  gap: 8px;
+}
+#walkInfo {
+  color: var(--type);
+  font-size: clamp(12px, 1vw, 16px);
+}
+#travel > svg {
+  width: 18px;
+  height: 18px;
+}
+#steps {
+  width: clamp(66px, 10.8vw, 182px);
+  height: clamp(6px, 1vh, 10px);
+  background:
+    linear-gradient(#ffffff77, transparent 55%, #03455b55),
+    linear-gradient(to right, #23cbef var(--remaining), #1d3345 var(--remaining));
+  border-radius: 12px;
+  box-shadow: 0 1px 3px #000a;
+}
+#commandLine button {
+  padding: 0 12px;
+  min-height: clamp(36px, 4vh, 46px);
+  font-size: clamp(14px, 1.08vw, 18px);
+  gap: 6px;
+}
+#commandLine button svg {
+  width: 18px;
+  height: 18px;
+}
+#boat {
+  margin-left: clamp(6px, 2vw, 34px);
+}
+#commandLine #boat.chosen {
+  color: #91ffbd;
+  border-color: #58d899;
+  background: #124a3a;
+}
+#aimControls {
+  flex: 1 0 58%;
+  gap: 16px;
+}
+#aimControls label {
+  font: 700 15px var(--head);
+  text-transform: uppercase;
+  flex: 1;
+  gap: 6px;
+}
+#aimControls output {
+  color: var(--signal);
+  font: 600 12px var(--mono);
+  min-width: 32px;
+}
+#aimControls input {
+  width: 0;
+  flex: 1;
+  cursor: pointer;
+  margin: 0;
+  height: 36px;
+  accent-color: var(--signal);
+  touch-action: none;
+}
+#rack {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr)) 0.86fr;
+  gap: 0;
+}
+#rack button,
+#slots button {
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  height: 74px;
+  padding: 3px 1px;
+  font-size: clamp(13px, 1.08vw, 18px);
+  letter-spacing: 0;
+}
+#rack img,
+#slots img {
+  height: 40px;
+  width: 75%;
+  object-fit: contain;
+  pointer-events: none;
+}
+.quick strong,
+#slots strong {
+  font-weight: 700;
+  text-wrap: balance;
+}
+.quick span,
+#slots span {
+  position: absolute;
+  right: 5px;
+  top: 4px;
+  color: #c7dae0;
+  font-size: 10px;
+}
+#arena #slots .chosen {
+  border-color: var(--signal);
+  background: linear-gradient(#3c3428, #5a4123);
+  color: var(--signal);
+  opacity: 1;
+}
+#slots .chosen:after {
+  content: '';
+  height: 3px;
+  background: var(--signal);
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+}
+#rack #kit {
+  gap: 9px;
+  color: #c4d5db;
+}
+#rack #kit[aria-expanded='true'] {
+  color: var(--signal);
+  border-color: var(--signal);
+}
+#rack #kit svg {
+  width: 23px;
+  height: 23px;
+}
+.arcade:has(#arena.field) #map {
+  cursor: crosshair;
+}
+#slots {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+  overflow: auto;
+  touch-action: pan-y;
+  max-height: calc(100dvh - 274px);
+  margin-bottom: 8px;
+}
+#slots button {
+  touch-action: pan-y;
+  height: 84px;
+  font-size: 15px;
+}
+#slots small {
+  font: 600 10px var(--mono);
+  color: var(--soft);
+}
+#panelA {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+#slots.open {
+  order: -1;
+  padding: 8px;
+  margin: 0;
+}
+#deck:has(.open) #commandLine {
+  justify-content: center;
+  min-height: 44px;
+  padding-right: 98px;
+}
+#deck:has(.open) :is(#travel, #aimControls) {
+  display: none;
+}
+#sheet h2 {
+  padding: 24px 24px 0;
+  margin: 0;
+  font-size: 30px;
+}
+#sheet p {
+  padding: 0 24px;
+  overflow: auto;
+  touch-action: pan-y;
+}
+#sheet footer button:first-child {
+  font-size: 19px;
+  background: #bf3926;
+  border-color: #ef7255;
+}
+/* One continuous instrument panel. The trigger sits on the raised centre spine. */
+#deck {
+  --rise: clamp(52px, 7.35vh, 80px);
+  --cap: clamp(242px, 22.7vw, 380px);
+  --bevel: clamp(15px, 2.35vw, 42px);
+  --cut: polygon(
+    0 11px,
+    11px 0,
+    calc(100% - 11px) 0,
+    100% 11px,
+    100% calc(100% - 11px),
+    calc(100% - 11px) 100%,
+    11px 100%,
+    0 calc(100% - 11px)
+  );
+  filter: drop-shadow(0 5px 10px #0005);
+}
+
+#panelA::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  z-index: -1;
+  clip-path: polygon(
+    0 100%,
+    var(--bevel) 5px,
+    calc(var(--bevel) + 7px) 0,
+    calc(100% - var(--bevel) - 7px) 0,
+    calc(100% - var(--bevel)) 5px,
+    100% calc(100% - 10px),
+    calc(100% - 10px) 100%
+  );
+  background: linear-gradient(
+    110deg,
+    #916f40,
+    #99d8f6 18%,
+    #324b61 37%,
+    #405f79 62%,
+    #8ca9ba 80%,
+    #355774
+  );
+}
+#rack {
+  padding: 0 calc(0.72 * var(--bevel));
+  background: linear-gradient(160deg, #1d3548, #091a2b 82%);
+  clip-path: polygon(
+    calc(0.38 * var(--bevel)) 100%,
+    var(--bevel) 5px,
+    calc(var(--bevel) + 7px) 0,
+    calc(100% - var(--bevel) - 7px) 0,
+    calc(100% - var(--bevel)) 5px,
+    calc(100% - var(--bevel) * 0.38) 100%
+  );
+}
+#commandLine {
+  clip-path: polygon(
+    calc(0.38 * var(--bevel)) 0,
+    calc(100% - var(--bevel) * 0.38) 0,
+    100% calc(100% - 10px),
+    calc(100% - 10px) 100%,
+    0 100%
+  );
+}
+#rack button {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  height: clamp(68px, 9.95vh, 104px);
+  gap: 5px;
+}
+#rack img {
+  height: clamp(36px, 5.6vh, 62px);
+}
+#rack .quick:before,
+#rack #kit:before {
+  content: '';
+  position: absolute;
+  inset: 0 -1px;
+  z-index: -1;
+  border-left: 1px solid #aed2ea24;
+  background: linear-gradient(160deg, #a4d8ff09, transparent 58%, #0110214a);
+  transform: skewX(var(--tilt, 0deg));
+}
+#rack button {
+  isolation: isolate;
+  --tilt: 0deg;
+}
+#rack button:nth-child(1) {
+  --tilt: -12deg;
+}
+#rack button:nth-child(2) {
+  --tilt: -9deg;
+}
+#rack button:nth-child(3) {
+  --tilt: -6deg;
+}
+#rack button:nth-child(4) {
+  --tilt: -3deg;
+}
+#rack button:nth-last-child(4) {
+  --tilt: 3deg;
+}
+#rack button:nth-last-child(3) {
+  --tilt: 6deg;
+}
+#rack button:nth-last-child(2) {
+  --tilt: 9deg;
+}
+#rack button:nth-last-child(1) {
+  --tilt: 12deg;
+}
+#rack .quick:enabled:hover::before,
+#rack #kit:hover:before {
+  background: #9cdcef18;
+}
+#rack .quick.chosen:before {
+  background:
+    linear-gradient(0deg, #ffbe46 0% 6%, #feb54455 7%, transparent 30%),
+    linear-gradient(145deg, #624928, #413522 70%, #52371f);
+  box-shadow: inset 0 0 18px #ffa72b26;
+}
+#rack .quick.chosen {
+  color: #ffefcd;
+}
+#rack .quick span {
+  right: 10%;
+}
+#rack .quick img {
+  transition: transform 0.16s ease-out;
+  filter: drop-shadow(0 3px 2px #030e1580);
+}
+#rack .quick:enabled:hover img,
+#rack .quick.chosen img {
+  transform: translateY(-2px) scale(1.09);
+}
+#triggerMount {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: var(--cap);
+  height: var(--rise);
+  display: grid;
+  place-items: center;
+  --slope: polygon(0 100%, 15% 5%, 17% 0, 83% 0, 85% 5%, 100% 100%);
+  background: linear-gradient(90deg, #688fac, #eef9ff 50%, #688fac);
+  clip-path: var(--slope);
+}
+#triggerMount::before {
+  content: '';
+  position: absolute;
+  inset: 1px 2px 0;
+  clip-path: var(--slope);
+  background: radial-gradient(ellipse at 50% 70%, #d4523b, #431d27 46%, #162638 67%, #0a1a2c);
+}
+#triggerMount::after {
+  content: '';
+  position: absolute;
+  top: 12%;
+  width: 42%;
+  height: 8%;
+  background: radial-gradient(ellipse, #fff5c3, #ff7033 29%, transparent 72%);
+  filter: drop-shadow(0 0 6px #ff932c);
+  pointer-events: none;
+}
+#arena #shoot {
+  --shape: polygon(0 86%, 12% 4%, 14% 0, 86% 0, 88% 4%, 100% 82%, 98% 100%, 2% 100%);
+  width: 82%;
+  height: calc(86% - 1px);
+  align-self: end;
+  color: #fff9eb;
+  border: 0;
+  border-radius: 0;
+  gap: 10px;
+  background: linear-gradient(#fff4d8, #ff7243 60%, #a92517);
+  font: italic 700 clamp(24px, 3.65vh, 40px)/1 var(--head);
+  text-shadow: 0 2px 3px #330d14;
+  letter-spacing: 0.045em;
+  clip-path: var(--shape);
+  touch-action: none;
+  -webkit-touch-callout: none;
+  user-select: none;
+  isolation: isolate;
+}
+#shoot::before {
+  content: '';
+  position: absolute;
+  inset: 1px 2px 0;
+  clip-path: var(--shape);
+  z-index: -1;
+  background:
+    radial-gradient(ellipse at top, #ff8f5070, transparent 65%),
+    linear-gradient(#ec482a, #a42621 58%, #801e21 88%, #c13321);
+}
+#arena #shoot svg {
+  width: clamp(22px, 3.6vh, 34px);
+  height: auto;
+  filter: drop-shadow(0 1px 3px #420d0e);
+}
+#shoot:enabled:hover {
+  filter: brightness(1.14);
+}
+#shoot:focus-visible {
+  outline-offset: -6px;
+}
+#arena.field #shoot svg {
+  display: none;
+}
+#arena.field #shoot:not(.charging) {
+  font-size: clamp(19px, 1.6vw, 27px);
+  letter-spacing: 0.03em;
+}
+#shoot.charging::before {
+  background: linear-gradient(to right, #ec4529 var(--charge), #6c201d var(--charge));
+}
+#arena #shoot:disabled {
+  opacity: 1;
+  filter: saturate(0.28) brightness(0.77);
+}
+#panelA:has(.open) #triggerMount {
+  visibility: hidden;
+}
+#panelA:has(.open) .quick {
+  display: none;
+}
+#panelA:has(.open) #rack {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  z-index: 1;
+  display: block;
+  padding: 0;
+  background: none;
+  clip-path: none;
+}
+#panelA:has(.open) #kit {
+  flex-direction: row;
+  width: 90px;
+  height: 44px;
+  gap: 4px;
+}
+#panelA:has(.open) #kit svg {
+  width: 15px;
+}
+
+#panelA:has(.open) {
+  background: #0b1c27;
+  clip-path: var(--cut);
+}
+#panelA:has(.open)::before {
+  background: none;
+  border: 1px solid var(--rim);
+}
+#slots button:disabled {
+  opacity: 0.63;
+}
+@media (max-width: 1100px) {
+  #hint {
+    font-size: 13px;
+  }
+  #aimControls {
+    gap: 8px;
+  }
+  .squad small {
+    font-size: 13px;
+  }
+  #teams .squad button {
+    grid-template-columns: 16px max-content;
+    gap: 0 4px;
+    font-size: 14px;
+  }
+  .squad button svg {
+    width: 15px;
+    height: 15px;
+  }
+  .teamName {
+    font-size: 15px;
+    gap: 8px;
+  }
+  .squad small b {
+    font-size: 10px;
+  }
+  #rack .quick strong {
+    font-size: 12px;
+  }
+  #lens {
+    right: 12px;
+  }
+}
+@media (max-width: 899px) {
+  #rack {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  #rack :is(#quick4, #quick5, #quick6, #quick7) {
+    display: none;
+  }
+  #deck {
+    --cap: 210px;
+    --rise: 50px;
+    --bevel: 14px;
+    width: 81vw;
+  }
+  #arena #shoot {
+    font-size: 20px;
+  }
+  #arena.field #shoot:not(.charging) {
+    font-size: 16px;
+  }
   #teams {
+    grid-template-columns: minmax(0, 1fr) 72px minmax(0, 1fr);
+    --wing: 4%;
+    --height: 84px;
+    --flag: 24px;
+  }
+  #teams .squad button {
+    grid-template-columns: auto;
+    text-align: center;
+    font-size: 13px;
+  }
+  .squad button svg {
+    display: none;
+  }
+  #lens {
+    right: 7px;
+    width: 44px;
+  }
+  #arena #options {
+    left: 7px;
+  }
+  #aimControls {
+    flex-basis: 64%;
+  }
+  #commandLine button {
+    padding: 0 6px;
+  }
+  .squad {
+    padding-inline: 10% 1%;
+  }
+  .squad.t1 {
+    padding-inline: 1% 10%;
+  }
+  .squad small,
+  .squad.t1 small {
+    padding-inline: 10%;
+  }
+  .teamName:after {
+    display: none;
+  }
+  .squad small b {
+    font-size: 10px;
+  }
+  #arena #shoot svg {
+    width: 20px;
+  }
+  #rack button {
+    height: 68px;
+  }
+}
+@media (max-width: 739px) and (orientation: portrait) {
+  #arena {
+    --inset: max(6px, env(safe-area-inset-bottom));
+  }
+  #deck,
+  #teams {
+    width: calc(100vw - 12px);
+  }
+  #teams {
+    grid-template-columns: minmax(0, 1fr) 54px minmax(0, 1fr);
+    top: max(6px, env(safe-area-inset-top));
+    --wing: 1.75%;
+    --height: 72px;
+    --flag: 21px;
+  }
+  #secs {
+    font-size: 25px;
+  }
+  #whose {
+    font: 700 10px/1 var(--head);
+    letter-spacing: 0;
+    text-align: center;
+  }
+  .squad {
+    padding: 5px 4px;
+  }
+  .squad > div {
+    gap: 2px;
+  }
+  .squad small {
+    font-size: 11px;
+    margin-bottom: 3px;
+    letter-spacing: 0;
+    gap: 1px;
+  }
+  .squad small b {
+    font-size: 9px;
+    letter-spacing: 0;
+    gap: 2px;
+  }
+  .squad small svg {
+    width: 10px;
+  }
+  #info {
+    font-size: 11px;
+    max-width: 96vw;
+    padding: 4px 20px;
+    letter-spacing: 0.04em;
+  }
+  #rack {
+    padding: 0 4px;
+  }
+  #rack button {
+    font-size: 11px;
+    height: 65px;
+    gap: 1px;
+    padding: 1px 2px 6px;
+  }
+  #rack img {
+    height: 32px;
+  }
+  .quick span {
+    right: 1px;
+    font-size: 9px;
+    top: 0;
+  }
+  #deck {
+    --cap: 180px;
+    --rise: 48px;
+    width: calc(100vw - 10px);
+    --bevel: 7px;
+  }
+  #arena #shoot {
+    gap: 5px;
+    height: 44px;
+    font-size: 22px;
+  }
+  #arena.field #shoot:not(.charging) {
+    font-size: 14px;
+  }
+  #commandLine {
+    flex-direction: column;
+    gap: 0;
+    min-height: 68px;
+    padding: 2px 5px 4px;
+    justify-content: center;
+  }
+  #hint {
+    line-height: 1.05;
+    min-height: 23px;
+    display: grid;
+    align-items: center;
+    text-align: center;
+    font-size: 12px;
+  }
+  #travel,
+  #aimControls {
+    width: 100%;
+    justify-content: center;
+    gap: 5px;
+  }
+  #travel > svg {
+    width: 15px;
+  }
+  #steps {
+    flex: 1;
+    max-width: 84px;
+  }
+  #aimControls label {
+    font-size: 12px;
+    gap: 3px;
+  }
+  #aimControls output,
+  #walkInfo {
+    font-size: 10px;
+    min-width: 24px;
+  }
+  #commandLine button {
+    font-size: 12px;
+    gap: 4px;
+    min-height: 38px;
+  }
+  #moveA span {
+    display: none;
+  }
+  #moveA {
+    min-width: 38px;
+  }
+  #lens,
+  #arena #options {
+    top: 103px;
+    bottom: auto;
+  }
+  #lens {
+    display: flex;
+    gap: 3px;
+    width: auto;
+    bottom: auto;
+  }
+  #lens button + button {
+    border-top: none;
+    border-left: 1px solid var(--rim);
+  }
+  #slots {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px;
+    max-height: calc(100dvh - 247px);
+  }
+  #slots button {
+    height: 74px;
+    font-size: 12px;
+  }
+  #slots img {
+    height: 30px;
+  }
+  #slots span,
+  #slots small {
+    font-size: 9px;
+  }
+  #deck:has(.open) {
+    z-index: 2;
+  }
+  .squad,
+  .squad.t1 {
+    padding: var(--flag) 3% 0;
+  }
+  .squad small,
+  .squad.t1 small {
+    padding: 0 4%;
+    inset-inline: 0 -4%;
+  }
+  .squad.t1 small {
+    inset-inline: -4% 0;
+  }
+  .teamName {
+    font-size: 11px;
+    letter-spacing: 0.01em;
+  }
+  #watch {
+    gap: 4px;
+    --frame: polygon(5% 0, 95% 0, 100% 100%, 0 100%);
+  }
+  #watch::after {
+    height: 3px;
+  }
+  #teams .squad button {
+    padding-bottom: 8px;
+    font-size: 12px;
+  }
+  .squad button span {
+    font-size: 10px;
+  }
+  .squad button::after {
+    bottom: 8%;
+  }
+  #rack .quick strong {
+    font-size: 11px;
+  }
+  #rack .quick span {
+    right: 2px;
+  }
+  #rack button:nth-child(n) {
+    --tilt: 0deg;
+  }
+  #triggerMount::after {
+    top: 7%;
+  }
+  #lens button {
+    width: 44px;
+  }
+  #lens button + button {
+    border: 1px solid var(--steel-edge);
+  }
+  #arena #options,
+  #lens {
+    top: calc(103px + env(safe-area-inset-top));
+  }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  #arena {
+    --inset: 4px;
+  }
+  #teams,
+  #arena #options {
     top: 4px;
-    width: 75vw;
-    grid-template-columns: 1fr 76px 1fr;
+  }
+  .squad {
     padding: 3px;
   }
   .squad small {
     display: none;
   }
-  #info {
-    top: 58px;
-    font-size: 10px;
-    padding: 2px 6px;
+  #teams .squad button {
+    padding: 2px 1px 4px;
+    height: 100%;
+    padding-bottom: 6px;
+    min-height: 32px;
+    font-size: 12px;
   }
-  #watch b {
+  #watch {
+    gap: 1px;
+  }
+  #secs {
     font-size: 22px;
   }
-  #options {
-    top: 4px;
-    left: 7px;
+  #info {
+    padding: 2px 26px;
+    font-size: 10px;
+  }
+  #deck {
+    --rise: 40px;
+    --cap: 198px;
+    width: 80vw;
+    --inset: max(4px, env(safe-area-inset-bottom));
+    --bevel: 10px;
+  }
+  #arena #shoot {
+    height: 38px;
+    min-height: 38px;
+    font-size: 18px;
+  }
+  #arena.field #shoot:not(.charging) {
+    font-size: 15px;
+  }
+  #rack {
+    padding: 2px;
+  }
+  #rack button {
+    font-size: 10px;
+    height: 46px;
+    gap: 1px;
+  }
+  #rack img {
+    height: 24px;
+  }
+  #rack .quick.chosen:after {
+    display: none;
+  }
+  #commandLine {
+    padding: 0 5px;
+    gap: 3px;
+    min-height: 37px;
+  }
+  #hint {
+    font-size: 11px;
+  }
+  #commandLine button {
+    font-size: 12px;
+    min-height: 31px;
+  }
+  #slots {
+    max-height: calc(100dvh - 118px);
+  }
+  #aimControls label {
+    font-size: 12px;
+    gap: 2px;
+  }
+  #aimControls output,
+  #walkInfo {
+    font-size: 10px;
+    min-width: 26px;
+  }
+  #sheet {
+    width: min(660px, 94vw);
+  }
+  #teams {
+    --height: 43px;
+    --wing: 2%;
+    --flag: 0px;
+  }
+  .squad,
+  .squad.t1 {
+    padding: 0 4%;
+  }
+  .squad button span {
+    font-size: 9px;
+  }
+  .squad button:after {
+    height: 3px;
+    bottom: 7%;
+  }
+  #whose {
+    font-size: 9px;
+  }
+  #watch:after {
+    height: 2px;
+  }
+  #rack .quick strong {
+    font-size: 10px;
+  }
+  #triggerMount::after {
+    top: 5%;
   }
   #lens {
     bottom: 8px;
-    right: 6px;
   }
-  #deck {
-    bottom: 4px;
-    width: min(78vw, 525px);
-  }
-  #panelA {
-    padding: 3px;
-  }
-  #rack button {
-    height: 44px;
-    font-size: 12px;
-  }
-  #slots img {
-    height: 23px;
-  }
-  #slots.open {
-    max-height: calc(100dvh - 152px);
-    bottom: calc(100% + 4px);
-  }
-  #aimControls {
-    padding: 0 5px;
-  }
-  #aimControls input {
-    height: 30px;
-  }
-  #hint {
-    font-size: 13px;
-    padding: 2px 6px;
-    min-height: 15px;
+  #arena #shoot svg {
+    width: 18px;
   }
 }
-
-#rack #shoot {
-  touch-action: none;
-  -webkit-touch-callout: none;
-  user-select: none;
+@media (prefers-reduced-motion: reduce) {
+  #arena button,
+  #rack .quick img {
+    transition: none;
+  }
 }
-#rack #shoot.charging {
-  background: linear-gradient(to top, #ffcf74 var(--charge), #172d37 var(--charge));
-  color: white;
-  text-shadow:
-    0 1px 3px #000,
-    0 -1px 3px #000;
-}
-
-#arena {
+#shoot.charging::after {
+  content: '';
   position: absolute;
-  inset: 0;
+  bottom: 2px;
+  left: 8%;
+  width: 84%;
+  height: 4px;
+  background: linear-gradient(to right, #ffe79c var(--charge), #430e19 var(--charge));
 }
-
-#teams .squad button.readout {
-  color: var(--paper);
-  background: none;
-  border-color: transparent;
-  opacity: 1;
-}
-#slots.open {
-  background: #0b1c25;
-}
-#rack #shoot {
-  line-height: 1.04;
-}
-@media (max-width: 739px) {
-}
-#travel {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 14px;
-  padding-bottom: 6px;
-}
-#travel #walkInfo {
-  margin: 0;
-  padding: 0;
-  min-height: 0;
-}
-#boat {
-  gap: 6px;
-  font: 700 14px var(--head);
-  height: 34px;
-  padding: 0 10px;
-  width: auto;
-}
-#boat svg {
-  height: 17px;
-  width: 17px;
-}
-#boat.chosen {
-  color: var(--ink);
-  background: var(--gold);
-}
-.arcade:has(#arena.field) #map {
-  cursor: crosshair;
-}
-#slots.open {
-  z-index: 3;
-  grid-template-columns: repeat(5, 1fr);
-}
-#slots button {
-  line-height: 1;
-  text-align: center;
-  overflow-wrap: anywhere;
-}
-#slots button img {
-  max-height: 30px;
-}
-#rack #shoot {
-  padding-inline: 3px;
-}
-
-#arena:has(#slots.open) :is(#info, #hint) {
-  display: none;
-}
-@media (max-width: 740px) {
-  #travel {
-    gap: 6px;
-  }
-  #travel #walkInfo,
-  #boat {
-    font-size: 12px;
-  }
-  #boat {
-    padding: 0 5px;
+@media (prefers-reduced-motion: no-preference) {
+  #triggerMount:has(#shoot:enabled):after {
+    animation: pilot 3s ease-in-out infinite alternate;
   }
   #slots.open {
-    grid-template-columns: repeat(4, 1fr);
+    animation: deploy 0.16s ease-out;
   }
+  #rack .chosen img {
+    animation: equip 0.19s ease-out;
+  }
+  @keyframes pilot {
+    from {
+      opacity: 0.22;
+    }
+    to {
+      opacity: 0.95;
+    }
+  }
+  @keyframes deploy {
+    from {
+      transform: translateY(6px);
+    }
+  }
+  @keyframes equip {
+    from {
+      transform: translateY(3px) scale(0.96);
+    }
+  }
+}
 
-  #slots button img {
-    max-height: 24px;
+#shoot.orbital.charging::after {
+  background:
+    linear-gradient(to right, transparent 84%, #fff 84% 85%, #ff693b80 85%),
+    linear-gradient(to right, #ffe79c var(--charge), #430e19 var(--charge));
+}
+@media (max-width: 370px) and (orientation: portrait) {
+  .squad small b {
+    font-size: 8px;
   }
-}
-@media (max-height: 540px) {
-  #travel {
-    padding-bottom: 2px;
-  }
-  #boat {
-    height: 27px;
-  }
-  #slots button img {
-    max-height: 18px;
-  }
-  #rack button {
-    font-size: 11px;
-  }
-}
-#panelA,
-#teams {
-  pointer-events: auto;
-}
-#rack #shoot {
-  font: 400 clamp(17px, 2.1vw, 26px)/1 Anton;
-  flex-direction: row;
-  gap: 9px;
-  letter-spacing: 0.045em;
-  color: #fffbea;
-  box-shadow: inset 0 -4px 0 #70160e66;
-}
-#arena:not(.field) #shoot {
-  background: var(--gold);
-  border-color: #ffe8b5;
-  color: #112531;
-  box-shadow: inset 0 -4px 0 #a96d3488;
-}
-#arena.field #shoot svg {
-  display: none;
-}
-#rack #kit {
-  flex-direction: row;
-  gap: 8px;
-}
-#kit img {
-  width: 44px;
-}
-#kit svg {
-  width: 16px;
-}
-#kit[aria-expanded='true'] svg {
-  transform: rotate(180deg);
-}
-#kit span {
-  text-align: left;
-}
-#kit b {
-  font-size: 17px;
-}
-#kit small,
-#slots small {
-  color: var(--gold);
-  font: 600 12px/1.1 var(--head);
-  display: block;
-  margin-top: 3px;
-  letter-spacing: 0.04em;
-}
-#slots .chosen small {
-  color: var(--ink);
-}
-#rack #slots button {
-  height: 80px;
-}
-#slots.open {
-  max-height: calc(100dvh - 224px);
-}
-#slots button:disabled {
-  opacity: 0.55;
-}
-#rack #slots img {
-  max-height: 35px;
-}
-#rack #slots span {
-  font-weight: bold;
-}
-@media (max-width: 740px) {
-  #rack #kit {
-    gap: 4px;
-    flex-direction: column;
-  }
-  #kit :is(img, svg) {
+  .squad small svg {
     display: none;
   }
-  #kit span {
-    text-align: center;
-  }
-  #kit b {
-    font-size: 14px;
-  }
-  #kit small,
-  #slots small {
+  .squad small {
     font-size: 10px;
   }
-  #rack #shoot {
-    font-size: clamp(14px, 4.2vw, 20px);
-    gap: 4px;
-  }
-  #rack #slots button {
-    height: 72px;
-    font-size: 12px;
+  #rack button {
+    font-size: 10px;
   }
 }
-@media (max-height: 540px) {
-  #slots.open {
-    max-height: calc(100dvh - 112px);
-  }
-  #rack #slots button {
-    height: 66px;
-  }
-  #rack #shoot {
-    font-size: 16px;
-  }
-}
-#rack #moveA.chosen {
-  background: #153940;
-  color: #90f4d8;
-  border-color: #4f9a94;
-}
-#rack #moveA {
-  flex-direction: row;
-  gap: 7px;
-}
-#kit[aria-expanded='true'] {
-  border-color: var(--gold);
-}
-@media (max-width: 740px) {
-  #rack #moveA {
-    flex-direction: column;
-    gap: 3px;
-    font-size: 13px;
-  }
+.squad {
+  isolation: isolate;
 }

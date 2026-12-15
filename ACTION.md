@@ -6,17 +6,17 @@ Choose **Action** at the shared opening screen. Play against a bot, share one de
 
 1. **Look around.** Drag the globe to rotate. Pinch or scroll to zoom. The locator switches between a close view of your squad and a wider view. The opposing roster shows health only.
 2. **Move.** Pick your squad on the globe or the roster. Click or tap land, or walk with WASD. A solid teal path marks a walk in progress. A diamond marks the destination. The first step commits that squad. Travel costs time and movement. Walk around water and craters and collect green medical kits.
-3. **Enter field view.** Open **Weapons** to pick equipment or use 1–9 and 0 for the first ten items. Press **Aim** for the squad camera. Drag on the battlefield or use A/D to turn and W/S to change elevation. The sliders and arrow keys also work. Shift increases keyboard steps to five degrees. **Back to map** or Escape leaves field view. Movement stays locked while aiming.
-4. **Charge.** The white dots show a sample arc at 19% power. Hold the central **Fire** or **Throw** button, or press and hold Space to see the gold arc and power bar. Release to launch. Escape cancels a charge. Wind can bend the path, and the horizon hides distant landings. Your own squads can be hit too.
+3. **Enter field view.** Pick equipment from the row or open **Armory** for all 20 items. You can also use 1–9 and 0 for the first ten items. Press **Fire** once to enter the squad camera. This opens the sights without spending a shot. Drag on the battlefield or use A/D to turn and W/S to change elevation. The sliders and arrow keys also work. Shift increases keyboard steps to five degrees. **Map** or Escape leaves field view. Movement stays locked while aiming.
+4. **Charge.** The white dots show a sample arc at 19% power. Hold the central red button, hold the mouse still on the field, or hold Space to see the gold arc and power bar. Release to launch. Escape cancels a charge. Wind can bend the path, and the horizon hides distant landings. Your own squads can be hit too.
 5. **Watch the landing.** Impacts can shove survivors into hazards or block the next route. Two deep impacts in the same crater open a shaft. A shot entering an open shaft emerges on the opposite side and arcs back to the surface. Both emergence and landing can damage nearby squads.
 
 Each turn lasts 45 seconds. Each side acts once per round. Time running out passes the turn. After 20 turns, each further turn costs every survivor 10 HP. Healing ends at sudden death. Opening the menu pauses local play. Online clocks keep running.
 
-Scouts can walk farther, mechanics collect supplies from farther away and heavies resist displacement. Green medical kits restore up to 22 HP and add one charge to an item. From round two, each team has one **Boat** per match. Choose it on the map and click a different landmass in reach. The crossing uses all remaining movement. The squad automatically disembarks and may still enter field view.
+Scouts can walk farther, mechanics collect supplies from farther away and heavies resist displacement. Click a green medical kit to walk to it. Kits restore up to 22 HP and add one charge to an item. From round two, each team has one **Boat** per match. Select it to highlight other landmasses in green. Click a green landing site. The preview accounts for time, occupied positions and crater rims. The game checks the exact route when you click. The crossing uses all remaining movement. The squad automatically disembarks and may still enter field view.
 
 ## Equipment
 
-The weapon panel shows the equipped item in gold. A number prefixed by × is the remaining stock. R2 through R6 indicate unlock rounds. Thrown items follow higher arcs. Rockets accelerate and drones bank. The skip grenade and ricochet disc each show two landings.
+The weapon panel shows the equipped item in gold. A number prefixed by × is the remaining stock. R2 through R6 indicate unlock rounds. Thrown items follow higher arcs. Rockets accelerate with a flame trail. Drones bank over the landing site to deliver a pulse or a three-part drop. The skip grenade and ricochet disc each show two landings.
 
 | Round | Item | Game effect |
 | --- | --- | --- |

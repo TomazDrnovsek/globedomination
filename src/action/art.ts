@@ -33,13 +33,13 @@ export function cargo(id: number) {
     band = stripes[id] ?? gold
   if (id === 20) {
     k.box(ink, 0, 0, 0, 0.92, 0.72, 0.56)
-    k.box('#208477', 0, 0, 0, 0.86, 0.65, 0.63)
+    k.box('#0ecf83', 0, 0, 0, 0.86, 0.65, 0.63)
     k.box(ink, 0, 0.41, 0, 0.36, 0.15, 0.13)
     for (const sign of [-1, 1]) {
-      k.box('#9bdbc3', sign * 0.39, 0, 0, 0.065, 0.69, 0.66)
+      k.box('#9affcd', sign * 0.39, 0, 0, 0.065, 0.69, 0.66)
       for (const [w, h] of [
-        [0.46, 0.15],
-        [0.15, 0.46],
+        [0.53, 0.18],
+        [0.18, 0.53],
       ]) {
         k.box(white, 0, 0, sign * 0.325, w, h, 0.02)
         k.box(white, 0, sign * 0.367, 0, w, 0.02, h)
@@ -155,7 +155,12 @@ export function cargo(id: number) {
       }
     }
   }
-  return new T.Mesh(k.finish(), new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }))
+  return new T.Mesh(
+    k.finish(),
+    id === 20
+      ? new T.MeshBasicMaterial({ vertexColors: true })
+      : new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }),
+  )
 }
 // Ragged opening, broken rock ledges and narrowing strata. The inner
 // bore converges to the same circular throat on both hemispheres.

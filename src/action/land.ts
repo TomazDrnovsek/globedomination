@@ -24,3 +24,9 @@ export function continent(p: V) {
   }
   return ids[lo]
 }
+
+// Reuse the movement grid, including its little offshore islands.
+export function fillLandings(home: number, mask: Uint8Array) {
+  for (let i = 0; i < ids.length; i++)
+    mask.fill(ids[i] && ids[i] !== home ? 255 : 0, starts[i], starts[i + 1] ?? mask.length)
+}
