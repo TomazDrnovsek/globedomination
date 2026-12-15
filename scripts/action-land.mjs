@@ -31,7 +31,10 @@ function relief(pts, mesh, elev) {
         const s = ((k - x) * (q - y) - (j - y) * (p - x)) / det,
           t = ((u - x) * (j - y) - (v - y) * (k - x)) / det
         if (s >= 0 && t >= 0 && s + t <= 1)
-          result[720 * j + k] = Math.round((1 - s - t) * elev[a] + s * elev[b] + t * elev[c])
+          result[720 * j + k] = Math.max(
+            result[720 * j + k],
+            Math.round((1 - s - t) * elev[a] + s * elev[b] + t * elev[c]),
+          )
       }
   }
   // Shallow variations carve out river basins and peninsulas as sea level rises.
@@ -94,7 +97,9 @@ export function actionLand(grid, w, h, pts, mesh, elev) {
   })
   const file = 'src/action/land.generated.ts'
   const code =
-    "export const woodland = '" + woodland() + "'\n" +
+    "export const woodland = '" +
+    woodland() +
+    "'\n" +
     "export const relief = '" +
     relief(pts, mesh, elev) +
     "'\n" +

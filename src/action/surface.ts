@@ -16,9 +16,7 @@ export class Surface {
     for (let i = 0; i < pos.count; i += 3) {
       box.makeEmpty()
       for (let j = i; j < i + 3; j++) {
-        const e = attrs.elevation.getX(j)
-        const lift =
-          T.MathUtils.smoothstep(e, 0, 0.053) * 0.009 + e * 0.014 + 0.063 * Math.max(0, e - 0.17)
+        const lift = attrs.lift.getX(j)
         v.fromBufferAttribute(pos, j).multiplyScalar(1 + lift)
         pos.setXYZ(j, v.x, v.y, v.z)
         box.expandByPoint(v)
@@ -35,7 +33,7 @@ export class Surface {
           }
     }
   }
-  elevation(v: T.Vector3) {
+  elevation(v: T.Vector3, normal?: T.Vector3) {
     const ray = new T.Ray(v.clone().multiplyScalar(1.14), v.clone().negate())
     const a = new T.Vector3(),
       b = new T.Vector3(),
@@ -45,6 +43,9 @@ export class Surface {
       hi = v.clone().multiplyScalar(26.1)
     const min = lo.clone().min(hi).floor(),
       max = lo.max(hi).floor()
+    // More than one face can lie along a radius at an overhang. Anchor
+    // scenery and footsteps on the outermost contact, independent of bin order.
+    let radius = 0
     for (let x = min.x; x <= max.x; x++)
       for (let y = min.y; y <= max.y; y++)
         for (let z = min.z; z <= max.z; z++) {
@@ -54,9 +55,18 @@ export class Surface {
             a.fromBufferAttribute(this.vertices, i)
             b.fromBufferAttribute(this.vertices, i + 1)
             c.fromBufferAttribute(this.vertices, i + 2)
-            if (ray.intersectTriangle(a, b, c, false, hit)) return hit.length()
+            if (ray.intersectTriangle(a, b, c, false, hit)) {
+              if (hit.lengthSq() <= radius * radius) continue
+              radius = hit.length()
+              if (normal) {
+                T.Triangle.getNormal(a, b, c, normal)
+                if (normal.dot(v) < 0) normal.negate()
+              }
+            }
           }
         }
+    if (radius) return radius
+    normal?.copy(v)
     return 1.01
   }
 }

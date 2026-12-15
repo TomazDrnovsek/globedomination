@@ -195,6 +195,7 @@ export function cargo(id: number) {
 export const throat = (pit: Pit) => pit.r * (pit.tool === 16 ? 0.635 : 0.43)
 
 export function excavation(holes: Pit[], ground: (v: T.Vector3) => number = () => 1.01) {
+  const groundLift: number[] = []
   const pos: number[] = [],
     colors: number[] = []
   const palette = [
@@ -240,7 +241,7 @@ export function excavation(holes: Pit[], ground: (v: T.Vector3) => number = () =
         col.push(point(r, T.MathUtils.lerp(lip - 0.005, floorHeight, u + ledge)))
       }
       col.push(point(inner, floorHeight), point(h.through ? inner : 0, h.through ? 0 : floorHeight))
-      return col
+      return col.map((p, j) => ({ p, lift: (surface - 1) * [1, 1, 1, 0.78, 0.61, 0.39, 0.2, 0, 0][j] }))
     })
     for (let i = 0; i < n; i++) {
       const left = columns[i],
@@ -253,7 +254,8 @@ export function excavation(holes: Pit[], ground: (v: T.Vector3) => number = () =
         const vertices = bottom
           ? [left[j], right[j], left[j + 1]]
           : [left[j], right[j], left[j + 1], left[j + 1], right[j], right[j + 1]]
-        for (const v of vertices) {
+        for (const { p: v, lift } of vertices) {
+          groundLift.push(lift)
           pos.push(v.x, v.y, v.z)
           colors.push(c.r, c.g, c.b)
         }
@@ -261,6 +263,7 @@ export function excavation(holes: Pit[], ground: (v: T.Vector3) => number = () =
     }
   }
   const g = new T.BufferGeometry()
+  g.setAttribute('rimLift', new T.Float32BufferAttribute(groundLift, 1))
   g.setAttribute('position', new T.Float32BufferAttribute(pos, 3))
   g.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
   g.computeVertexNormals()

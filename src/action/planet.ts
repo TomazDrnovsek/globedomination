@@ -1,21 +1,20 @@
+import { squadFooting } from './footing'
 import type { Canopy } from './canopy'
-import { sculpture } from './sculptures'
 import { formations } from './formations'
 import { Plume } from './plume'
 import { Weather } from './weather'
-import { flooded, dry } from './climate'
+import { flooded } from './climate'
 import { impactAudio } from './sound'
 import { arch, makeBridge, layBridge } from './bridge'
-import { highlands, paintFaces, plant } from './landscape'
+import { highlands, paintFaces } from './landscape'
 import { cutShader, profile } from './craters'
 import { positionAt, type March } from './march'
 import * as T from 'three'
 import { World, reduce } from '../render/world'
 import { ActionModels, ranks } from './squads'
 import { Surface } from './surface'
-import { icons, landmark } from '../render/landmarks'
 import { transform } from '../render/models'
-import { ll, unit } from '../render/geo'
+import { ll } from '../render/geo'
 import { squadLabel } from './labels'
 import { Field, type Aim } from './field'
 import { ActionEffects } from './effects'
@@ -33,7 +32,6 @@ import {
   tools,
   walkMs,
   inside,
-  pitAt,
   flightPoint,
   delivery,
   bounceMs,
@@ -47,7 +45,7 @@ const vec = (p: V) => new T.Vector3(...p)
 const clamp = T.MathUtils.clamp
 export class Planet extends World {
   override models = new ActionModels(this.scene)
-  surface = new Surface(highlands(this.earth.earth.geometry))
+  surface = new Surface(highlands(this.earth.earth.geometry, this.earth.geo))
   override layout() {
     if (!this.playing) return super.layout()
     const { w, h } = this,
@@ -116,7 +114,7 @@ export class Planet extends World {
   }
   private actionFx = new ActionEffects(this.scene, this.fx)
   private pulse = this.ring.bind(this)
-  private clearing = { value: Array.from({ length: 6 }, () => new T.Vector4()) }
+  private clearing = { value: Array.from({ length: 12 }, () => new T.Vector4()) }
   private shafts = { value: Array.from({ length: 48 }, () => new T.Vector4()) }
   private shaftCount = { value: 0 }
   profiles = Array.from({ length: 96 }, () => new T.Vector3())
@@ -142,9 +140,7 @@ export class Planet extends World {
     mat.uniforms.profiles = { value: this.profiles }
     paintFaces(mat, atlas.geo, canopy)
     this.weather = new Weather(mat)
-    plant(this.minis, this.surface, canopy, mat.uniforms.detail.value)
-    canopy.groves(this.minis, this.surface, mat.uniforms.detail.value)
-    formations(this.minis, this.surface)
+    formations(this.minis, this.surface, canopy, atlas.geo, mat.uniforms.detail.value)
     mat.uniforms.countCuts = this.cutCount
     mat.fragmentShader =
       'uniform vec4 cuts[96]; uniform vec3 profiles[96]; uniform int countCuts;\n' +
@@ -154,27 +150,16 @@ export class Planet extends World {
     for (const obj of [...this.objects, ...this.toys]) obj.visible = false
     this.debris.count = 0
     this.debris.frustumCulled = false
-    // Anchor the monuments to their terrain, upright along the local normal.
-    for (const [i, [type, lon, lat, size, heading]] of icons.entries()) {
-      const pack = this.minis.packs[i]
-      const v = unit(lon, lat)
-      const shape = type === 'taj' ? landmark(type, true) : sculpture(type)
-      if (shape) {
-        pack.mesh.geometry.dispose()
-        pack.mesh.geometry = shape
-      }
-      const scale = type === 'fuji' ? 0.51 : type === 'table' ? 0.7 : 0.82
-      pack.items[0].copy(transform(v, this.surface.elevation(v) - size * 0.024, size * scale, heading))
-    }
     // A previous crater floor or an intersecting shaft must never cap the bore.
     this.pits.material.onBeforeCompile = (shader) => {
+      shader.uniforms.rimRelief = mat.uniforms.relief
       shader.uniforms.shafts = this.shafts
       shader.uniforms.shaftCount = this.shaftCount
       shader.vertexShader =
-        'varying vec3 pitPosition;\n' +
+        'attribute float rimLift; uniform float rimRelief; varying vec3 pitPosition;\n' +
         shader.vertexShader.replace(
           '#include <begin_vertex>',
-          '#include <begin_vertex>\n pitPosition=position;',
+          '#include <begin_vertex>\n transformed+=normalize(position)*rimLift*(rimRelief-1.); pitPosition=transformed;',
         )
       shader.fragmentShader =
         'varying vec3 pitPosition; uniform vec4 shafts[48]; uniform int shaftCount;\n' +
@@ -190,10 +175,9 @@ export class Planet extends World {
         }`,
         )
     }
-    // Clear large silhouettes too, so peaks cannot cover a squad.
-    const monuments = this.minis.packs[0].mesh.material as T.MeshLambertMaterial
+    // Give moving squads breathing room without changing the terrain underneath.
     for (const material of [
-      monuments,
+      this.minis.monuments,
       this.minis.solid,
       this.minis.regionalMat,
       this.minis.shade,
@@ -204,18 +188,23 @@ export class Planet extends World {
       material.onBeforeCompile = (shader, renderer) => {
         prepare(shader, renderer)
         shader.uniforms.clearing = this.clearing
+        shader.uniforms.groundLift = mat.uniforms.relief
         shader.vertexShader =
-          'uniform vec4 clearing[6];\n' +
+          'uniform float groundLift; uniform vec4 clearing[12];\n' +
           shader.vertexShader.replace(
             '#include <project_vertex>',
             `vec3 root=normalize(instanceMatrix[3].xyz);
              float clearance=1.;
-             for(int i=0;i<6;i++){
+             for(int i=0;i<12;i++){
                vec3 delta=root-clearing[i].xyz;
                float r=clearing[i].w;
                clearance=min(clearance,smoothstep(.55*r*r,1.35*r*r+.000001,dot(delta,delta)));
              }
              transformed*=clearance;
+             // instanceMatrix stores full relief. Follow the same continuous radial
+             // morph as the terrain even when the canopy itself changes scale.
+             float deltaHeight=(length(instanceMatrix[3].xyz)-1.)*(groundLift-1.);
+             transformed.y+=deltaHeight/max(1e-6,length(instanceMatrix[1].xyz));
              #include <project_vertex>`,
           )
       }
@@ -566,7 +555,11 @@ export class Planet extends World {
     this.models.charge.value = 0
     this.models.activeSide.value = -1
     for (const c of this.clearing.value) c.setScalar(0)
-    if (aim) this.clearing.value[selected].set(...m.crew[selected].at, 0.033)
+    if (aim) {
+      for (const [i, g] of m.crew.entries())
+        if (g.hp) this.clearing.value[i].set(...g.at, i === selected ? 0.04 : 0.036)
+      for (const [i, d] of m.drops.entries()) this.clearing.value[i + 6].set(...d.at, 0.013)
+    }
     if (this.menu) return this.update(dt, undefined, 0)
     if (aim) {
       this.setHoles(m)
@@ -661,6 +654,7 @@ export class Planet extends World {
           )
         if (id < 6) {
           const { x, y } = this.project(obj.position)
+          this.clearing.value[id + 6].set(...p, size * 0.67)
           this.crates.push({ x, y, r: Math.max(14, size * this.r * 0.54), at: p })
           this.fx.light.add(obj.position, size * 2.05, 0x21ff9a, 0.54 + 0.14 * pulse)
           const radius = size * this.r * 0.58
@@ -756,16 +750,12 @@ export class Planet extends World {
           )
         else {
           const base = transform(v, 1, s, yaw).clone()
+          const place = squadFooting(v, data, this.earth.geo, this.earth.uniforms.detail.value)
           for (const [j, rank] of ranks.entries()) {
             const foot = new T.Vector3([0.22, -0.06, 0.59][j], 0, [0.55, -0.43, -0.21][j])
               .applyMatrix4(base)
               .normalize()
-            for (
-              let k = 0;
-              !crossing && k < 5 && (!dry(foot.toArray(), data.sea) || pitAt(data, foot.toArray()));
-              k++
-            )
-              foot.lerp(v, 0.48).normalize()
+            if (!crossing) place(foot, 0.22 * s)
             const z = dropping
               ? 1 + (this.surface.elevation(v) - 1) * this.earth.uniforms.relief.value
               : crossing
@@ -783,12 +773,7 @@ export class Planet extends World {
             )
           }
           const axle = new T.Vector3(-0.57, 0, 0.055).applyMatrix4(base).normalize()
-          for (
-            let k = 0;
-            !crossing && k < 5 && (!dry(axle.toArray(), data.sea) || pitAt(data, axle.toArray()));
-            k++
-          )
-            axle.lerp(v, 0.48).normalize()
+          if (!crossing) place(axle, 0.43 * s)
           const floor = dropping
             ? 1 + (this.surface.elevation(v) - 1) * this.earth.uniforms.relief.value
             : crossing

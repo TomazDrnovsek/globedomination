@@ -3,9 +3,14 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { makeEarth } from '../src/render/earth'
-import { paintFaces } from '../src/action/landscape'
+import { highlands, paintFaces } from '../src/action/landscape'
 import { Canopy } from '../src/action/canopy'
-import { Vector3 } from 'three'
+import { Scene, Vector3 } from 'three'
+import { Surface } from '../src/action/surface'
+import { formations, GroundPlan } from '../src/action/formations'
+import { Miniatures } from '../src/render/miniatures'
+import { cell, unit } from '../src/render/geo'
+import { squadFooting } from '../src/action/footing'
 import { sculpture } from '../src/action/sculptures'
 import { excavation } from '../src/action/art'
 import { continent } from '../src/action/land'
@@ -19,14 +24,14 @@ import {
   match,
   place,
   pitAt,
+  shot,
   planWalk,
   walkMs,
   type Pit,
 } from '../src/action/rules'
 
 test('Action strips every border texel and shader pass, preserving rivers and Strategy', async (t) => {
-  const file = readFileSync('public/earth.bin')
-  t.mock.method(globalThis, 'fetch', async () => new Response(file))
+  t.mock.method(globalThis, 'fetch', async (path: string) => new Response(readFileSync('public' + path)))
   const action = await makeEarth('action')
   const strategy = await makeEarth()
   const original = strategy.uniforms.detail.value.image.data!
@@ -200,30 +205,17 @@ test('Growth at either mouth absorbs adjacent floors and keeps a matched tunnel'
   assert(Math.abs(angle(a.at, b.at) - Math.PI) < 1e-6)
 })
 
-test('Sculpted landmark meshes have grounded bases and finite, non-degenerate facets', () => {
+test('Action scenery has grounded bases and finite, non-degenerate facets', () => {
   const a = new Vector3(),
     b = new Vector3(),
     c = new Vector3()
-  for (const name of [
-    'fuji',
-    'kibo',
-    'uluru',
-    'table',
-    'torres',
-    'mittens',
-    'arches',
-    'baobab',
-    'caldera',
-    'karst',
-    'acacia',
-    'rock',
-  ]) {
+  for (const name of ['cottage', 'farm', 'grove', 'pine', 'palm', 'baobab', 'acacia']) {
     const mesh = sculpture(name)!
     const pos = mesh.getAttribute('position')
     assert.equal(pos.count, mesh.getAttribute('color').count)
     assert(pos.count > 300 && pos.count < 18000, name)
     mesh.computeBoundingBox()
-    assert(mesh.boundingBox!.min.y < 0 && mesh.boundingBox!.max.y > 0.25, name)
+    assert(mesh.boundingBox!.min.y < 0 && mesh.boundingBox!.max.y > 0.2, name)
     for (let i = 0; i < pos.count; i += 3) {
       a.fromBufferAttribute(pos, i)
       b.fromBufferAttribute(pos, i + 1).sub(a)
@@ -232,5 +224,137 @@ test('Sculpted landmark meshes have grounded bases and finite, non-degenerate fa
       assert(Number.isFinite(area) && area > 1e-18, name + ' facet ' + i / 3)
     }
     mesh.dispose()
+  }
+})
+
+test('Action relief forms one continuous shell at the date line, mountain ranges and the arch', () => {
+  const b = gunzipSync(readFileSync('public/action-earth.bin'))
+  const n = b.readUInt32LE(0),
+    count = b.readUInt32LE(4),
+    start = 8 + 4096 * 2048
+  const x = (i: number) => b.readUInt16LE(start + 4 * i)
+  const y = (i: number) => b.readUInt16LE(start + 4 * i + 2)
+  const height = (i: number) => b[start + 4 * n + i]
+  // Weld the duplicated UV seam and poles for the topological check.
+  const weld = new Map<number, number>()
+  const keys = Array.from({ length: n }, (_, i) => {
+    const u = y(i) === 0 || y(i) === 65535 ? 0 : x(i) % 65535
+    const key = y(i) * 65536 + u
+    if (!weld.has(key)) weld.set(key, i)
+    const index = weld.get(key)!
+    assert.equal(height(index), height(i))
+    return index
+  })
+  const edges = new Map<number, number>()
+  const adjacency = new Map<number, Set<number>>()
+  const at = (i: number) => keys[b.readUInt32LE(start + n * 5 + 4 * i)]
+  for (let i = 0; i < count; i += 3) {
+    const tri = [at(i), at(i + 1), at(i + 2)]
+    if (new Set(tri).size !== 3) continue
+    for (let k = 0; k < 3; k++) {
+      const a = tri[k],
+        c = tri[(k + 1) % 3]
+      const key = a * n + c
+      edges.set(key, (edges.get(key) ?? 0) + 1)
+      if (!adjacency.has(a)) adjacency.set(a, new Set())
+      adjacency.get(a)!.add(c)
+    }
+  }
+  for (const [key, hits] of edges) {
+    assert.equal(hits, 1)
+    assert.equal(
+      edges.get((key % n) * n + Math.floor(key / n)),
+      1,
+      'Every edge must have a reverse edge',
+    )
+  }
+  const reached = new Set([keys[0]])
+  for (const i of reached) for (const j of adjacency.get(i)!) reached.add(j)
+  assert.equal(reached.size, weld.size, 'No disconnected rock meshes')
+})
+
+test('Relief and ground contacts survive zoom and keep named formations on the terrain', async (t) => {
+  t.mock.method(globalThis, 'fetch', async (path: string) => new Response(readFileSync('public' + path)))
+  const { earth, geo, uniforms } = await makeEarth('action')
+  const canopy = new Canopy(gunzipSync(readFileSync('src/action/canopy.bin')))
+  const surface = new Surface(highlands(earth.geometry, geo))
+  paintFaces(earth.material, geo, canopy)
+  assert.match(earth.material.vertexShader, /attribute float lift;/)
+  assert(!earth.material.vertexShader.includes('vp.y+='))
+  const { uv, lift } = earth.geometry.attributes
+  for (let i = 0; i < lift.count; i++) {
+    const index = cell(uv.getX(i) * 360 - 180, uv.getY(i) * 180 - 90)
+    if (geo.grid[index] < 128) assert.equal(lift.getX(i), 0, 'No ocean vertex on a mountain face')
+  }
+  const at = (lon: number, lat: number) => surface.elevation(unit(lon, lat))
+  assert(at(-18.86, 64.32) > at(-19.45, 64.32) + 0.005, 'raised rim above the caldera')
+  assert(at(-109.49, 38.74) > 1.05, 'sandstone arch')
+  assert(at(131.04, -25.34) > at(134, -25.34) + 0.008, 'Uluru')
+  assert(at(86.93, 27.99) > 1.06, 'Himalayan summit')
+  assert(at(138.73, 35.36) > 1.035, 'Fuji')
+  assert(at(37.36, -3.07) > 1.04, 'Kibo')
+  const minis = new Miniatures(new Scene(), geo, true)
+  formations(minis, surface, canopy, geo, uniforms.detail.value)
+  const natural = [
+    'rock',
+    'mittens',
+    'table',
+    'caldera',
+    'torres',
+    'kibo',
+    'uluru',
+    'fuji',
+    'karst',
+    'arches',
+  ]
+  assert(!minis.packs.some((p) => natural.includes(p.mesh.name)))
+  assert(minis.packs.some((p) => p.mesh.name === 'baobab'))
+  for (const near of [true, false]) {
+    const forest = minis.packs.filter((p) => p.near === near && ['grove', 'pine'].includes(p.mesh.name))
+    assert(forest.flatMap((p) => p.items).length > 3000)
+    for (const { items } of forest)
+      for (const m of items.slice(0, 20)) {
+        const v = new Vector3().setFromMatrixPosition(m)
+        const root = v.length()
+        assert(Math.abs(root - surface.elevation(v.normalize())) < 1e-6)
+      }
+  }
+})
+
+test('Small scenery and large landmarks reserve shared space across longitude wrap', () => {
+  const plan = new GroundPlan()
+  assert(plan.reserve(unit(179.86, 16), 0.03))
+  assert(!plan.reserve(unit(-179.65, 16), 0.001))
+  assert(plan.reserve(unit(-176, 16), 0.008))
+})
+
+test('A squad on Shikoku stays together on dry ground, with space for its vehicle', async (t) => {
+  t.mock.method(globalThis, 'fetch', async (path: string) => new Response(readFileSync('public' + path)))
+  const { geo, uniforms } = await makeEarth('action')
+  const m = match(7, 0)
+  const center = unit(134, 34)
+  const front = new Vector3(...shot(center.toArray(), 0, 54, 45, 0.12))
+    .projectOnPlane(center)
+    .normalize()
+  const lateral = new Vector3().crossVectors(front, center)
+  const reserve = squadFooting(center, m, geo, uniforms.detail.value)
+  const s = 0.0168
+  const occupied: Vector3[] = []
+  for (const [x, y, radius] of [
+    [0.48, 0, 0.32],
+    [-0.36, -0.88, 0.32],
+    [-0.16, 0.84, 0.32],
+    [0.62, -1.98, 0.77],
+  ]) {
+    const p = center
+      .clone()
+      .addScaledVector(front, x * s)
+      .addScaledVector(lateral, y * s)
+      .normalize()
+    const room = reserve(p, radius * s)
+    assert(room >= 0.7 && room <= 1)
+    assert.equal(continent(p.toArray()), continent(center.toArray()))
+    for (const other of occupied) assert(p.distanceTo(other) > s * (radius + 0.27))
+    occupied.push(p)
   }
 })

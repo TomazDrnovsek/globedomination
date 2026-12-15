@@ -121,6 +121,7 @@ export class Miniatures {
     depthWrite: false,
   })
   solid = new T.MeshLambertMaterial({ vertexColors: true, flatShading: true })
+  private cloudShade: T.MeshBasicMaterial
   cloudMat = new T.MeshLambertMaterial({
     vertexColors: true,
     flatShading: true,
@@ -142,7 +143,13 @@ export class Miniatures {
   readonly bounds = new T.Frustum()
   readonly sphere = new T.Sphere()
   readonly packs: { mesh: T.InstancedMesh; items: T.Matrix4[]; radius: number; near: boolean }[] = []
-  constructor(scene: T.Scene, geo: Geography) {
+  readonly monuments = new T.MeshLambertMaterial({ vertexColors: true, flatShading: true })
+  constructor(
+    scene: T.Scene,
+    geo: Geography,
+    private customScenery = false,
+  ) {
+    this.cloudShade = customScenery ? this.shade.clone() : this.shade
     const rng = random(11566)
     const batches = new Map<string, T.Matrix4[]>()
     function put(
@@ -162,38 +169,40 @@ export class Miniatures {
       batches.get(key)!.push(matrix)
     }
     const avoid = [...landmarks, ...icons].map(([, x, y]) => unit(x, y))
-    const monuments = new T.MeshLambertMaterial({ vertexColors: true, flatShading: true })
-    for (const [type, lon, lat, size, heading, level, tilt] of icons) {
-      const shape = landmark(type)
-      const m = new T.InstancedMesh(shape, monuments, 1)
-      const matrix = transform(unit(lon, lat), level, size, heading, tilt).clone()
-      m.setMatrixAt(0, matrix)
-      m.frustumCulled = false
-      this.packs.push({ mesh: m, items: [matrix], radius: 0.19, near: false })
-      this.group.add(m)
-      put('shade', lon + 0.3, lat - 0.3, size * 0.72, heading, level + 0.003)
-    }
-    for (const [type, x, y, s] of landmarks) {
-      put(type, x, y, s, 0.55, 1.011, 0.32)
-      put('shade', x + 0.6, y - 0.4, s * 0.87, 0, 1.015)
-    }
-    for (let i = 0; i < 4600; i++) {
-      const x = rng() * 360 - 180,
-        y = Math.asin(rng() * 2 - 1) / rad,
-        z = unit(x, y)
-      if (Math.abs(y) > 69) continue
-      if (!geo.land(x, y)) continue
-      if (
-        (y > 14 && y < 33 && x > -18 && x < 70) ||
-        (y < -17 && x > 117 && x < 146) ||
-        avoid.some((p) => z.distanceTo(p) < 0.053)
-      )
-        continue
-      const type = rng() < 0.13 ? 'hamlet' : Math.abs(y) > 42 ? 'pine' : 'grove'
-      const size = type === 'hamlet' ? 0.026 + rng() * 0.023 : 0.014 + rng() * 0.021
-      put(type, x, y, size, rng() * tau, 1.008, 0, i % 4)
-      put('shade', x + 0.31, y - 0.46, size * 1.07, 0, 1.014)
-      if (type === 'hamlet') avoid.push(z)
+    const { monuments } = this
+    if (!customScenery) {
+      for (const [type, lon, lat, size, heading, level, tilt] of icons) {
+        const shape = landmark(type)
+        const m = new T.InstancedMesh(shape, monuments, 1)
+        const matrix = transform(unit(lon, lat), level, size, heading, tilt).clone()
+        m.setMatrixAt(0, matrix)
+        m.frustumCulled = false
+        this.packs.push({ mesh: m, items: [matrix], radius: 0.19, near: false })
+        this.group.add(m)
+        put('shade', lon + 0.3, lat - 0.3, size * 0.72, heading, level + 0.003)
+      }
+      for (const [type, x, y, s] of landmarks) {
+        put(type, x, y, s, 0.55, 1.011, 0.32)
+        put('shade', x + 0.6, y - 0.4, s * 0.87, 0, 1.015)
+      }
+      for (let i = 0; i < 4600; i++) {
+        const x = rng() * 360 - 180,
+          y = Math.asin(rng() * 2 - 1) / rad,
+          z = unit(x, y)
+        if (Math.abs(y) > 69) continue
+        if (!geo.land(x, y)) continue
+        if (
+          (y > 14 && y < 33 && x > -18 && x < 70) ||
+          (y < -17 && x > 117 && x < 146) ||
+          avoid.some((p) => z.distanceTo(p) < 0.053)
+        )
+          continue
+        const type = rng() < 0.13 ? 'hamlet' : Math.abs(y) > 42 ? 'pine' : 'grove'
+        const size = type === 'hamlet' ? 0.026 + rng() * 0.023 : 0.014 + rng() * 0.021
+        put(type, x, y, size, rng() * tau, 1.008, 0, i % 4)
+        put('shade', x + 0.31, y - 0.46, size * 1.07, 0, 1.014)
+        if (type === 'hamlet') avoid.push(z)
+      }
     }
     for (let i = 0; i < 62; i++) {
       const lon = rng() * 360 - 180,
@@ -210,7 +219,13 @@ export class Miniatures {
       const geometry = miniature(shadow ? 'shade' : type, +n)
       const m = new T.InstancedMesh(
         geometry,
-        shadow ? this.shade : cloud ? this.cloudMat : this.solid,
+        type === 'cloudShade'
+          ? this.cloudShade
+          : shadow
+            ? this.shade
+            : cloud
+              ? this.cloudMat
+              : this.solid,
         matrices.length,
       )
       m.name = type
@@ -225,7 +240,7 @@ export class Miniatures {
     // Group tiny features by region so that a close view only draws nearby cells.
     const region = new Map<string, T.Matrix4[]>()
     const pieces = new Map<string, T.BufferGeometry>()
-    for (let i = 0; i < 43600; i++) {
+    for (let i = 0; !customScenery && i < 43600; i++) {
       const lon = rng() * 360 - 180,
         lat = Math.asin(rng() * 2 - 1) / rad
       if (Math.abs(lat) > 67 || geo.grid[cell(lon, lat)] < 130) continue
@@ -296,12 +311,22 @@ export class Miniatures {
       this.budget *
       T.MathUtils.smoothstep(r, 880, 2050) *
       (1 - T.MathUtils.smoothstep(r, 1650, 4400) * 0.49)
+    if (this.customScenery) {
+      // Retain the main canopy while its understory comes into view.
+      this.zoom.value =
+        (playing ? 0.85 : 1) -
+        (playing ? 0.45 : 0.6) * this.relief -
+        0.19 * T.MathUtils.smoothstep(r, 1550, 4100)
+      this.iconScale.value = 0.94 - 0.34 * this.relief - 0.21 * T.MathUtils.smoothstep(r, 1550, 4100)
+    }
+    const entering = !this.local.visible && this.fine.value > 0.01
     this.local.visible = this.fine.value > 0.01
     // Cull individual geographic cells before uploading compact visible instance batches.
     this.viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
-    if (!this.lastCamera.equals(this.viewProjection)) {
+    if (entering || !this.lastCamera.equals(this.viewProjection)) {
       this.bounds.setFromProjectionMatrix(this.viewProjection)
       this.lastCamera.copy(this.viewProjection)
+      const horizon = this.customScenery ? (camera instanceof T.PerspectiveCamera ? 0.59 : -0.93) : null
       for (const { mesh, items, radius, near } of this.packs) {
         if (near && !this.local.visible) continue
         let count = 0
@@ -310,7 +335,7 @@ export class Miniatures {
           const matrix = items[i]
           const center = this.sphere.center.setFromMatrixPosition(matrix)
           if (
-            center.dot(camera.position) < (near ? -1 : -2.3) ||
+            center.dot(camera.position) < (horizon ?? (near ? -1 : -2.3)) ||
             !this.bounds.intersectsSphere(this.sphere)
           )
             continue
@@ -326,6 +351,12 @@ export class Miniatures {
       }
     }
     this.cloudMat.opacity = (playing ? 0.19 : 0.87) * (1 - this.relief)
+    // A ground shadow stays with its tree. Cloud shadows fade with their
+    // clouds, so the low camera cannot see a disc floating over a distant peak.
+    if (this.customScenery) {
+      this.cloudShade.opacity = this.cloudMat.opacity * 0.3
+      this.weather.visible = this.cloudMat.opacity > 0
+    }
     this.shade.opacity = (playing ? 0.19 : 0.28) * (1 - 0.32 * this.relief)
   }
 }

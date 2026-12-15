@@ -2,6 +2,7 @@ node_modules/
 .wrangler/
 dist/
 public/earth.bin
+public/action-earth.bin
 .env*
 .dev.vars*
 .DS_Store

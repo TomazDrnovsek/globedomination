@@ -76,7 +76,7 @@ export class World {
     this.scene.add(earth.earth, this.light, new T.HemisphereLight(0xfff9f1, 0x8292bb, 1.67))
     this.models = new Models(this.scene)
     this.mark = new Wordmark(this.scene, earth.uniforms.grid.value)
-    this.minis = new Miniatures(this.scene, earth.geo)
+    this.minis = new Miniatures(this.scene, earth.geo, earth.mode === 'action')
     this.renderer.setClearColor(0, 0)
     this.resize()
     addEventListener('resize', () => this.resize())
@@ -368,7 +368,10 @@ export class World {
     this.ctx.clearRect(0, 0, this.w, this.h)
     if (this.clock < this.freeze && !aim) return
     const { fx, models, earth } = this
-    const relief = clamp(0.77 + (this.r - 200) / 1850, 0.69, 1.01)
+    const relief =
+      earth.mode === 'action'
+        ? 0.83 + 0.17 * T.MathUtils.smoothstep(this.r, 150, 2250)
+        : clamp(0.77 + (this.r - 200) / 1850, 0.69, 1.01)
     earth.uniforms.relief.value = relief
     this.minis.update(this.clock, battle, this.r, this.camera, dt)
     earth.uniforms.regional.value = this.minis.relief

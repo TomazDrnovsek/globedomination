@@ -1,3 +1,4 @@
+import { sculptAction } from './action-relief.mjs'
 import { actionLand } from './action-land.mjs'
 import { fronts } from '../src/sim/fronts.ts'
 import { ridges, ranges } from '../src/sim/ranges.ts'
@@ -452,24 +453,35 @@ for (const [x, y, r, top] of summits) {
   }
 }
 const mesh = Delaunator.from(pts).triangles
-const coords = new Uint16Array(pts.flatMap(([x, y]) => [Math.round(x * 65535), Math.round(y * 65535)]))
-const raw = Buffer.concat([
-  Buffer.from(new Uint32Array([pts.length, mesh.length]).buffer),
-  grid,
-  Buffer.from(coords.buffer),
-  new Uint8Array(elev),
-  Buffer.from(mesh.slice().buffer),
-  detail(),
-])
-const data = gzipSync(raw, { level: 8 })
-writeFileSync('public/earth.bin', data)
-console.log(
-  pts.length +
-    ' vertices, ' +
-    mesh.length / 3 +
-    ' triangles, ' +
-    (data.length / 1024).toFixed(0) +
-    ' KiB',
-)
-
-actionLand(grid, w, h, pts, mesh, elev)
+const ink = detail()
+function writeAtlas(path, points, faces, levels, strata = new Uint8Array()) {
+  const coords = new Uint16Array(
+    points.flatMap(([x, y]) => [Math.round(x * 65535), Math.round(y * 65535)]),
+  )
+  const data = gzipSync(
+    Buffer.concat([
+      Buffer.from(new Uint32Array([points.length, faces.length]).buffer),
+      grid,
+      Buffer.from(coords.buffer),
+      new Uint8Array(levels),
+      Buffer.from(faces.slice().buffer),
+      strata,
+      ink,
+    ]),
+    { level: 8 },
+  )
+  writeFileSync(path, data)
+  console.log(
+    path,
+    points.length,
+    'vertices,',
+    faces.length / 3,
+    'triangles,',
+    Math.round(data.length / 1024),
+    'KiB',
+  )
+}
+writeAtlas('public/earth.bin', pts, mesh, elev)
+const action = sculptAction(pts, mesh, elev, grid, w, h)
+writeAtlas('public/action-earth.bin', action.pts, action.mesh, action.elev, action.strata)
+actionLand(grid, w, h, action.pts, action.mesh, action.elev)

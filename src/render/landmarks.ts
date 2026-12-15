@@ -60,6 +60,27 @@ export function landmark(type: string, grounded = false) {
             0,
             a * 1.04,
           )
+      if (grounded) {
+        // Diagonal lattice between the four corner pillars on each level.
+        for (const [low, high, start, end] of [
+          [0.06, 0.416, 0.23, 0.157],
+          [0.49, 0.708, 0.15, 0.106],
+          [0.81, 1.37, 0.102, 0.039],
+        ]) {
+          const n = high > 1 ? 4 : 2
+          for (let j = 0; j < n; j++) {
+            const h = (high - low) / n,
+              r = start + ((end - start) * (j + 0.5)) / n
+            for (const sign of [-1, 1])
+              for (const dir of [-1, 1]) {
+                const len = Math.hypot(2 * r, h),
+                  tilt = Math.atan2(2 * r, h) * dir
+                k.box(ink, 0, low + h * (j + 0.5), sign * r, 0.018, len, 0.016, 0, 0, tilt)
+                k.box(ink, sign * r, low + h * (j + 0.5), 0, 0.016, len, 0.018, tilt)
+              }
+          }
+        }
+      }
       k.drum(ink, 0, 1.55, 0, 0.036, 0.28, 0.009)
       break
     }
@@ -71,7 +92,12 @@ export function landmark(type: string, grounded = false) {
         [0.26, 0.51, 0.133],
         [-0.15, 0.62, 0.096],
       ]) {
-        k.drum('#ac7044', x, 0.04, z, r * 1.12, 0.14, r, 4)
+        if (grounded)
+          for (let step = 0; step < 5; step++) {
+            const w = r * (1.17 - 0.034 * step)
+            k.drum(step % 2 ? sand : '#c89058', x, -0.062 + 0.038 * step, z, w, 0.049, w, 4)
+          }
+        else k.drum('#ac7044', x, 0.04, z, r * 1.12, 0.14, r, 4)
         k.drum(sand, x, r * 0.52 + 0.107, z, r, r * 1.04, 0.12 * r, 4)
         k.drum('#ffefac', x, r * 1.1 + 0.107, z, 0.12 * r, r * 0.12, 0, 4)
       }
@@ -127,6 +153,28 @@ export function landmark(type: string, grounded = false) {
         k.drum(ink, 0, y + 0.151, 0, w * 1.15, 0.17, w * 0.38, 4)
         k.drum('#db9b4e', 0, y + 0.066, 0, w * 1.18, 0.03, w * 1.16, 4)
       }
+      if (grounded)
+        for (const x of [-1, 1])
+          for (const z of [-1, 1]) {
+            for (let i = 0; i < 4; i++) {
+              const w = 0.59 - i * 0.063,
+                y = 0.32 + i * 0.26
+              k.box('#70422c', x * w * 0.435, y, z * w * 0.435, 0.054, 0.269, 0.054)
+              k.box(
+                '#c68248',
+                x * w * 0.562,
+                y + 0.11,
+                z * w * 0.562,
+                0.138,
+                0.035,
+                0.135,
+                0,
+                0.785,
+                0.21 * x,
+              )
+            }
+            k.drum('#42614a', x * 0.53, 0.084, z * 0.51, 0.081, 0.423, 0.012, 6)
+          }
       k.drum(sand, 0, 1.43, 0, 0.073, 0.41, 0.01)
       break
     case 'mittens':
@@ -206,18 +254,19 @@ export function landmark(type: string, grounded = false) {
       }
       break
     case 'corcovado':
-      k.loft(
-        '#4c624b',
-        0,
-        0,
-        [
-          [-0.2, 0.75, 0.67],
-          [0.29, 0.43, 0.45],
-          [0.56, 0.26, 0.24],
-          [0.61, 0.2, 0.21],
-        ],
-        8,
-      )
+      if (!grounded)
+        k.loft(
+          '#4c624b',
+          0,
+          0,
+          [
+            [-0.2, 0.75, 0.67],
+            [0.29, 0.43, 0.45],
+            [0.56, 0.26, 0.24],
+            [0.61, 0.2, 0.21],
+          ],
+          8,
+        )
       k.box(stone, 0, 0.67, 0, 0.27, 0.18, 0.26)
       k.loft(
         snow,
@@ -234,6 +283,7 @@ export function landmark(type: string, grounded = false) {
       k.box(snow, 0, 1.245, 0, 1.02, 0.089, 0.089)
       for (const x of [-0.237, 0.237]) k.box('#e2d9be', x, 1.176, 0, 0.29, 0.089, 0.08, 0, 0, x)
       k.drum(snow, 0, 1.38, 0, 0.088, 0.177, 0.084, 7)
+      if (grounded) return k.finish().translate(0, -0.6, 0)
       break
     case 'arches':
       for (const i of [-1, 1]) {
@@ -309,7 +359,24 @@ export function landmark(type: string, grounded = false) {
       }
       break
     case 'opera':
-      k.box('#b58259', 0, 0.025, 0, 1.66, 0.14, 0.86)
+      if (grounded) {
+        // Wrap the sails with a curved sandstone quay and stepped waterfront.
+        k.loft(
+          '#ae8562',
+          0,
+          0,
+          [
+            [-0.27, 0.85, 0.489],
+            [0.039, 0.86, 0.481],
+            [0.096, 0.826, 0.453],
+          ],
+          12,
+          0.54,
+        )
+        for (let i = 0; i < 4; i++)
+          k.box('#e0b988', 0.77 + i * 0.037, 0.058 - i * 0.026, 0, 0.123, 0.078, 0.52)
+        for (let i = -4; i <= 4; i++) k.drum(ink, i * 0.154, 0.044, 0.447, 0.014, 0.134, 0.016, 5)
+      } else k.box('#b58259', 0, 0.025, 0, 1.66, 0.14, 0.86)
       for (const i of [-1, 1])
         for (let j = 0; j < 3; j++) {
           const h = (0.57 - 0.14 * j) * (i > 0 ? 0.84 : 1),

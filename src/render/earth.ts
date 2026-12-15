@@ -10,7 +10,7 @@ const strategyOverlay = `
 `
 
 export async function makeEarth(mode: 'strategy' | 'action' = 'strategy') {
-  const file = await fetch('/earth.bin')
+  const file = await fetch(mode === 'action' ? '/action-earth.bin' : '/earth.bin')
   if (!file.ok) throw Error('Missing local atlas')
   const bin = await new Response(file.body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
   const [n, indices] = new Uint32Array(bin, 0, 2),
@@ -70,6 +70,14 @@ export async function makeEarth(mode: 'strategy' | 'action' = 'strategy') {
   indexed.setAttribute('position', new T.BufferAttribute(verts, 3))
   indexed.setAttribute('uv', new T.BufferAttribute(uv, 2, true))
   indexed.setAttribute('elevation', new T.BufferAttribute(height, 1, true))
+  if (mode === 'action') {
+    const startOfRock = start + 5 * n + indices * 4
+    if (ink.byteOffset - startOfRock !== n * 4) throw Error('Incomplete Action terrain')
+    indexed.setAttribute(
+      'strata',
+      new T.BufferAttribute(new Uint8Array(bin, startOfRock, n * 4), 4, true),
+    )
+  }
   indexed.setIndex(new T.BufferAttribute(ind, 1))
   const geom = indexed.toNonIndexed(),
     rng = random(8822)
@@ -241,5 +249,5 @@ export async function makeEarth(mode: 'strategy' | 'action' = 'strategy') {
  }`,
     }),
   )
-  return { earth, geo, uniforms, support }
+  return { earth, geo, uniforms, support, mode }
 }

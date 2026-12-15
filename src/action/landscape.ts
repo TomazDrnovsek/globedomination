@@ -1,49 +1,33 @@
 import * as T from 'three'
 import { oceanSurface } from './ocean'
 import { regionalColor } from './biomes'
-import { random } from '../sim/bot'
-import { transform } from '../render/models'
-import { ll, type Geography } from '../render/geo'
-import type { Miniatures } from '../render/miniatures'
-import type { Surface } from './surface'
-import { continent } from './land'
-import { nearRiver, type Canopy } from './canopy'
+import { cell, type Geography } from '../render/geo'
+import type { Canopy } from './canopy'
 
-// Change the actual Action surface before building the collision bins. Each
-// triangle gets one rock/grass decision so outcrops end on a real mesh edge.
-export function highlands(geometry: T.BufferGeometry) {
-  const heights = geometry.getAttribute('elevation')
-  // Average the slopes at welded vertices. Keep authored summits sharp
-  // while giving isolated high triangles a skirt of rising foothills.
+// Use the same triangulation at every scale. The mean elevation carries
+// long planes of rock across the smaller variations in the ground colour.
+export function highlands(geometry: T.BufferGeometry, geo: Geography) {
   const uv = geometry.getAttribute('uv')
-  const key = (i: number) =>
-    Math.round(uv.getY(i) * 65535) * 65536 + (Math.round(uv.getX(i) * 65535) % 65535)
-  const slopes = new Map<number, { sum: number; n: number }>()
-  for (let i = 0; i < heights.count; i += 3) {
-    const total = heights.getX(i) + heights.getX(i + 1) + heights.getX(i + 2)
-    for (let j = i; j < i + 3; j++) {
-      const id = key(j),
-        row = slopes.get(id) ?? { sum: 0, n: 0 }
-      row.sum += total - heights.getX(j)
-      row.n += 2
-      slopes.set(id, row)
-    }
-  }
+  const strata = geometry.getAttribute('strata')
+  const heights = geometry.getAttribute('elevation')
   const faces = new Float32Array(heights.count)
+  // Bake the radial displacement just once. The shader and CPU contact
+  // triangles consume the identical floats even at steep volcanic rims.
+  const lift = new Float32Array(heights.count)
+  for (let i = 0; i < lift.length; i++) {
+    const e = heights.getX(i)
+    const coast = geo.grid[cell(uv.getX(i) * 360 - 180, uv.getY(i) * 180 - 90)] - 127.5
+    const elevation =
+      T.MathUtils.smoothstep(e, 0, 0.053) * 0.009 + e * 0.014 + 0.063 * Math.max(0, e - 0.17)
+    // The finer triangulation at named sites can hold a steeper sea cliff.
+    // Keep headlands such as Fuji while bringing offshore vertices to sea level.
+    const grade = 0.00083 + 0.0034 * strata.getW(i)
+    lift[i] = Math.min(elevation, Math.max(0, coast) * grade)
+  }
+  geometry.setAttribute('lift', new T.BufferAttribute(lift, 1))
   for (let i = 0; i < heights.count; i += 3) {
-    let h = 0
-    for (let k = i; k < i + 3; k++) {
-      const raw = heights.getX(k),
-        row = slopes.get(key(k))!
-      const weight =
-        0.43 * T.MathUtils.smoothstep(raw, 0.035, 0.115) * (1 - T.MathUtils.smoothstep(raw, 0.32, 0.62))
-      const e = T.MathUtils.lerp(raw, row.sum / row.n, weight)
-      const raised =
-        e + 0.068 * T.MathUtils.smoothstep(e, 0.09, 0.3) * (1 - T.MathUtils.smoothstep(e, 0.32, 0.76))
-      heights.setX(k, raised)
-      h += heights.getX(k)
-    }
-    faces.fill(h / 3, i, i + 3)
+    const h = (heights.getX(i) + heights.getX(i + 1) + heights.getX(i + 2)) / 3
+    faces.fill(h, i, i + 3)
   }
   geometry.setAttribute('ridge', new T.BufferAttribute(faces, 1))
   return geometry
@@ -53,20 +37,23 @@ export function paintFaces(mat: T.ShaderMaterial, geo: Geography, canopy: Canopy
   regionalColor(mat, geo, canopy)
   oceanSurface(mat)
   mat.vertexShader =
-    'attribute float ridge; varying float faceHeight;\n' +
-    mat.vertexShader.replace('tc=uv;', 'faceHeight=ridge;tc=uv;').replace(/vp\.y\+=.*?;/, '')
+    'attribute float lift; attribute vec4 strata; varying vec4 mineral; attribute float ridge; varying float faceHeight;\n' +
+    mat.vertexShader
+      .replace(/float lift=.*?;/, '')
+      .replace('tc=uv;', 'mineral=strata;faceHeight=ridge;tc=uv;')
+      .replace(/vp\.y\+=.*?;/, '')
   mat.fragmentShader =
-    'varying float faceHeight;\n' +
+    'varying vec4 mineral; varying float faceHeight;\n' +
     mat.fragmentShader
       .replace(
         'float mountain=smoothstep(.145,.36,rock)*island;',
         `
       float high=(.66*smoothstep(.14,.41,rock)+.34*smoothstep(.14,.41,faceHeight))*island;
-      float exposure=.68*rock+.32*faceHeight + .039*sub;
+      float exposure=.32*rock+.68*faceHeight + .017*sub;
       // The high plateau keeps its alpine grass and ochres on shallow grades.
       float slopeMask=smoothstep(.015,.19,1.-dot(normal,n));
-      float mountain=smoothstep(.44,.55,exposure+.023*(tone-.5))*island;
-      mountain*=mix(.19,1.,max(slopeMask,smoothstep(.52,.63,rock)));
+      float mountain=smoothstep(.38,.51,exposure+.023*(tone-.5))*island;
+      mountain*=mix(.24,1.,max(slopeMask,smoothstep(.52,.63,faceHeight)));
       float cliff=smoothstep(.29,.48,exposure)*smoothstep(.13,.27,1.-dot(normal,n));
       mountain=max(mountain,cliff*island);
       vec3 scree=vec3(.56,.48,.325)*(.93+.14*tone+.07*sub);
@@ -75,7 +62,27 @@ export function paintFaces(mat: T.ShaderMaterial, geo: Geography, canopy: Canopy
       albedo*=1.-high*(.045+.08*(1.-tone));
     `,
       )
-      .replace('.026+.21*island+.71*mountain', '.026+.21*island+.32*high+.26*mountain')
+      .replace(
+        'float l=clamp',
+        `
+        // Premultiplied pigments taper into the surrounding country. Use the actual
+        // face normal on escarpments so each shelf catches the same light as the hills.
+        float deposit = mineral.a * island;
+        float heat = smoothstep(.91,.99,mineral.r)*(1.-smoothstep(.1,.2,mineral.b))*island;
+        albedo = albedo*(1.-deposit) + mineral.rgb*island*(.96+.12*(tone-.5)+.045*sub);
+        mountain=max(mountain,deposit);
+        float l=clamp`,
+      )
+      .replace(
+        '.026+.21*island+.71*mountain',
+        'min(.94,.026+.21*island+.38*high+.31*mountain+.39*deposit)',
+      )
+      .replace(
+        'rgb+=flash.w',
+        `
+        rgb+=vec3(.86,.29,.012)*heat*(.89+.11*sin(seaClock*1.6+tone*4.));
+        rgb+=flash.w`,
+      )
       .replace(
         'float beach=1.',
         `
@@ -103,65 +110,4 @@ export function paintFaces(mat: T.ShaderMaterial, geo: Geography, canopy: Canopy
         island-=river;
         vec3 deep=mix`,
       )
-}
-// Reuse the existing instance budgets. Bias tree locations into coherent
-// stands with a few windward fringes. Match the coarse and close-up layers.
-export function plant(minis: Miniatures, surface: Surface, canopy: Canopy, river: T.DataTexture) {
-  const rng = random(24701)
-  const v = new T.Vector3(),
-    east = new T.Vector3(),
-    north = new T.Vector3()
-  const vertical = new T.Vector3(0, 1, 0)
-  const shadows: T.Matrix4[] = []
-  for (const { mesh, items, near } of minis.packs) {
-    const type = mesh.name
-    if (!['grove', 'pine', 'palm', 'scrub', 'farm', 'hamlet'].includes(type)) continue
-    const tree = type === 'grove' || type === 'pine'
-    if (tree && !near) continue
-    let count = 0
-    const capacity = items.length
-    const seeds = tree ? items.slice() : items
-    for (let i = 0; i < seeds.length && count < capacity; i++) {
-      const m = seeds[i]
-      const origin = new T.Vector3().setFromMatrixPosition(m).normalize()
-      const position = ll(origin)
-      const density = canopy.density(position.lon, position.lat)
-      if (tree && density < 0.055 + rng() * 0.52) continue
-      if (!tree && (type === 'farm' || type === 'hamlet') && density > 0.82) continue
-      east.crossVectors(vertical, origin).normalize()
-      north.crossVectors(origin, east)
-      const size = m.getMaxScaleOnAxis()
-      const group = tree ? 2 + Math.floor(density * 4 + rng() * 3) : 1
-      const heading = rng() * Math.PI
-      for (let j = 0; j < group && count < capacity; j++) {
-        const d = Math.sqrt(j) * 0.0075,
-          theta = j * 2.4 + heading
-        v.copy(origin)
-          .addScaledVector(east, d * Math.cos(theta))
-          .addScaledVector(north, d * Math.sin(theta) * 0.64)
-          .normalize()
-        if (!continent(v.toArray())) continue
-        const { lon, lat } = ll(v)
-        if (tree && canopy.density(lon, lat) < 0.035) continue
-        if (nearRiver(river, lon, lat, 1)) continue
-        const z = surface.elevation(v)
-        if (z < 1.005 || z > (tree ? 1.029 : 1.021)) continue
-        const s = size * (tree ? 0.68 + rng() * 0.3 : 1)
-        items[count++] = transform(v, z - 0.055 * s, s, 6.28 * rng()).clone()
-        if (near) {
-          v.addScaledVector(east, s * 0.26)
-            .addScaledVector(north, -s * 0.2)
-            .normalize()
-          shadows.push(
-            transform(v, z + 0.00028, s)
-              .clone()
-              .scale(new T.Vector3(1.03, 1, 0.67)),
-          )
-        }
-      }
-    }
-    items.length = count
-  }
-  const shade = minis.packs.find((p) => p.near && p.mesh.material === minis.localShade)
-  if (shade) shade.items = shadows.slice(0, shade.mesh.instanceMatrix.count)
 }

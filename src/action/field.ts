@@ -1,10 +1,10 @@
-import { flooded, dry, localWeather } from './climate'
+import { squadFooting } from './footing'
+import { flooded, localWeather } from './climate'
 import { fieldWeather } from './weather'
 import { transform } from '../render/models'
 import * as T from 'three'
 import { squadLabel } from './labels'
 import { ranks } from './squads'
-import { pitAt } from './rules'
 import { reduce } from '../render/world'
 import type { Planet } from './planet'
 import { bearingTo, flight, flightPoint, shot, side, type Match, type V } from './rules'
@@ -123,18 +123,14 @@ export class Field {
         w.models.put('ship', side(i), v, z, s * 1.84, Math.PI - (facing * Math.PI) / 180, 0)
       } else {
         const lateral = new T.Vector3().crossVectors(front, v)
+        const place = squadFooting(v, m, w.earth.geo, u.detail.value)
         for (const [j, type] of ranks.entries()) {
           const foot = v
             .clone()
             .addScaledVector(front, s * [0.48, -0.36, -0.16][j])
             .addScaledVector(lateral, s * [0, -0.88, 0.84][j])
             .normalize()
-          for (
-            let step = 0;
-            step < 6 && (!dry(foot.toArray(), m.sea) || pitAt(m, foot.toArray()));
-            step++
-          )
-            foot.lerp(v, 0.4).normalize()
+          const size = s * place(foot, 0.32 * s)
           const floor = ground(foot)
           const heading = bearingTo(foot.toArray(), front.toArray())
           const yaw = [0, 0.51, -0.66][j]
@@ -143,28 +139,27 @@ export class Field {
             side(i),
             foot,
             floor,
-            s * [1, 1.08, 0.94][j],
+            size * [1, 1.08, 0.94][j],
             Math.PI - (heading * Math.PI) / 180 + yaw,
             0,
           )
-          w.fx.stamp(foot, s * 0.43, floor + 0.0004)
+          w.fx.stamp(foot, size * 0.43, floor + 0.0004)
         }
         const axle = v
           .clone()
           .addScaledVector(lateral, -1.98 * s)
           .addScaledVector(front, 0.62 * s)
           .normalize()
-        for (let j = 0; j < 6 && (!dry(axle.toArray(), m.sea) || pitAt(m, axle.toArray())); j++)
-          axle.lerp(v, 0.32).normalize()
+        const size = s * place(axle, 0.77 * s)
         const floor = ground(axle)
         w.models.vehicle(
           i,
           axle,
           floor,
-          s * 1.16,
+          size * 1.16,
           Math.PI - (bearingTo(axle.toArray(), front.toArray()) * Math.PI) / 180 + 0.19,
         )
-        w.fx.stamp(axle, s * 1.04, floor + 0.00045)
+        w.fx.stamp(axle, size * 1.04, floor + 0.00045)
       }
       if (i === id || v.angleTo(sub) > horizon) continue
       const screen = project(v.clone().multiplyScalar(z + s * 1.25))
