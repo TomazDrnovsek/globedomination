@@ -76,8 +76,12 @@ export class Planet extends World {
     return new T.Vector3(a, b, Math.sqrt(d)).applyQuaternion(this.camera.quaternion).toArray()
   }
   step(p: V, x: number, y: number, d: number) {
-    const n = vec(p),
-      dir = new T.Vector3(x, y, 0).applyQuaternion(this.camera.quaternion).projectOnPlane(n).normalize()
+    // Lift a screen-space vector onto the tangent plane without changing
+    // its projected heading. Cap foreshortening at the globe's silhouette.
+    const q = this.camera.quaternion
+    const n = vec(p).applyQuaternion(q.clone().invert())
+    const z = -(x * n.x + y * n.y) / Math.max(0.15, n.z)
+    const dir = new T.Vector3(x, y, z).applyQuaternion(q).normalize()
     return towards(p, dir.toArray(), d)
   }
   pits = new T.Mesh(
@@ -232,7 +236,7 @@ export class Planet extends World {
     const light = new T.DirectionalLight(0xffefd7, 2.4)
     light.position.set(-1, 2, 3)
     scene.add(light, new T.HemisphereLight(0xffffff, 0x899cff, 1.8))
-    this.renderer.setSize(76, 76, false)
+    this.renderer.setSize(128, 128, false)
     const icons = this.toys.map((toy) => {
       scene.add(toy)
       toy.rotation.z = -0.52

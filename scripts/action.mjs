@@ -161,6 +161,11 @@ async function crossing(a, b) {
         await p.click('#soldier' + id)
         await p.click('#boat')
         await p.waitForTimeout(1700)
+        await p.waitForSelector('#arena.sailing')
+        assert.match(
+          await p.locator('#map').evaluate((el) => getComputedStyle(el).cursor),
+          /url.*crosshair/,
+        )
         await p.screenshot({ path: '/tmp/hud-boat.png' })
         const r = 510 * 0.47 * 1.05
         const x = 640 + Math.sin((k * Math.PI) / 180) * Math.sin(d) * r

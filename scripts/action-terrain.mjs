@@ -75,9 +75,13 @@ try {
     await wait(930)
     await snap(name)
     if (id === 30) {
-      assert.equal(await p.locator('#hand button').count(), 3)
+      assert.equal(await p.locator('#hand button').count(), 2)
+      await p.click('#cycleReward')
+      await p.waitForSelector('#hand [data-card="2"]')
       await p.click('#cycleReward')
       await p.waitForSelector('#hand [data-card="0"]')
+      await wait(330)
+      await snap('boat-shield')
     }
   }
   // Check the opening scale, before the close-up miniature layer is enabled.

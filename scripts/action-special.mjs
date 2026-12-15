@@ -31,6 +31,7 @@ try {
     socket = s
     const game = match(7, 0)
     game.spent = 0.89
+    game.crew[1].hp = game.crew[3].hp = 0
     game.moved = 0
     game.claims = [
       { id: 1, used: false, who: 0 },
@@ -68,13 +69,41 @@ try {
   await p.waitForSelector('#map.walkable.tooFar')
   assert.match(await p.locator('#map').evaluate((el) => getComputedStyle(el).cursor), /not-allowed/)
   assert.equal(await p.locator('#hand button').count(), 2)
+  await p.waitForSelector('#soldier1.eliminated:disabled')
+  await p.waitForSelector('#soldier3.eliminated:disabled')
+  assert((await p.locator('#rewards').boundingBox()).x > 900)
   await snap('cards')
   await p.setViewportSize({ width: 390, height: 844 })
   await p.waitForSelector('#cycleReward:visible')
+  await wait(410)
   await snap('phone')
+  for (const [width, height] of [
+    [320, 640],
+    [844, 390],
+    [568, 320],
+    [390, 844],
+  ]) {
+    await p.setViewportSize({ width, height })
+    await wait(220)
+    const hand = await p.locator('#rewards').boundingBox()
+    for (const selector of ['#lens', '#shoot', '#rack', '#teams']) {
+      const item = await p.locator(selector).boundingBox()
+      assert(
+        item.x + item.width <= hand.x ||
+          item.y + item.height <= hand.y ||
+          hand.y + hand.height <= item.y,
+        'rewards cover ' + selector + ' at ' + width,
+      )
+    }
+    if (width === 320 || width === 844) await snap('rail-' + width)
+  }
   await p.click('#cycleReward')
   await p.click('#hand [data-card="1"]')
   await p.waitForSelector('#quick3.chosen')
+  await p.waitForSelector('#rewardLimit:visible')
+  await p.waitForSelector('#hand [data-card="4"]:disabled')
+  await wait(400)
+  await snap('spent')
   assert.match(await p.innerText('#quick3'), /meteor/i)
   await p.setViewportSize({ width: 1280, height: 800 })
   for (const [x, y, name, id] of [
@@ -166,9 +195,15 @@ try {
       await wait(415)
       await snap('tunnel')
     } else if (tool === 0) {
-      await wait(1000)
       await p.waitForSelector('#earned')
+      // Measure during the medal strike, independent of screenshot latency.
+      await p.waitForFunction(() => window.signal(), undefined, {timeout: 750})
+      await wait(390)
+      assert.match(await p.innerText('#earned'), /achievement unlocked/i)
       await snap('earned')
+      await p.setViewportSize({ width: 390, height: 844 })
+      await wait(360)
+      await snap('phone-earned')
     }
   }
   assert.deepEqual(errors, [])

@@ -1,3 +1,4 @@
+import { direction, steer, type Step } from './steering'
 import { rewards, cardsMarkup } from './cards'
 import { available, cardName, honors, stockFor } from './honors'
 import { flooded, localWeather } from './climate'
@@ -49,7 +50,6 @@ import {
   wind,
   unlocked,
   moveRange,
-  check,
   choose,
   expire,
   match,
@@ -91,13 +91,12 @@ ${squad
   .join('')}
 <div id="watch"><b id="secs"></b><span id="whose"></span></div>
 <div id="info"></div>
-${compass}</div>
+${compass}<div id="earned" role="status" aria-atomic="true" hidden></div></div>
 <button id="options" aria-label="Match menu"><i data-i="menu"></i></button>
 <div id="lens"><button id="find" aria-label="Find squad"><i data-i="center"></i></button><button id="plusZ" aria-label="Zoom in"><i data-i="plus"></i></button><button id="minusZ" aria-label="Zoom out"><i data-i="minus"></i></button></div>
 ${cardsMarkup}
 <div id="deck">
 <div role="status" id="unlocks" hidden></div>
-<div id="earned" role="status" hidden></div>
 <div id="panelA">
 <div id="triggerMount">
 <button id="shoot" title="Open sights"><i data-i="aim"></i><span id="actionText">Fire</span></button>
@@ -186,7 +185,7 @@ export async function start(action: boolean) {
   const dial = el('bearing') as HTMLInputElement,
     angleBar = el('loft') as HTMLInputElement
   const instructions =
-    'Each turn lasts 45 seconds. Tap an earned card on the left to use its reward. Hurricanes bend shots and fog cuts visibility. After 16 shots and 20 turns the sea rises. Flooded squads sail on water only. Click land or use WASD to walk. Hills, mountains, forests, sand and snow take longer. Pick land past a crater to walk around it or bridge a blocked route. The first step commits that squad. One landing craft per team unlocks in round two for a crossing to another landmass. Pick equipment from the row or open Armory, then press Fire to open the sights. Drag, use WASD or the arrows to turn and tilt. Hold the red button, the mouse on the field, or Space to charge. Release to fire. Map returns to movement. Overcharge a rocket for orbit. Two deep impacts open a tunnel. After 20 turns everyone loses 10 HP per turn.'
+    'Each turn lasts 45 seconds. Earn up to one achievement per turn. Tap a card on the right to spend it, once per turn. Hurricanes bend shots and fog cuts visibility. After 16 shots and 20 turns the sea rises. Flooded squads sail on water only. Click land or use WASD to walk. Combine keys for diagonals, hold Q or E for a finer angle and Shift for small steps. Hills, mountains, forests, sand and snow take longer. Pick land past a crater to walk around it or bridge a blocked route. The first step commits that squad. One landing craft per team unlocks in round two for a crossing to another landmass. Pick equipment from the row or open Armory, then press Fire to open the sights. Drag, use WASD or the arrows to turn and tilt. Hold the red button, the mouse on the field, or Space to charge. Release to fire. Map returns to movement. Overcharge a rocket for orbit. Two deep impacts open a tunnel. After 20 turns everyone loses 10 HP per turn.'
   let ferry = false
   let loft = 45,
     bearing = 90,
@@ -419,6 +418,7 @@ export async function start(action: boolean) {
     if (paused) {
       const diff = Date.now() - paused
       paused = 0
+      prizes.delay(diff)
       m.until += diff
       m.begins += diff
       if (m.last) m.last.at += diff
@@ -508,6 +508,7 @@ export async function start(action: boolean) {
       tell('Finish with ' + names[unit])
       return
     }
+    clearKeys()
     if (unit !== i) {
       unit = i
       lineUp()
@@ -658,11 +659,9 @@ export async function start(action: boolean) {
   function updateCursor() {
     if (!hover || !arena.classList.contains('onFoot') || pointers.size) return
     const point = world.pickCrate(...hover) ?? world.pick(...hover)
-    const afloat = flooded(soldier(unit), m.sea)
     const hole = point && pitAt(m, point)
     map.classList.toggle('tunnel', !!hole?.through)
-    const valid =
-      !!point && !hole && (afloat ? flooded(point, m.sea) : !!continent(point) && !flooded(point, m.sea))
+    const valid = !!point && !hole && !!continent(point) && !flooded(point, m.sea)
     map.classList.toggle('walkable', valid)
     map.classList.toggle('tooFar', !!point && valid && angle(point, soldier(unit)) > remaining() + 1e-6)
   }
@@ -760,6 +759,7 @@ export async function start(action: boolean) {
         tell('Tunnel view · Drag to rotate')
         return
       }
+      clearKeys()
       walk(p)
     }
   }
@@ -769,16 +769,25 @@ export async function start(action: boolean) {
     world.smoothZoom(Math.exp(-e.deltaY * 0.0015), e.clientX, e.clientY)
   }
   const repeatAfter = new Map<string, number>()
-  let queuedStep: [number, number] | undefined
+  const taps: Step[] = []
+  let chordUntil = 0,
+    slide = 0,
+    retryAt = 0
   function clearKeys() {
     keys.clear()
     repeatAfter.clear()
-    queuedStep = undefined
+    taps.length = 0
+    chordUntil = slide = retryAt = 0
   }
-  const direction = (): [number, number] => [
-    Number(keys.has('d')) - Number(keys.has('a')),
-    Number(keys.has('w')) - Number(keys.has('s')),
-  ]
+  function queueStep(step: Step) {
+    // A changed heading replaces the buffered heading while walking. Retain
+    // separate quick taps, but never let a long key history build up.
+    if (chordUntil || taps.length >= 2) taps.pop()
+    taps.push(step)
+    slide = 0
+    chordUntil = performance.now() + 42
+    retryAt = 0
+  }
   function adjust(x: number, y: number, amount: number) {
     bearing = (bearing + x * amount + 360) % 360
     loft = Math.max(5, Math.min(89, loft + y * amount))
@@ -786,45 +795,31 @@ export async function start(action: boolean) {
   }
   function stride(dt: number) {
     if (!can() || expanded || ferry) return
-    const [x, y] = queuedStep ?? direction()
-    queuedStep = undefined
-    if (!x && !y) return
+    if (!keys.size && !taps.length) return
     if (tool >= 0) {
       // A tap is one degree even if a frame falls between keydown and keyup.
       const now = performance.now()
       const held = (key: string) => Number(now >= (repeatAfter.get(key) ?? Infinity))
       return adjust(held('d') - held('a'), held('w') - held('s'), dt * 48)
     }
+    if (performance.now() < Math.max(chordUntil, retryAt)) return
+    const step = taps.shift() ?? direction(keys)
+    if (!step) return
+    chordUntil = 0
     if (remaining() <= 0.001) {
       clearKeys()
       return tell('Movement spent · press Fire to open sights')
     }
     const from = soldier(unit)
-    let step = Math.min(0.025, 40 / world.r, remaining())
-    let dest = world.step(from, x, y, step)
-    // Slide along the lip when WASD points into it. Keep the requested
-    // direction as the first choice as soon as the way ahead is clear.
-    if (pitAt(m, dest)) {
-      for (const deg of [30, -30, 55, -55, 80, -80, 100, -100, 125, -125]) {
-        const a = (deg * Math.PI) / 180,
-          c = Math.cos(a),
-          s = Math.sin(a)
-        const candidate = world.step(from, x * c - y * s, y * c + x * s, step)
-        const route = planWalk(m, candidate, unit)
-        if (typeof route !== 'string' && !route.bridge) {
-          dest = candidate
-          break
-        }
-      }
+    const length = Math.min(step.fine ? 0.005 : 0.013, 26 / world.r, remaining())
+    const next = steer(m, unit, step, length, slide, (x, y, d) => world.step(from, x, y, d))
+    if (typeof next === 'string') {
+      // Keep held keys alive at obstacles so a second key can steer away.
+      retryAt = performance.now() + 170
+      return tell(next + ' · change direction')
     }
-    // Shorten the last step along a coast or crater edge, without crossing it.
-    while (step > 0.003 && check(m, dest, unit, -1)) {
-      step *= 0.5
-      dest = world.step(from, x, y, step)
-    }
-    const route = planWalk(m, dest, unit)
-    if (typeof route === 'string' || clock() + route.ms > m.until) clearKeys()
-    walk(dest)
+    slide = next.slide
+    walk(next.at)
   }
   window.onblur = () => {
     clearKeys()
@@ -833,7 +828,15 @@ export async function start(action: boolean) {
     cancelCharge()
   }
   window.onkeyup = (e) => {
-    keys.delete(e.key.toLowerCase())
+    const k = e.key.toLowerCase()
+    keys.delete(k)
+    if (tool < 0 && /^[wasd]$/.test(k)) {
+      slide = 0
+    }
+    if (tool < 0 && /^[wasd]$/.test(k) && !direction(keys)) {
+      chordUntil = 0
+      stride(0)
+    }
     repeatAfter.delete(e.key.toLowerCase())
     if (e.code === 'Space') {
       e.preventDefault()
@@ -853,15 +856,26 @@ export async function start(action: boolean) {
     }
     const k = e.key.toLowerCase()
     const stepping = myTurn() && phase === String(m.turn) && m.moved === unit && m.last?.kind === 'hop'
-    if (/^[wasd]$/.test(k) && !expanded && !ferry && (can() || stepping)) {
+    const walking =
+      tool < 0 && !expanded && !ferry && (can() || stepping || (myTurn() && online() && link.waiting))
+    if (walking && (k === 'shift' || k === 'q' || k === 'e')) {
+      keys.add(k)
+      const step = direction(keys)
+      if (step && chordUntil) queueStep(step)
+      return
+    }
+    if (/^[wasd]$/.test(k) && (walking || (tool >= 0 && !expanded && can()))) {
       e.preventDefault()
       if (e.repeat) return
       keys.add(k)
       if (tool >= 0) {
         adjust(Number(k === 'd') - Number(k === 'a'), Number(k === 'w') - Number(k === 's'), 1)
         repeatAfter.set(k, performance.now() + 105)
-      } else if (can()) stride(0)
-      else queuedStep = direction()
+      } else {
+        if (e.shiftKey) keys.add('shift')
+        const step = direction(keys)
+        if (step) queueStep(step)
+      }
       return
     }
     if (!can()) return
@@ -911,13 +925,17 @@ export async function start(action: boolean) {
       const readout = side(i) !== (mode === 'pass' ? who : online() ? link.seat : 0)
       b.classList.toggle('readout', readout)
       const selectable = !b.disabled && !readout
-      if (b.getAttribute('aria-pressed') !== String(i === unit))
-        b.setAttribute('aria-pressed', String(i === unit))
-      const title = selectable
-        ? 'Select ' + names[i] + ' · ' + role[i % 3]
-        : names[i] + ' · ' + role[i % 3]
+      const chosen = !!g.hp && i === unit && !inFlight
+      if (b.getAttribute('aria-pressed') !== String(chosen))
+        b.setAttribute('aria-pressed', String(chosen))
+      b.classList.toggle('eliminated', !g.hp)
+      const title = !g.hp
+        ? names[i] + ' · Squad eliminated'
+        : selectable
+          ? 'Select ' + names[i] + ' · ' + role[i % 3]
+          : names[i] + ' · ' + role[i % 3]
       if (b.title !== title) b.title = title
-      b.classList.toggle('chosen', i === unit && !inFlight)
+      b.classList.toggle('chosen', chosen)
       const txt = !g.hp
           ? 'OUT'
           : g.hp +
@@ -1016,7 +1034,7 @@ export async function start(action: boolean) {
               : status,
     )
     const viewer = mode === 'pass' ? who : online() ? link.seat : 0
-    prizes.render(inventory, viewer, now, active, unit)
+    prizes.render(inventory, viewer, now, active, unit, mode === 'pass')
     btn('boat').hidden = sailing
     const moving = tool === -1
     el('lens').hidden = !moving
@@ -1024,8 +1042,9 @@ export async function start(action: boolean) {
     arena.classList.toggle('field', !moving)
     arena.classList.toggle(
       'onFoot',
-      moving && active && !ferry && !expanded && (m.crew[unit].ice ?? 0) <= m.turn,
+      moving && active && !ferry && !sailing && !expanded && (m.crew[unit].ice ?? 0) <= m.turn,
     )
+    arena.classList.toggle('sailing', moving && active && !expanded && (ferry || sailing))
     updateCursor()
     if (!moving) pointNorth(strip, bearing)
     if (expanded || !moving) unlockEnd = 0
@@ -1161,7 +1180,7 @@ export async function start(action: boolean) {
                       ? 'Movement spent · press Fire to open sights'
                       : world.mobile
                         ? 'Tap land to move · Fire opens sights'
-                        : 'Click land or use WASD to move · Fire opens sights'
+                        : 'Click or WASD · Q/E fine turn · Shift small steps'
                 : charging
                   ? strength > 0.85 && (tool === 0 || tool === 19)
                     ? 'Overcharge · Orbit range unpredictable'

@@ -35,7 +35,17 @@ try {
   await delay(850)
   await p.mouse.move(712, 346)
   await p.screenshot({ path: '/tmp/india.png' })
-  let distance = 100
+  // One fine diagonal tap spends less than a full step. Start both
+  // directions within the chord window, even on a busy rendering frame.
+  await p.keyboard.down('Shift')
+  await p.keyboard.down('w')
+  await p.keyboard.down('d')
+  await p.keyboard.up('d')
+  await p.keyboard.up('w')
+  await p.keyboard.up('Shift')
+  await p.waitForFunction(() => document.querySelector('#walkInfo').textContent.startsWith('99%'))
+  await ready()
+  let distance = 99
   for (const k of ['w', 'a', 's', 'd']) {
     await p.keyboard.down(k)
     await delay(470)
@@ -48,7 +58,7 @@ try {
   await p.keyboard.press('w')
   await p.keyboard.press('s')
   await p.waitForFunction(
-    (d) => parseInt(document.querySelector('#walkInfo').textContent) < d - 5,
+    (d) => parseInt(document.querySelector('#walkInfo').textContent) < d - 2,
     distance,
   )
   await ready()

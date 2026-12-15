@@ -1,4 +1,4 @@
-import { available, redeem, earn, earlyCard } from './honors'
+import { available, redeem, earn, earlyCard, cardPlayed } from './honors'
 import { dry, flooded, gust, tide } from './climate'
 import { rim } from './craters'
 export { rim } from './craters'
@@ -65,7 +65,14 @@ export type Match = {
   drops: { at: V; item: number }[]
   traps: V[]
   holes: Pit[]
-  claims: { who: number; id: number; used: boolean; early?: boolean }[]
+  claims: {
+    who: number
+    id: number
+    used: boolean
+    early?: boolean
+    earnedTurn?: number
+    usedTurn?: number
+  }[]
   extraMove: number
   shots: number
   sea: number
@@ -494,7 +501,7 @@ function unavailable(m: Match, i: number) {
   if (!m.crew[i]?.hp || side(i) !== m.turn % 2) return 'Choose your squad'
   if (m.moved !== -1 && i !== m.moved) return 'Finish with the squad that moved'
 }
-export function planWalk(m: Match, p: V, i: number, ferry = false): March | string {
+export function planWalk(m: Match, p: V, i: number, ferry = false, directOnly = false): March | string {
   const reason = unavailable(m, i)
   if (reason) return reason
   const from = m.crew[i].at,
@@ -519,7 +526,7 @@ export function planWalk(m: Match, p: V, i: number, ferry = false): March | stri
   }
   const problem = pathProblem(m.holes, from, p, ferry, m.sea)
   if (!problem) return timedRoute([from, p], ferry)
-  if (ferry || problem !== 'Walk around the crater') return problem
+  if (directOnly || ferry || problem !== 'Walk around the crater') return problem
   const route = detour(from, p, m.holes, budget, m.sea)
   if (route) return timedRoute(route)
   // A temporary span rescues a pocket cut off by a rim. It never substitutes
@@ -899,7 +906,7 @@ export function robot(m: Match): Command {
   const prize = m.claims.find(
     (c) => c.who === m.turn % 2 && !c.used && (c.id !== 2 || !m.crew[unit].guard),
   )
-  if (prize) return { ...order, kind: 'card', card: prize.id }
+  if (prize && !cardPlayed(m)) return { ...order, kind: 'card', card: prize.id }
   if (m.moved < 0 && d > 1.06) {
     const hop = towards(from, dest, Math.min(0.83, d - 0.7))
     if (!check(m, hop, unit, -1)) return { ...order, kind: 'hop', at: hop }

@@ -109,3 +109,21 @@ export function impactAudio(id: number) {
   if (id === 5 || id === 14) layer(0, 0.8, 170, 1360, 0.42, 'wind', 0.23)
   if (id === 7) layer(0, 1.1, 3100, 380, 0.24, 'wind')
 }
+
+// A soft medal strike and a short rising chord, once on the local reveal.
+export function awardAudio() {
+  const bus = mixer()
+  if (!bus) return
+  const { layer } = bus
+  layer(0, 0.29, 600, 3200, 0.19, 'wind', 0.11)
+  layer(0.115, 0.16, 5100, 580, 0.35)
+  layer(0.118, 0.39, 176, 67, 0.14, 'bass')
+  for (const [delay, hz, gain] of [
+    [0.12, 392, 0.071],
+    [0.2, 587.33, 0.062],
+    [0.31, 783.99, 0.056],
+  ]) {
+    layer(delay, 1.05, hz, hz, gain, 'bass', 0.014)
+    layer(delay, 0.44, hz * 2.01, hz * 2, gain * 0.25, 'bass')
+  }
+}

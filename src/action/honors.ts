@@ -4,26 +4,26 @@ import { terrain } from './terrain'
 
 // Order is part of the room protocol. Each slot can have just one owner.
 export const honors = [
-  ['Columbus, Apparently', 'Strike land on a different continent', 'Boat +1'],
-  ['Laika a Boss', 'Complete an orbit with a rocket', 12],
-  ['Local Hero', 'Damage a rival on your own continent', 'Shield'],
-  ['Ferry Godmother', 'Cross the sea by landing craft', 'Move +35%'],
-  ['Finders Keepers', 'Collect a supply kit', 'Time +8s'],
-  ['Mind the Gap', 'Bridge a crater', 16],
-  ['Scenic Route', 'Detour around a crater', 9],
-  ['Peak Performance', 'Finish a move in the mountains', 13],
-  ['Equator Later', 'Cross the equator on a move', 7],
-  ['Two for Tuesday', 'Damage two rivals in one shot', 17],
-  ['Hole Lotta Love', 'Open a tunnel', 14],
-  ['Wrong Side of Bed', 'Send a shot through a tunnel', 19],
-  ['Ice to Meet You', 'Freeze an enemy', 5],
-  ['Skip Happens', 'Score damage on a bouncing shot', 8],
-  ['Personal Space', 'Damage a rival at close range', 18],
-  ['Storm Chaser', 'Fire through a hurricane', 15],
-  ['Out of Office', 'Eliminate an enemy squad', 11],
-  ['Return to Sender', 'Break an enemy shield', 10],
-  ['Last Legs', 'Land a hit with 25 HP or less', 4],
-  ['Continental Drift', 'Move as a flooded squad', 6],
+  ['Columbus, Apparently', 'Struck land on a different continent', 'Boat +1'],
+  ['Laika a Boss', 'Completed an orbit with a rocket', 12],
+  ['Local Hero', 'Damaged a rival on your own continent', 'Shield'],
+  ['Ferry Godmother', 'Crossed the sea by landing craft', 'Move +35%'],
+  ['Finders Keepers', 'Collected a supply kit', 'Time +8s'],
+  ['Mind the Gap', 'Bridged a crater', 16],
+  ['Scenic Route', 'Detoured around a crater', 9],
+  ['Peak Performance', 'Finished a move in the mountains', 13],
+  ['Equator Later', 'Crossed the equator on a move', 7],
+  ['Two for Tuesday', 'Damaged two rivals in one shot', 17],
+  ['Hole Lotta Love', 'Opened a tunnel', 14],
+  ['Wrong Side of Bed', 'Sent a shot through a tunnel', 19],
+  ['Ice to Meet You', 'Froze an enemy', 5],
+  ['Skip Happens', 'Landed a bouncing shot', 8],
+  ['Personal Space', 'Damaged a rival at close range', 18],
+  ['Storm Chaser', 'Fired through a hurricane', 15],
+  ['Out of Office', 'Eliminated an enemy squad', 11],
+  ['Return to Sender', 'Broke an enemy shield', 10],
+  ['Last Legs', 'Landed a hit with 25 HP or less', 4],
+  ['Continental Drift', 'Moved as a flooded squad', 6],
 ] as const
 
 // The coastline grid labels islands, not continents. Split the connected
@@ -43,6 +43,7 @@ export function region(p: V) {
   return x < 60 && (y >= 44 || (x < 29 && y >= 35)) ? 'Europe' : 'Asia'
 }
 export function earn(m: Match, p: Play, initial: Match['crew'], boat: boolean) {
+  if (m.claims.some((c) => c.earnedTurn === m.turn)) return
   const who = side(p.unit)
   const walk = p.kind === 'hop',
     shot = p.kind === 'fire'
@@ -72,11 +73,16 @@ export function earn(m: Match, p: Play, initial: Match['crew'], boat: boolean) {
     hit && initial[p.unit].hp <= 25,
     boat && walk,
   ]
-  for (const [id, yes] of qualified.entries()) {
-    if (!yes || m.claims.some((c) => c.id === id)) continue
-    m.claims.push({ id, who, used: false })
-    ;(p.earned ??= []).push(id)
-  }
+  // First qualifying action wins this turn. On ties, favor rare feats over
+  // incidental hits. Leave the other achievements available to either team.
+  const priority = [11, 1, 10, 9, 18, 15, 16, 17, 12, 13, 14, 0, 2, 5, 3, 19, 4, 6, 8, 7]
+  const id = priority.find((i) => qualified[i] && !m.claims.some((c) => c.id === i))
+  if (id === undefined) return
+  m.claims.push({ id, who, used: false, earnedTurn: m.turn })
+  p.earned = [id]
+}
+export function cardPlayed(m: Match) {
+  return m.claims.some((c) => c.usedTurn === m.turn)
 }
 export function cardName(id: number) {
   const reward = honors[id][2]
@@ -94,7 +100,7 @@ export function stockFor(m: Match, who: number, id: number) {
 }
 export function redeem(m: Match, unit: number, id: number) {
   const claim = m.claims.find((c) => c.id === id && c.who === side(unit) && !c.used)
-  if (!claim || (m.moved >= 0 && m.moved !== unit)) return false
+  if (!claim || cardPlayed(m) || (m.moved >= 0 && m.moved !== unit)) return false
   const tool = honors[id][2]
   if (typeof tool === 'number') {
     m.ammo[claim.who][tool]++
@@ -107,6 +113,7 @@ export function redeem(m: Match, unit: number, id: number) {
   else if (id === 4) m.until += 8000
   else return false
   claim.used = true
+  claim.usedTurn = m.turn
   m.last = undefined
   return true
 }

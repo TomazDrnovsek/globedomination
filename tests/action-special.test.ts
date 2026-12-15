@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   angle,
+  robot,
   apply,
   dot,
   flight,
@@ -71,21 +72,44 @@ test('Card ownership, expiry, commitment and one-shot bonus survive serializatio
   assert.equal(stockFor(reloaded, 0, 12), 1)
 })
 
-test('Boat, shield, extra movement and time apply to the correct team or turn', () => {
+test('One card per turn for both teams, including bots and reconnects', () => {
   const m = match(7, 0)
-  const range = moveRange(m, 0),
-    until = m.until
+  const range = moveRange(m, 0)
+  for (const id of [0, 2, 3, 4]) m.claims.push({ id, who: 0, used: false })
+  m.claims.push({ id: 8, who: 1, used: false })
   for (const id of [0, 2, 3, 4]) {
-    m.claims.push({ id, who: 0, used: false })
-    assert(apply(m, 0, { turn: 0, unit: 0, kind: 'card', card: id }, 500))
+    const until = m.until
+    const order = { turn: m.turn, unit: 0, kind: 'card' as const, card: id }
+    assert(apply(m, 0, order, m.begins))
+    if (id === 0) assert.deepEqual(m.boats, [2, 1])
+    if (id === 2) assert(m.crew[0].guard)
+    if (id === 3) assert.equal(moveRange(m, 0), range * 1.35)
+    if (id === 4) assert.equal(m.until, until + 8000)
+    const snapshot = JSON.stringify(m)
+    const reloaded = JSON.parse(snapshot)
+    assert(!apply(reloaded, 0, { ...order, card: 4 }, m.begins))
+    assert.equal(JSON.stringify(reloaded), snapshot)
+    assert.notEqual(robot(reloaded).kind, 'card')
+    assert(apply(m, 0, { kind: 'pass', unit: 0, turn: m.turn }, m.begins))
+    assert.equal(m.extraMove, 0)
+    assert.equal(m.until - m.begins, until - reloaded.begins)
+    if (id === 0) assert(apply(m, 1, { kind: 'card', unit: 3, card: 8, turn: m.turn }, m.begins))
+    assert(apply(m, 1, { kind: 'pass', unit: 3, turn: m.turn }, m.begins))
   }
-  assert.deepEqual(m.boats, [2, 1])
-  assert(m.crew[0].guard)
-  assert.equal(moveRange(m, 0), range * 1.35)
-  assert.equal(m.until, until + 8000)
-  assert(apply(m, 0, { kind: 'pass', unit: 0, turn: 0 }, 1200))
-  assert.equal(m.extraMove, 0)
-  assert.equal(m.until - m.begins, until)
+})
+
+test('Only one achievement across multiple moves, redemption and a shot in one turn', () => {
+  const m = match(7, 0)
+  m.crew[0].at = place(-60, -1)
+  m.drops = [{ at: place(-60, 1), item: 2 }]
+  assert(apply(m, 0, { kind: 'hop', turn: 0, unit: 0, at: place(-60, 1) }, 0))
+  assert.deepEqual(m.last!.earned, [4])
+  assert(apply(m, 0, { kind: 'card', unit: 0, turn: 0, card: 4 }, m.begins))
+  assert(apply(m, 0, { kind: 'hop', turn: 0, unit: 0, at: place(-60, -1) }, m.begins))
+  assert(fire(m, 0, 0, 80, 1))
+  assert.equal(m.claims.length, 1)
+  assert(fire(m, 3, 0, 80, 1))
+  assert.deepEqual(m.last!.earned, [1])
 })
 
 test('Big Boretha makes one aligned, traversable shaft from an untouched globe', () => {

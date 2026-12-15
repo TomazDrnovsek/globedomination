@@ -14,36 +14,40 @@ vec4 waveBand(vec3 p, vec3 k, float speed) {
 const sea = `
   vec3 ocean=normalize(wp);
   vec2 time=seaClock*vec2(.00067,-.00042);
-  // Bend wave fronts with the underlying current to break up parallel bands.
-  vec3 flow=ocean+.0035*sin(ocean.zxy*91.+ocean.yzx*44.+seaClock*.13)
-                 +.0019*cos(ocean.yzx*149.-ocean*37.-seaClock*.18);
-  vec4 swell=waveBand(flow,vec3(57.,136.,61.),.49)
-    +.75*waveBand(flow,vec3(-114.,195.,-38.),.67);
-  vec4 ripple=waveBand(flow,vec3(238.,572.,-121.),1.02)
-    +.85*waveBand(flow,vec3(-531.,613.,311.),1.26)
-    +.55*waveBand(flow,vec3(1397.,-553.,-451.),1.9);
-  // Broad fractured planes and smaller moving facets. Use the same lighting
-  // on either side of river mouths. Avoid a layer of cloudy texture noise.
-  vec2 chart=local+.16*sin(local.yx*1.76)+.04*cos(local*5.2);
-  float tiles=facets(chart*.54);
-  float small=facets(mat2(1.6,1.2,-1.2,1.6)*chart+vec2(11.,-3.));
-  float glint=facets(chart*6.+vec2(0.,24.));
-  float pixel=length(fwidth(ocean));
-  float facet=.76*tiles + (1.-smoothstep(.0012,.004,pixel))*small
-    +.86*(1.-smoothstep(.00045,.0016,pixel))*glint;
-  vec3 slopeW=swell.xyz*.024+ripple.xyz*.036+vec3(facet,-facet,tiles)*.109;
+  // Large slow swells move through sheltered shelves and open water.
+  // The triangular planes stay fixed on the globe as the light moves.
+  float wet=(1.-island)*smoothstep(.15,1.8,depth);
+  float fetch=smoothstep(1.7,10.,depth);
+  vec3 flow=ocean+.006*sin(ocean.zxy*48.+ocean.yzx*21.+seaClock*.09);
+  vec4 swell=waveBand(flow,vec3(34.,103.,54.),.32)
+    +.61*waveBand(flow,vec3(-95.,144.,-32.),.49);
+  vec4 ripple=waveBand(flow,vec3(192.,439.,-85.),.79)
+    +.68*waveBand(flow,vec3(-368.,512.,228.),.97);
+  vec2 chart=local+.20*sin(local.yx*1.14);
+  float plane=facets(chart*.37);
+  float detailWeight=1.-smoothstep(.0012,.004,length(fwidth(ocean)));
+  float facet=plane+.38*detailWeight*facets(mat2(.79,.71,-.71,.79)*chart);
+  vec3 slopeW=swell.xyz*.018 + ripple.xyz*(.006+.011*fetch)
+              +vec3(facet,-facet,plane)*.044;
   vec3 waterN=normalize(normal+mat3(viewMatrix)*(slopeW-ocean*dot(ocean,slopeW)));
-  vec3 halfVector=normalize(sun+vec3(0.,0.,1.));
-  float gloss=max(0.,dot(waterN,halfVector));
-  float waveCrest=.28*swell.w+.46*ripple.w+.64*facet;
-  float highlights=smoothstep(1.02,1.50,waveCrest);
-  float fresnel=.025+.54*pow(1.-clamp(waterN.z,0.,1.),4.);
-  vec3 reflection=vec3(.038,.106,.152)*pow(gloss,17.)+
-      vec3(.32,.42,.43)*smoothstep(.969,.999,gloss)*(.23+.77*smoothstep(-.05,.81,waveCrest));
-  reflection+=vec3(.19,.42,.49)*highlights*(.14+.26*regional);
-  float wet=(1.-island)*smoothstep(.25,2.1,depth);
-  albedo*=1.+wet*(.156*facet+.085*waveCrest);
-  albedo=mix(albedo,vec3(.29,.64,.78),fresnel*wet);
+  vec3 eye=isOrthographic ? vec3(0.,0.,1.) : normalize(-vp);
+  float glancing=1.-clamp(dot(waterN,eye),0.,1.);
+  float fresnel=.025+.48*pow(glancing,4.);
+  vec3 skyLight=mix(vec3(.12,.49,.64),vec3(.62,.85,.86),glancing*glancing);
+  // A soft sky reflection across the disc with splinters of warm light
+  // confined to the sun path. Open water stays quiet away from that path.
+  float gloss=max(.0,dot(waterN,normalize(sun+eye)));
+  float waveCrest=swell.w*.32+ripple.w*.42+facet*.48;
+  float sparkle=smoothstep(.57,1.14,waveCrest)*smoothstep(.977,.999,gloss);
+  vec3 reflection=vec3(.046,.124,.163)*pow(gloss,23.)
+     +vec3(.13,.16,.15)*pow(gloss,128.)
+     +vec3(.34,.36,.28)*sparkle;
+  // Broad peacock-blue currents and broken turquoise crests above shelves.
+  float stream=smoothstep(-1.3,1.4,band+.42*swell.w+.6*facet);
+  albedo+=wet*fetch*mix(vec3(-.009,-.022,.0),vec3(.0,.034,.057),stream);
+  albedo*=1.+wet*(.119*facet+.023*swell.w+.012*ripple.w);
+  albedo+=wet*(1.-fetch)*vec3(.07,.12,.10)*smoothstep(.61,1.13,waveCrest);
+  albedo=mix(albedo,skyLight,fresnel*wet);
 `
 export function oceanSurface(mat: ShaderMaterial) {
   const source = mat.fragmentShader

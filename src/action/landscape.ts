@@ -52,6 +52,12 @@ export function highlands(geometry: T.BufferGeometry) {
 export function paintFaces(mat: T.ShaderMaterial, geo: Geography, canopy: Canopy) {
   regionalColor(mat, geo, canopy)
   oceanSurface(mat)
+  // The river is painted directly from the positive channel below.
+  // Omit both Strategy overlays, including the political boundaries.
+  mat.fragmentShader = mat.fragmentShader.replace(
+    /  float cartography=[\s\S]*?(?=  float mountain=)/,
+    '',
+  )
   mat.vertexShader =
     'attribute float ridge; varying float faceHeight;\n' +
     mat.vertexShader.replace('tc=uv;', 'faceHeight=ridge;tc=uv;').replace(/vp\.y\+=.*?;/, '')
@@ -102,12 +108,6 @@ export function paintFaces(mat: T.ShaderMaterial, geo: Geography, canopy: Canopy
         depth=mix(depth,channelDepth,river*smoothstep(.0,1.3,coast));
         island-=river;
         vec3 deep=mix`,
-      )
-      .replace(
-        /  albedo=mix\(albedo,vec3\(\.96,\.88.*?;[\s\S]*?  albedo=mix\(albedo,vec3\(\.055,\.447.*?;/,
-        `
-        float border=edge(-cartography,.365,clamp(fwidth(cartography)*.56,.024,.15));
-        albedo=mix(albedo,vec3(.96,.88,.68),island*regional*.36*border);`,
       )
 }
 // Reuse the existing instance budgets. Bias tree locations into coherent
