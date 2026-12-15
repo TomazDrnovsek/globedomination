@@ -8,6 +8,7 @@ import { Wordmark } from './wordmark'
 import { makeEarth } from './earth'
 import { Miniatures } from './miniatures'
 import { Models } from './models'
+import { drawTraffic } from './traffic'
 import { anchors, ll, rad, unit, sphere, board, places } from './geo'
 import { Effects } from './fx'
 import { random } from '../sim/bot'
@@ -474,35 +475,7 @@ export class World {
         fx.volley(a, b, f)
         if (f < 0.28) fx.fire(b, 0.78, i)
       }
-      const sway = Math.sin(this.clock * 0.49) * 0.043
-      models.put(
-        'ship',
-        0,
-        unit(-32 + Math.sin(this.clock * 0.12) * 3, 33, v),
-        1.004,
-        0.081 * scale,
-        0.92,
-        0.35 + sway,
-      )
-      models.put(
-        'ship',
-        1,
-        unit(-20, 1 + Math.sin(this.clock * 0.11) * 2, v),
-        1.004,
-        0.084 * scale,
-        -0.56,
-        0.31 + sway,
-      )
-      models.put('ship', 0, unit(-59, 18, v), 1.004, 0.063 * scale, 0.87)
-      const f = this.clock * 0.049
-      models.put(
-        'plane',
-        1,
-        unit(-49 + 13 * Math.sin(f), 52 + 5 * Math.cos(f), v),
-        1.119,
-        0.067 * scale,
-        1.4 + f,
-      )
+      drawTraffic(models, fx, this.clock, scale, reduce)
     } else if (g && !formation) {
       const size = clamp(23 / this.r + 0.011, 0.013, 0.067)
       for (let i = 0; i < g.sites.length; i++) {

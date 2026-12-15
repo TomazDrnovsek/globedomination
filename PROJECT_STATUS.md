@@ -6,7 +6,7 @@
 
 | Area | Entry points |
 |---|---|
-| Opening and menus | [Entry](src/entry.ts), [mode picker](src/ui/modes.ts), [layout](src/ui/modes.css), [title](src/render/wordmark.ts), [title shader](src/render/wordmark.frag) |
+| Opening and menus | [Entry](src/entry.ts), [mode picker](src/ui/modes.ts), [layout](src/ui/modes.css), [title](src/render/wordmark.ts), [title shader](src/render/wordmark.frag), [menu vehicles](src/render/traffic.ts) |
 | Shared presentation | [Earth](src/render/earth.ts), [world](src/render/world.ts), [card hand](src/ui/hand.ts), [illustrations](src/ui/vignette.ts), [sound](src/ui/mixer.ts) |
 | Strategy | [Client](src/main.ts), [orders and clock](src/sim/game.ts), [fronts](src/sim/fronts.ts), [Barrage](src/sim/contact.ts), [controls](src/ui/battle.ts), [order map](src/ui/overview.ts), [bot](src/sim/bot.ts), [achievements](src/sim/medals.ts), [cards](src/ui/strategyCards.ts) |
 | Action | [Client](src/action/start.ts), [field camera](src/action/field.ts), [squads](src/action/squads.ts), [rules and bot](src/action/rules.ts), [movement](src/action/march.ts), [terrain](src/action/terrain.ts), [weather](src/action/climate.ts), [craters](src/action/craters.ts), [achievements](src/action/honors.ts), [cards](src/action/cards.ts) |
@@ -37,6 +37,7 @@ Run the [local preview](README.md#run-locally) and [install Chromium](README.md#
 | Check | Command |
 |---|---|
 | Both modes, three guests, invite races, private and public separation, counts and reload | `node scripts/multiplayer.mjs` |
+| Menu vehicle headings, cruising speed, coastal clearance and reduced motion | `node --import tsx --test tests/traffic.test.ts` after `npm run earth` |
 | Seven viewport sizes, title motion and reduced motion | `node scripts/modes.mjs` and `node scripts/title.mjs` |
 | All Strategy fronts, planning, retry and touch controls | `node scripts/campaign.mjs` |
 | Strategy card targeting and cooldowns | `node scripts/strategy-cards.mjs` |

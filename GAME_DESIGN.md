@@ -5,6 +5,7 @@ The goal is a quick, legible 1v1 game with time to think, visible consequences a
 ## One world, two choices
 
 - Open on a live globe between two equally weighted choices. **Strategy · Real time** sits on the left with a knight. **Action · Turn based** sits on the right with a lightning bolt. Give them equal color emphasis. Red is reserved for meaningful actions and danger.
+- On the chooser and both menus, ships sail bow first along offshore routes and leave curved wakes. The plane banks into turns and trails two fading contrails. Reduced motion keeps these vehicles still.
 - Animate the transition into a mode. Center its name and pace between mirrored wings, aligned with the logo and menu buttons. Keep a clear way back to Modes. Both offer online play, bot practice and help. Strategy adds Campaign. Action adds Pass & play.
 - **Play Online** immediately shows **Waiting for opponent** with practice and cancellation. **Invite** creates a private link for this mode, consumed on the first confirmed join. Keep the two paths separate. Show connected tabs and the subset playing across both modes on the chooser and in both lobbies. Include practice and count each tab once.
 - Set the title in faceted lettering with a rotating Earth inside the O. Use an orbital ring, flames, embers and occasional blasts. Preserve contrast and respect reduced motion.
