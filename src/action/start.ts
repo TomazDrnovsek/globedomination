@@ -20,9 +20,6 @@ import {
   Mouse,
   LayoutGrid,
   ArrowLeftRight,
-  Shield,
-  Wrench,
-  ChevronsUp,
 } from 'lucide'
 import './style.css'
 import { makeEarth } from '../render/earth'
@@ -76,7 +73,7 @@ ${squad
         .slice(3 * j, 3 * j + 3)
         .map(
           (n, i) =>
-            `<button id="soldier${i + 3 * j}"><i data-i="${['chevrons-up', 'wrench', 'shield'][i]}"></i><strong>${n}</strong><span></span></button>`,
+            `<button id="soldier${i + 3 * j}"><img alt="" draggable="false"><strong>${n}</strong><span></span></button>`,
         )
         .join('')}</div></div>`,
   )
@@ -146,9 +143,6 @@ export async function start(action: boolean) {
     Mouse,
     Kit: LayoutGrid,
     Switch: ArrowLeftRight,
-    Shield,
-    Wrench,
-    ChevronsUp,
   }
   const iconize = () => createIcons({ icons, nameAttr: 'data-i' })
   const audio = () => {
@@ -315,7 +309,9 @@ export async function start(action: boolean) {
     loadout.fill(0)
     done = false
     if (!ready) {
-      world.icons().forEach((url, i) => (btn('tool' + i).querySelector('img')!.src = url))
+      const { icons, faces } = world.icons()
+      faces.forEach((url, i) => (btn('soldier' + i).querySelector('img')!.src = url))
+      icons.forEach((url, i) => (btn('tool' + i).querySelector('img')!.src = url))
       ready = true
     }
     el('menu').hidden =
@@ -960,6 +956,12 @@ export async function start(action: boolean) {
       dial.disabled = angleBar.disabled = !active
       dial.value = String(bearing)
       angleBar.value = String(loft)
+      for (const slider of [dial, angleBar]) {
+        const min = Number(slider.min)
+        const fill = ((slider.valueAsNumber - min) / (Number(slider.max) - min)) * 100 + '%'
+        if (slider.style.getPropertyValue('--progress') !== fill)
+          slider.style.setProperty('--progress', fill)
+      }
       set('heading', (Math.round(bearing) % 360) + '°')
       set('degrees', Math.round(loft) + '°')
     }

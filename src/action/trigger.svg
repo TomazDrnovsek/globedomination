@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 56" preserveAspectRatio="none">
+  <!-- Sunward bevel, broad central face and the recessed lower edge. -->
+  <defs>
+    <linearGradient id="face" x2="0.14" y2="1">
+      <stop stop-color="#f75b2f"/>
+      <stop offset=".45" stop-color="#d33821"/>
+      <stop offset="1" stop-color="#98212a"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#face)" d="M0 0H260V56H0Z"/>
+  <path fill="#ffb452" d="M0 0H138L121 6 39 8 0 24Z"/>
+  <path fill="#ff8444" d="M138 0H260L220 7 121 6Z"/>
+  <path fill="#ff7137" d="M0 0L39 8 12 41 0 49Z"/>
+  <path fill="#f45326" d="M39 8L72 7 12 41Z"/>
+  <path fill="#ffad54" opacity=".23" d="M72 7L121 6 44 31Z"/>
+  <path fill="#911828" opacity=".29" d="M12 41L44 31 79 48ZM158 6L220 7 205 25ZM147 46L205 25 245 42Z"/>
+  <path fill="#d63420" d="M220 7L260 0V47L245 42Z"/>
+  <path fill="#a81e20" d="M220 7L245 42 205 25Z"/>
+  <path fill="#781a23" d="M0 49L12 41 79 48 147 46 245 42 260 47V56H0Z"/>
+  <path fill="#541622" d="M12 41L79 48 62 56H0ZM147 46L245 42 214 56Z"/>
+  <path fill="#ff8c43" d="M0 49L39 8 12 41Z"/>
+</svg>

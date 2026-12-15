@@ -95,12 +95,20 @@
 
 /* Team ribbons frame the turn clock. Transparent gutters keep the map interactive. */
 #arena {
-  --steel-edge: #62829b;
-  --panel: linear-gradient(164deg, #1d364aef, #081a2afc 78%);
+  --steel-edge: #709995;
+  --rock: url('./relief.svg');
+  --strata: var(--rock) center / clamp(240px, 26vw, 420px) 100% repeat-x;
+  --panel: var(--strata), linear-gradient(165deg, #224752, #102d39 52%, #0c202a);
+  --tile: var(--rock) 20% 0 / 235px 100%, linear-gradient(145deg, #315560, #143340 70%);
+  --bar: linear-gradient(#ffffd85c 0 25%, transparent 25% 72%, #021b2c44 72%);
+  --signal: #ffd37b;
+  --gold:
+    linear-gradient(#ffce7066 3px, transparent 3px 70%, #ffac3544 93%, #ffc259 93%),
+    var(--rock) 70% / 280px 100%, linear-gradient(145deg, #995c25, #5c3c23 70%, #493124);
   --inset: max(env(safe-area-inset-bottom), clamp(12px, calc(10vh - 45px), 62px));
   --topline: max(env(safe-area-inset-top), clamp(10px, 2.1vh, 26px));
   --edge: clamp(14px, 2.35vw, 46px);
-  --type: #f4f7fc;
+  --type: #fff9e9;
 }
 #teams {
   --dial: clamp(114px, 12vw, 194px);
@@ -138,26 +146,26 @@
   z-index: -1;
 }
 #teams::before {
-  background: linear-gradient(100deg, #67d6ffbb, #4b687d99 35% 65%, #ff7b78bf);
+  background: linear-gradient(100deg, #74ded5, #436770 35% 65%, #ff8e69);
 }
 #teams::after {
   inset: 0 1px 1px;
-  background: linear-gradient(110deg, #163247fb, #081621fa 46%, #141826fb 70%, #322031fc);
+  background: var(--strata), linear-gradient(110deg, #184856, #102731 46%, #222b33 70%, #532e2d);
 }
 .squad {
   position: relative;
-  --team: #6fdfff;
-  --health: #43efb8;
-  --ribbon: #0475a5;
-  --tint: #034c7555;
+  --team: #78ebeb;
+  --health: #59e4b2;
+  --ribbon: #008eb1;
+  --tint: #03607e88;
   padding: var(--flag) 0 0 17%;
 }
 .squad.t1 {
   grid-column: 3;
   --team: #ff9a91;
-  --health: #ff6255;
-  --ribbon: #b82d30;
-  --tint: #a53e4944;
+  --health: #ff7553;
+  --ribbon: #cf412d;
+  --tint: #902f1f88;
   padding-inline: 0 17%;
 }
 .squad small,
@@ -182,7 +190,8 @@
   z-index: -1;
   clip-path: polygon(0 0, 100% 0, 100% 100%, 4.3% 100%);
   background:
-    linear-gradient(90deg, transparent 4%, var(--team) 20%, transparent 84%) top/100% 1px no-repeat,
+    linear-gradient(90deg, var(--team), transparent 80%) top/100% 2px no-repeat,
+    var(--rock) left / 68% 100% repeat-x,
     linear-gradient(90deg, var(--ribbon), var(--tint) 62%, transparent);
 }
 .squad.t1 small {
@@ -245,7 +254,7 @@
 }
 #teams .squad button {
   display: grid;
-  grid-template-columns: clamp(20px, 2vw, 32px) max-content;
+  grid-template-columns: clamp(33px, 3.2vw, 50px) max-content;
   gap: 0 9px;
   align-content: center;
   justify-content: center;
@@ -257,15 +266,14 @@
   letter-spacing: 0.045em;
   text-shadow: 0 1px 2px #0009;
 }
-.squad button svg {
+.squad button img {
   grid-row: span 2;
-  color: var(--team);
   width: 100%;
-  height: auto;
-  fill: var(--tint);
-  stroke-width: 1.65;
-  filter: drop-shadow(0 1px 3px #030c17);
+  pointer-events: none;
+  clip-path: polygon(0 0, 100% 0, 100% 81%, 78% 100%, 22% 100%, 0 81%);
+  filter: drop-shadow(0 2px 2px #00131e);
 }
+
 .squad button span {
   font-size: clamp(11px, 0.88vw, 14px);
   color: #ccdae6;
@@ -278,10 +286,7 @@
   left: 5%;
   width: 90%;
   height: clamp(4px, 0.65vh, 7px);
-  border-radius: 8px;
-  background:
-    linear-gradient(#ffffff44, transparent 70%),
-    linear-gradient(to right, var(--health) var(--hp), #ffffff1d var(--hp));
+  background: var(--bar), linear-gradient(to right, var(--health) var(--hp), #ffffff1d var(--hp));
   box-shadow: 0 1px 3px #0008;
 }
 #teams .squad button.readout {
@@ -289,15 +294,14 @@
 }
 #teams .squad button.chosen:not(.readout),
 #teams .squad button:enabled:hover {
-  background: linear-gradient(transparent, #f8be5a21);
+  background: linear-gradient(0deg, #ffbe50 3px, #ffbb4538 3px, #ffdb7c0d);
   color: var(--signal);
   opacity: 1;
 }
-#teams .squad button.chosen:not(.readout) svg {
-  color: var(--signal);
-}
-#teams .squad .chosen:not(.readout)::after {
-  box-shadow: 0 0 8px #f4cd7350;
+.squad button::after,
+#steps,
+#watch::after {
+  clip-path: polygon(3px 0, 100% 0, calc(100% - 3px) 100%, 0 100%);
 }
 #watch {
   --frame: polygon(0 98%, 17% 3%, 19% 0, 81% 0, 83% 3%, 100% 98%, 99% 100%, 1% 100%);
@@ -314,14 +318,15 @@
 #watch::before {
   inset: 1px 1.5px 2px;
   background:
-    radial-gradient(ellipse at bottom, #9c602d5c, transparent 67%), linear-gradient(#273441, #111a24);
+    var(--rock) 58% / 290px 100%,
+    linear-gradient(155deg, #47616a, #1f353d 50%, #182731 75%, #4d3c32);
 }
 #watch::after {
   content: '';
   width: 55%;
   height: 5px;
-  border-radius: 4px;
-  background: linear-gradient(90deg, #ffbe50 var(--time), #ffffff2e var(--time));
+  border-radius: 0;
+  background: var(--bar), linear-gradient(90deg, #ffbe50 var(--time), #ffffff2e var(--time));
   box-shadow: 0 0 8px #ffbc494f;
 }
 #secs {
@@ -352,7 +357,7 @@
 }
 #info::before {
   inset: 0 1px 1px;
-  background: linear-gradient(#091725, #102436fa);
+  background: var(--strata), linear-gradient(#0b1c25, #1a3945);
 }
 #arena #options,
 #lens {
@@ -377,12 +382,13 @@
 #lens button,
 #arena #options,
 #commandLine button {
-  background: linear-gradient(145deg, #244059e8, #0b1c2bef 70%, #20374ae8);
+  background: var(--tile);
   border: 1px solid var(--steel-edge);
   box-shadow:
-    inset 0 0 8px #97dbff0c,
-    0 3px 8px #0004;
-  border-radius: 7px;
+    inset 0 2px #99ecdb33,
+    inset 0 -3px #06172366,
+    0 3px 6px #0004;
+  border-radius: 3px;
 }
 #lens button {
   width: 100%;
@@ -391,7 +397,7 @@
 #lens button:hover,
 #arena #options:hover {
   border-color: #bfeaff;
-  background: #21405b;
+  background: var(--strata), #275361;
 }
 #deck {
   width: min(85vw, 1480px);
@@ -410,8 +416,13 @@
   min-height: clamp(48px, 6vh, 66px);
   justify-content: space-between;
   padding: 0 3%;
-  border-top: 1px solid #577287;
-  background: linear-gradient(110deg, #101d2bf7, #12283aed, #091a29fa);
+  border-top: 1px solid #50727a;
+  box-shadow:
+    inset 0 -4px #04162180,
+    inset 0 2px #081b2477;
+  background:
+    linear-gradient(100deg, #0c202a66, #0c202a28), var(--strata),
+    linear-gradient(110deg, #132935, #132f39, #0c212c);
 }
 #hint {
   font: 600 clamp(14px, 1.17vw, 19px)/1.15 Barlow;
@@ -435,10 +446,8 @@
 #steps {
   width: clamp(66px, 10.8vw, 182px);
   height: clamp(6px, 1vh, 10px);
-  background:
-    linear-gradient(#ffffff77, transparent 55%, #03455b55),
-    linear-gradient(to right, #23cbef var(--remaining), #1d3345 var(--remaining));
-  border-radius: 12px;
+  background: var(--bar), linear-gradient(to right, #3bd4cf var(--remaining), #2d4951 var(--remaining));
+  border-radius: 0;
   box-shadow: 0 1px 3px #000a;
 }
 #commandLine button {
@@ -480,8 +489,31 @@
   cursor: pointer;
   margin: 0;
   height: 36px;
-  accent-color: var(--signal);
+  --handle: polygon(25% 0, 75% 0, 100% 32%, 100% 68%, 75% 100%, 25% 100%, 0 68%, 0 32%);
+  --handle-color: linear-gradient(135deg, #fff1b1 25%, var(--signal) 26% 64%, #e59739 65%);
+  appearance: none;
+  background:
+    var(--bar) center / 100% 6px no-repeat,
+    linear-gradient(90deg, #f8b650 var(--progress), #43616b var(--progress)) center / 100% 6px no-repeat;
   touch-action: none;
+}
+#aimControls input::-webkit-slider-thumb {
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  background: var(--handle-color);
+  clip-path: var(--handle);
+}
+#aimControls input::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  background: var(--handle-color);
+  clip-path: var(--handle);
+  border: none;
+  border-radius: 0;
+}
+#aimControls input:disabled {
+  opacity: 0.6;
 }
 #rack {
   display: grid;
@@ -500,6 +532,7 @@
 }
 #rack img,
 #slots img {
+  filter: drop-shadow(1px 3px 2px #00131db3);
   height: 40px;
   width: 75%;
   object-fit: contain;
@@ -509,6 +542,7 @@
 #slots strong {
   font-weight: 700;
   text-wrap: balance;
+  text-shadow: 0 2px 1px #04101799;
 }
 .quick span,
 #slots span {
@@ -518,11 +552,21 @@
   color: #c7dae0;
   font-size: 10px;
 }
+#slots button {
+  background: var(--tile);
+  border-color: #3a6068;
+}
 #arena #slots .chosen {
   border-color: var(--signal);
-  background: linear-gradient(#3c3428, #5a4123);
+  background: var(--gold);
   color: var(--signal);
   opacity: 1;
+}
+#slots button:nth-child(3n + 1) {
+  background-position: 64%, center;
+}
+#slots button:nth-child(3n + 2) {
+  background-position: 93%, center;
 }
 #slots .chosen:after {
   content: '';
@@ -643,7 +687,7 @@
 }
 #rack {
   padding: 0 calc(0.72 * var(--bevel));
-  background: linear-gradient(160deg, #1d3548, #091a2b 82%);
+  background: var(--panel);
   clip-path: polygon(
     calc(0.38 * var(--bevel)) 100%,
     var(--bevel) 5px,
@@ -679,7 +723,10 @@
   inset: 0 -1px;
   z-index: -1;
   border-left: 1px solid #aed2ea24;
-  background: linear-gradient(160deg, #a4d8ff09, transparent 58%, #0110214a);
+  background: linear-gradient(#d5ffea30 2px, transparent 2px 60%, #0010204a);
+  box-shadow:
+    inset 0 -4px #00141c66,
+    inset 2px 0 #92c1be10;
   transform: skewX(var(--tilt, 0deg));
 }
 #rack button {
@@ -715,10 +762,10 @@
   background: #9cdcef18;
 }
 #rack .quick.chosen:before {
-  background:
-    linear-gradient(0deg, #ffbe46 0% 6%, #feb54455 7%, transparent 30%),
-    linear-gradient(145deg, #624928, #413522 70%, #52371f);
-  box-shadow: inset 0 0 18px #ffa72b26;
+  background: var(--gold);
+  box-shadow:
+    inset 2px 0 #ffce7e88,
+    inset -2px 0 #ffb24266;
 }
 #rack .quick.chosen {
   color: #ffefcd;
@@ -728,7 +775,6 @@
 }
 #rack .quick img {
   transition: transform 0.16s ease-out;
-  filter: drop-shadow(0 3px 2px #030e1580);
 }
 #rack .quick:enabled:hover img,
 #rack .quick.chosen img {
@@ -744,7 +790,7 @@
   display: grid;
   place-items: center;
   --slope: polygon(0 100%, 15% 5%, 17% 0, 83% 0, 85% 5%, 100% 100%);
-  background: linear-gradient(90deg, #688fac, #eef9ff 50%, #688fac);
+  background: linear-gradient(110deg, #649391, #cff4e9 42%, #506977);
   clip-path: var(--slope);
 }
 #triggerMount::before {
@@ -752,7 +798,7 @@
   position: absolute;
   inset: 1px 2px 0;
   clip-path: var(--slope);
-  background: radial-gradient(ellipse at 50% 70%, #d4523b, #431d27 46%, #162638 67%, #0a1a2c);
+  background: var(--panel);
 }
 #triggerMount::after {
   content: '';
@@ -775,7 +821,10 @@
   gap: 10px;
   background: linear-gradient(#fff4d8, #ff7243 60%, #a92517);
   font: italic 700 clamp(24px, 3.65vh, 40px)/1 var(--head);
-  text-shadow: 0 2px 3px #330d14;
+  text-shadow:
+    0 2px #782328,
+    0 3px 4px #330d14;
+  padding-bottom: 4px;
   letter-spacing: 0.045em;
   clip-path: var(--shape);
   touch-action: none;
@@ -790,8 +839,8 @@
   clip-path: var(--shape);
   z-index: -1;
   background:
-    radial-gradient(ellipse at top, #ff8f5070, transparent 65%),
-    linear-gradient(#ec482a, #a42621 58%, #801e21 88%, #c13321);
+    url('./trigger.svg') center / 100% 100% no-repeat,
+    #b43625;
 }
 #arena #shoot svg {
   width: clamp(22px, 3.6vh, 34px);
@@ -812,7 +861,7 @@
   letter-spacing: 0.03em;
 }
 #shoot.charging::before {
-  background: linear-gradient(to right, #ec4529 var(--charge), #6c201d var(--charge));
+  background: var(--strata), linear-gradient(to right, #ec4529 var(--charge), #6c201d var(--charge));
 }
 #arena #shoot:disabled {
   opacity: 1;
@@ -845,7 +894,7 @@
 }
 
 #panelA:has(.open) {
-  background: #0b1c27;
+  background: var(--panel);
   clip-path: var(--cut);
 }
 #panelA:has(.open)::before {
@@ -866,13 +915,12 @@
     font-size: 13px;
   }
   #teams .squad button {
-    grid-template-columns: 16px max-content;
+    grid-template-columns: 28px max-content;
     gap: 0 4px;
     font-size: 14px;
   }
-  .squad button svg {
-    width: 15px;
-    height: 15px;
+  .squad button img {
+    width: 28px;
   }
   .teamName {
     font-size: 15px;
@@ -918,7 +966,7 @@
     text-align: center;
     font-size: 13px;
   }
-  .squad button svg {
+  .squad button img {
     display: none;
   }
   #lens {
@@ -1150,7 +1198,7 @@
     font-size: 10px;
   }
   .squad button::after {
-    bottom: 8%;
+    bottom: 12%;
   }
   #rack .quick strong {
     font-size: 11px;
@@ -1195,6 +1243,17 @@
     padding-bottom: 6px;
     min-height: 32px;
     font-size: 12px;
+  }
+  @media (min-width: 740px) {
+    #teams .squad button {
+      grid-template-columns: 25px max-content;
+      text-align: left;
+      gap: 0 4px;
+    }
+    .squad button img {
+      display: block;
+      width: 25px;
+    }
   }
   #watch {
     gap: 1px;
@@ -1276,7 +1335,7 @@
   }
   .squad button:after {
     height: 3px;
-    bottom: 7%;
+    bottom: 12%;
   }
   #whose {
     font-size: 9px;

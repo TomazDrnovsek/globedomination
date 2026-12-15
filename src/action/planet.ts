@@ -174,8 +174,26 @@ export class Planet extends World {
       toy.visible = false
       return url
     })
+    // Render a tight three-quarter view once, facing in towards the clock.
+    const portrait = new T.OrthographicCamera(-0.2, 0.2, 0.2, -0.2, 0.1, 10)
+    const cloth = new T.MeshLambertMaterial({ vertexColors: true })
+    const rim = new T.DirectionalLight(0xc5f4ff, 3.2)
+    rim.position.set(1, 1, -2)
+    scene.add(rim)
+    const faces = [0, 1].flatMap((team) => {
+      portrait.position.set(team ? 1.65 : -1.65, 1.17, 3)
+      portrait.lookAt(0, 0.82, 0.065)
+      return ['scout', 'leader', 'guard'].map((rank) => {
+        const model = new T.Mesh(this.models.crewGeometry(rank, team), cloth)
+        scene.add(model)
+        this.renderer.render(scene, portrait)
+        scene.remove(model)
+        return this.renderer.domElement.toDataURL()
+      })
+    })
+    cloth.dispose()
     this.resize()
-    return icons
+    return { icons, faces }
   }
   setHoles(m: Match) {
     const key = JSON.stringify(m.holes)

@@ -355,19 +355,23 @@ export class ActionModels extends Models {
     }
     return mat
   }
-  override place(type: string, side: number, matrix: T.Matrix4, walking = false) {
-    const rank = ranks.indexOf(type)
+  // Portraits and the animated formations share the same six uniform meshes.
+  crewGeometry(type: string, side: number) {
     const id = type + side
-    if (rank >= 0 && !this.batches.has(id)) {
-      const geo = uniform(rank, side === 1)
-      geo.setAttribute('faction', new T.InstancedBufferAttribute(new Float32Array(32).fill(side), 1))
-      geo.setAttribute('stride', new T.InstancedBufferAttribute(new Float32Array(32), 1))
-      const batch = new T.InstancedMesh(geo, this.animated(type), 32)
-      batch.count = 0
-      batch.frustumCulled = false
-      this.scene.add(batch)
-      this.batches.set(id, batch)
-    }
+    const existing = this.batches.get(id)
+    if (existing) return existing.geometry
+    const geo = uniform(ranks.indexOf(type), side === 1)
+    geo.setAttribute('faction', new T.InstancedBufferAttribute(new Float32Array(32).fill(side), 1))
+    geo.setAttribute('stride', new T.InstancedBufferAttribute(new Float32Array(32), 1))
+    const batch = new T.InstancedMesh(geo, this.animated(type), 32)
+    batch.count = 0
+    batch.frustumCulled = false
+    this.scene.add(batch)
+    this.batches.set(id, batch)
+    return geo
+  }
+  override place(type: string, side: number, matrix: T.Matrix4, walking = false) {
+    if (ranks.includes(type)) this.crewGeometry(type, side)
     super.place(type, side, matrix, walking)
   }
 }

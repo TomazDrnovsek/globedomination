@@ -44,6 +44,11 @@ try {
     assert(travel.y + travel.height <= p.viewportSize().height)
   }
   await verifyRack()
+  const faces = await p
+    .locator('.squad button img')
+    .evaluateAll((images) => images.map((img) => img.naturalWidth && img.src))
+  assert.ok(faces.every(Boolean))
+  assert.equal(new Set(faces).size, 6)
   assert.equal(await p.locator('.quick:visible').count(), 8)
   await click('soldier2')
   await p.waitForSelector('#soldier2.chosen')
@@ -67,6 +72,17 @@ try {
   await p.waitForSelector('#arena.field')
   await wait(600)
   await snap('aim')
+  for (const id of ['bearing', 'loft']) {
+    const slider = p.locator('#' + id)
+    await p.waitForFunction((id) => {
+      const field = document.getElementById(id)
+      const progress = parseFloat(field.style.getPropertyValue('--progress'))
+      return (
+        Math.abs(progress - (100 * (field.valueAsNumber - field.min)) / (field.max - field.min)) < 0.01
+      )
+    }, id)
+    assert.ok(await slider.isEnabled())
+  }
   await p.mouse.move(640, 350)
   await p.mouse.down()
   await wait(930)
