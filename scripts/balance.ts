@@ -7,6 +7,9 @@ const runs = Number(process.argv[2] || 125),
 const rows: string[] = [],
   lengths: number[] = [],
   field = styles.map(() => [0, 0, 0])
+let encounters = 0,
+  gamesWithContact = 0,
+  peak = 0
 let behind = 0,
   reversals = 0,
   flips = 0,
@@ -28,6 +31,7 @@ for (let a = 0; a < styles.length; a++)
           key = seed + k * 113 + a * 713 + b * 241
         const left = bot(swap ? 1 : 0, styles[a], key, k % 3),
           right = bot(swap ? 0 : 1, styles[b], key + 17, (k + 1) % 3)
+        const before = encounters
         let diff = 0,
           gap = 0
         while (g.result === null) {
@@ -43,7 +47,10 @@ for (let a = 0; a < styles.length; a++)
             left(g)
           }
           tick(g)
+          for (const b of g.contacts) if (b.start === g.tick) encounters++
+          peak = Math.max(peak, g.contacts.length)
         }
+        if (encounters > before) gamesWithContact++
         if (gap) {
           behind++
           if (g.result === (gap > 0 ? 1 : 0)) reversals++
@@ -80,6 +87,8 @@ const report = `# Headless balance
 Run \`npm run balance -- ${runs} ${seed}\`. Each unordered matchup plays ${runs} seed pairs, twice per pair, swapping sides while preserving each bot's seed and temperament. No accelerated rules or simplified combat. In zero-based table order, seed A = ${seed} + 113 × pair + 713 × A index + 241 × B index, B = A + 17. Personalities cycle by pair (B offset by one). Each pair cycles through the six fronts in campaign order. First command priority alternates by tick and seed parity.
 
 ${lengths.length} duels, ${decisions} decisions, ${draw} draws, ${destroyed} by base extinction. Median ${median(lengths).toFixed(1)} s. Range ${lengths[0] / 10}–${lengths.at(-1)! / 10} s. ${lengths.filter((t) => t === END).length} reached the cap.
+
+There were ${encounters} route encounters in ${gamesWithContact} games (${pct(gamesWithContact, lengths.length)}), with at most ${peak} active at once.
 
 Using the deadline ranking at 120 s (base HP then connected sites), the trailing side won ${reversals} of ${behind} contests with a deficit (${pct(reversals, behind)}), ${pct(reversals, lengths.length)} of all games.
 

@@ -1,6 +1,7 @@
 import { Vector3 } from 'three'
 import {
   clamp,
+  blastRadius,
   dist,
   RANGE,
   AIR_CAP,
@@ -36,6 +37,9 @@ export class Controls {
   selected = -1
   destination = -1
   inspect = -1
+  get busy() {
+    return this.touch.size > 0
+  }
   get firing() {
     return this.mode === 'fire' || this.mode === 'nuke'
   }
@@ -45,7 +49,7 @@ export class Controls {
   change(mode: Mode) {
     this.mode = mode
     this.destination = -1
-    this.pointer = undefined
+    this.pointer = this.hover = undefined
   }
   select(i: number) {
     this.selected = i
@@ -84,7 +88,14 @@ export class Controls {
     const g = this.game!,
       i = this.selected,
       j = this.destination
-    if (this.mode === 'fort') return 'Build cover at ' + places[i][0] + ' · 2 troops for 9 armor'
+    if (this.mode === 'fort') {
+      const site = g.sites[i]
+      if (site.fort) return 'Protected · ' + site.fort + ' armor remaining'
+      if (!site.supplied) return 'Cut off · reconnect to a base'
+      if (site.units < 3) return 'Need 3 troops to fortify'
+      if (site.stun > g.tick) return 'Suppressed · ' + Math.ceil((site.stun - g.tick) / 10) + 's'
+    }
+    if (this.mode === 'fort') return 'Instant · ' + places[i][0] + ' · −2 troops / +9 armor'
     if (!this.path.length) return 'Route cut · choose another target'
     const s = g.sites[j],
       type = fronts[g.front].terrain[j],
@@ -108,6 +119,7 @@ export class Controls {
   }
   mode: Mode = 'move'
   ratio = 2
+  hover?: Point
   pointer?: Point
   private start?: Point
   private task: 'orbit' | 'order' | 'pinch' | 'select' = 'orbit'
@@ -163,7 +175,11 @@ export class Controls {
     }
     el.onpointermove = (e) => {
       const old = this.touch.get(e.pointerId)
-      if (!old || !this.start) return
+      if (!old || !this.start) {
+        if (this.enabled && this.firing && e.pointerType === 'mouse')
+          this.hover = { x: e.clientX, y: e.clientY }
+        return
+      }
       const p = { x: e.clientX, y: e.clientY },
         dx = p.x - old.x,
         dy = p.y - old.y,
@@ -206,6 +222,9 @@ export class Controls {
       this.pointer = undefined
       if (!this.touch.size) this.start = undefined
     }
+    el.onpointerleave = () => {
+      this.hover = undefined
+    }
     el.onpointerup = (e) => end(e)
     el.onpointercancel = el.onlostpointercapture = (e) => end(e, true)
     el.onwheel = (e) => {
@@ -224,6 +243,7 @@ export class Controls {
     this.mode = 'move'
     this.selected = this.inspect = this.destination = -1
     this.pointer = undefined
+    this.hover = undefined
     this.touch.clear()
     this.start = undefined
   }
@@ -501,6 +521,11 @@ export class Controls {
       }
       c.restore()
     }
+    for (const b of g.contacts) {
+      const p = w.project(sphere(b, scratch))
+      if (p.z <= 0) continue
+      tag(p, b.teams[0].army.count + '  ⚔  ' + b.teams[1].army.count, '#963e28')
+    }
     for (const m of g.armies) {
       const p = w.project(sphere(position(m, t), scratch))
       if (p.z < 0) continue
@@ -525,7 +550,7 @@ export class Controls {
       c.restore()
       tag(
         { x: p.x, y: p.y + 21 + offset },
-        (m.air ? '✈ ' : '') +
+        (m.air ? '✈ ' : m.returning ? '↩ ' : '') +
           m.count +
           (w.zoom > 1.5 ? ' · ' + Math.ceil(Math.max(0, m.end - t) / 10) + 's' : ''),
         m.side === 1 ? '#9b182d' : ink,
@@ -574,6 +599,42 @@ export class Controls {
       c.fill()
       c.restore()
     }
+    // Project the same board-space damage disk used by the simulation. The
+    // front's curved links, unequal latitudes and diagonals distort a CSS circle.
+    function zone(center: Point, big: boolean, fraction = 1, fill = false) {
+      const r = blastRadius(big) * fraction
+      c.beginPath()
+      for (let i = 0; i < 60; i++) {
+        const a = (tau * i) / 60
+        const local = { x: center.x + Math.cos(a) * r, y: center.y + Math.sin(a) * r }
+        const p = w.project(sphere(local, scratch))
+        c.lineTo(p.x, p.y)
+      }
+      c.closePath()
+      if (fill) {
+        c.fillStyle = '#ffae381c'
+        c.fill()
+      }
+      c.stroke()
+    }
+    for (const e of g.events) {
+      if (!e.losses || t - e.t > 23 || t < e.t) continue
+      const p = w.project(sphere(e, scratch))
+      if (p.z <= 0) continue
+      const hits = [
+        e.losses[other(this.side)] ? 'Rival −' + e.losses[other(this.side)] : '',
+        e.losses[this.side] ? 'Yours −' + e.losses[this.side] : '',
+        e.losses[2] ? 'Neutral −' + e.losses[2] : '',
+        e.cover ? 'Armor −' + e.cover : '',
+      ].filter(Boolean)
+      c.globalAlpha = clamp((23 - t + e.t) / 6, 0, 1)
+      tag(
+        { x: p.x, y: p.y - 35 - (t - e.t) * 1.3 },
+        hits.join(' · ') || 'No losses',
+        e.losses[this.side] ? '#8f221e' : ink,
+      )
+      c.globalAlpha = 1
+    }
     for (const m of g.shots) {
       trajectory(
         m.from,
@@ -586,27 +647,47 @@ export class Controls {
       if (p.z < 0) continue
       c.strokeStyle = m.side === this.side ? ivory : '#ff503d'
       c.lineWidth = 2
-      const r = (m.nuke ? 1.13 : 0.52) * 0.28 * w.r
-      circle(p, r)
-      c.stroke()
-      c.lineWidth = 4
-      circle(p, r * clamp((m.end - t) / (m.end - m.start), 0, 1))
-      c.stroke()
+      zone(m.target, m.nuke)
+      c.lineWidth = 3
+      zone(m.target, m.nuke, clamp((m.end - t) / (m.end - m.start), 0, 1))
       if (m.nuke) tag({ x: p.x, y: p.y - 36 }, '☢ ' + ((m.end - t) / 10).toFixed(1) + 's', '#a21222')
     }
-    if (this.pointer && this.firing && selected >= 0) {
-      const aim = this.aim(this.pointer)
+    const pointer = this.pointer || this.hover
+    if (pointer && this.firing && selected >= 0) {
+      const aim = this.aim(pointer)
       if (!validPoint(aim.p)) return
       trajectory(selected, aim.p, gold, -1, aim.big)
       const p = w.project(sphere(aim.p, scratch))
       c.lineWidth = 2
       c.strokeStyle = gold
-      circle(p, (aim.big ? 1.13 : 0.52) * 0.28 * w.r)
-      c.stroke()
+      zone(aim.p, aim.big, 1, true)
+      const eta = flight(aim.d, aim.big)
+      const inside = (at: Point) => dist(at, aim.p) < blastRadius(aim.big)
+      const sites = g.sites.filter((_, i) => inside(points[i]))
+      const troops = g.armies.filter((m) => !m.air && inside(position(m, g.tick + eta)))
+      const contact = g.contacts.some((b) => inside(b))
+      const friendly =
+        contact || troops.some((m) => m.side === this.side) || sites.some((s) => s.owner === this.side)
+      const targets = [
+        sites.length ? 'Garrison' : '',
+        troops.length ? 'Squad' : '',
+        contact ? 'Skirmish' : '',
+      ].filter(Boolean)
+      for (const m of troops) {
+        const at = w.project(sphere(position(m, g.tick + eta), scratch))
+        circle(at, 9)
+        c.stroke()
+      }
+      const what = (targets.join(' + ') || 'Empty ground') + (friendly ? ' · Friendly fire' : '')
+      tag(
+        { x: clamp(p.x, 102, w.w - 102), y: Math.max(106, p.y - 55) },
+        what,
+        friendly ? '#962b25' : targets.length ? ink : '#82451c',
+      )
       line({ x: p.x - 12, y: p.y }, { x: p.x + 12, y: p.y })
       line({ x: p.x, y: p.y - 12 }, { x: p.x, y: p.y + 12 })
       tag(
-        { x: clamp(p.x, 64, w.w - 64), y: p.y - 64 },
+        { x: clamp(p.x, 64, w.w - 64), y: Math.max(81, p.y - 80) },
         (aim.over ? 'MAX' : Math.round((100 * aim.d) / aim.limit) + '%') +
           ' · ' +
           flight(aim.d, aim.big) / 10 +

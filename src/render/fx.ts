@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { type Event, clamp } from '../sim/game'
+import { Bursts } from './burst'
 import { sphere } from './geo'
 import { transform } from './models'
 const scratch = new T.Vector3(),
@@ -96,9 +97,11 @@ export class Effects {
     new T.MeshBasicMaterial({ transparent: true, opacity: 0.56, depthWrite: false }),
     360,
   )
+  bursts: Bursts
   flash = new T.Vector4()
   time = 0
   constructor(scene: T.Scene) {
+    this.bursts = new Bursts(scene)
     this.haze = new Particles(scene, false)
     this.light = new Particles(scene, true)
     this.debris.frustumCulled = this.decals.frustumCulled = false
@@ -106,6 +109,7 @@ export class Effects {
   }
   begin(time: number) {
     this.debris.count = this.decals.count = 0
+    this.bursts.clear()
     this.flash.w = 0
     this.time = time
   }
@@ -188,7 +192,12 @@ export class Effects {
     this.light.add(u, 0.092 * sz, head, 1, 2)
     this.light.add(u, 0.025 * sz, 0xfffddc, 1)
     if (f < 0) this.light.add(u, 0.14 * sz, head, 1 + f * 9, 2)
-    if (f > 0.6) this.light.add(v.copy(b).multiplyScalar(1.023), 0.14 * sz, 0xff5523, 0.65, 3)
+    if (f > 0.6) {
+      v.copy(b).multiplyScalar(1.034)
+      const close = clamp((f - 0.6) / 0.4, 0, 1)
+      this.light.add(v, (0.15 - 0.124 * close) * sz, 0xff6423, 0.88, 3)
+      this.light.add(v, 0.086 * sz, 0xff9832, close * close, 2)
+    }
   }
   event(e: Event, seconds: number) {
     if (seconds < 0 || seconds > 12) return
@@ -199,6 +208,34 @@ export class Effects {
     const tint = shield ? 0x47dfff : claim ? 0xfff5ac : 0xff6023
     const p = sphere(e, dir)
     v.copy(p).multiplyScalar(1.035)
+    if (!claim && !shield && e.kind !== 'fight') {
+      this.bursts.add(v, 0.184 * scale, seconds / (big ? 1.32 : 1), e.id)
+      if (seconds < 1.3) {
+        for (let i = 0; i < 38; i++) {
+          const a = hash(i + e.id) * 6.283,
+            age = seconds * (0.9 + 0.9 * hash(i * 79))
+          if (age >= 1) continue
+          wind.set(p.z, 0, -p.x).normalize()
+          u.crossVectors(wind, p)
+          const extent = (0.065 + hash(i + 14) * 0.16) * scale
+          for (let j = 0; j < 7; j++) {
+            const l = age * (1 - j * 0.048)
+            scratch
+              .copy(v)
+              .addScaledVector(wind, Math.cos(a) * extent * l)
+              .addScaledVector(u, Math.sin(a) * extent * l)
+            scratch.addScaledVector(p, 0.23 * l * (1 - l) * scale)
+            this.light.add(
+              scratch,
+              (0.009 - j * 0.0007) * scale,
+              j < 2 ? 0xffe6a1 : 0xff6419,
+              (1 - age) * (1 - j * 0.135),
+              0,
+            )
+          }
+        }
+      }
+    }
     if (seconds < 0.73) {
       const f = seconds / 0.73
       if (1 - f * 4 > this.flash.w && !shield && !claim) this.flash.set(p.x, p.y, p.z, 1 - f * 4)

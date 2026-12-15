@@ -1,3 +1,4 @@
+import { fieldPos, onHalf, airTime, WIDTH, SPRINT, cover } from './contact'
 import { fronts } from './fronts'
 import {
   type Game,
@@ -29,7 +30,7 @@ export function random(seed: number) {
     return seed / 4294967296
   }
 }
-export function bot(side: Side, style: Style, seed: number, persona = seed % 3) {
+export function bot(side: Side, style: Style, seed: number, persona = seed % 3, fieldOnly = false) {
   const rng = random(seed),
     trait = personas[persona],
     dir = side ? -1 : 1,
@@ -54,9 +55,45 @@ export function bot(side: Side, style: Style, seed: number, persona = seed % 3) 
     if (incoming && p.block <= t) {
       last = incoming.id
       if (rng() < trait.block + (incoming.nuke ? 0.3 : 0))
-        order(g, side, { kind: 'block', id: incoming.id })
+        return void order(g, side, { kind: 'block', id: incoming.id })
     }
-    if (!p.points) return
+    for (const b of g.contacts) {
+      const me = b.teams[side],
+        foe = b.teams[1 - side]
+      if (me.leave || t < b.start + trait.reaction) continue
+      if (me.army.count * 3 < foe.army.count && sites[me.back].owner === side && rng() < 0.76) {
+        return void order(g, side, { kind: 'withdraw', id: b.id })
+      }
+      const at = fieldPos(me, t)
+      const incoming = b.volleys.find(
+        (v) => v.side !== side && v.end > t && t - v.start >= trait.reaction - 3,
+      )
+      if (
+        incoming &&
+        me.dash <= t &&
+        Math.hypot(incoming.x - at.x, incoming.z - at.z) < 12 &&
+        rng() < 0.56
+      ) {
+        const dz = at.z > 6 ? -1 : at.z < -6 ? 1 : at.z > incoming.z ? 1 : -1
+        return void order(g, side, { kind: 'dash', id: b.id, dx: rng() - 0.5, dz })
+      }
+      if (t >= me.fire && b.end - t >= 6 && rng() < 0.81) {
+        const lift = rng()
+        const predict = t + Math.floor(airTime(at, fieldPos(foe, t), lift) * rng())
+        const aim = fieldPos(foe, predict)
+        const x = onHalf(aim.x + (rng() - 0.5) * trait.error * 75, side === 0 ? 1 : 0)
+        const z = clamp(aim.z + (rng() - 0.5) * trait.error * 75, -WIDTH, WIDTH)
+        if (t + airTime(at, { x, z }, lift) <= b.end)
+          return void order(g, side, { kind: 'lob', id: b.id, x, z, lift })
+      }
+      if ((!me.sprint || me.moved + SPRINT <= t) && rng() < (cover(at) ? 0.32 : 0.75)) {
+        const defensive = me.army.count < foe.army.count || rng() < 0.35
+        const dx = clamp(((side ? 100 : 0) + (side ? -1 : 1) * (defensive ? 16 : 37) - at.x) / 8, -1, 1)
+        const dz = clamp(((rng() < 0.5 ? -1 : 1) * (defensive ? 11 : 17) - at.z) / 8, -1, 1)
+        return void order(g, side, { kind: 'run', id: b.id, dx, dz })
+      }
+    }
+    if (fieldOnly || !p.points) return
     const own = ids.filter((i) => sites[i].owner === side && sites[i].stun <= t)
     const inbound = Array(15).fill(0),
       foes = Array(15).fill(0)

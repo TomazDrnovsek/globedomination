@@ -2,6 +2,8 @@
 
 A modern strategy duel on a miniature Earth. Pick one of six fronts, protect your supply lines and destroy three enemy bases. Practice includes tactical pause, a local campaign record and an order map for issuing commands at close zoom. Practice runs entirely in the browser. Online matches run on Cloudflare Workers with SQLite-backed Durable Objects.
 
+Head-on marches stop for a short third-person skirmish on the route. Open **How to play → Try skirmish** for an immediate practice round. Move with WASD or the touch stick, aim and fire independently, and use Space or Dodge to evade. Choose Map to issue orders while the encounter continues.
+
 Read the [rules and controls](RULES.md) and [seeded matchup results](BALANCE.md).
 
 ## Run locally
@@ -43,7 +45,7 @@ npx wrangler deploy
 
 - `npm test` regenerates the geography and runs the fast Node suite covering topology, projection, validation, combat, clocks, win conditions and deterministic replay.
 - `npm run balance -- 126 47221` simulates 2,520 matches and rewrites `BALANCE.md`. Set `TRIAL=1` to print a trial without updating the report.
-- Start the local Wrangler preview above. In a second terminal run `npx playwright install chromium`, then `npm run verify:browser`. The optional tests use isolated local guests. Run `node scripts/campaign.mjs` to check all six fronts at desktop, portrait and landscape sizes. Keep other local clients out of the queue during these tests.
+- Start the local Wrangler preview above. In a second terminal run `npx playwright install chromium`, then `npm run verify:browser`. The optional tests use isolated local guests. They cover offline practice, keyboard and simultaneous touch controls, a live two-client skirmish, movement synchronization, a mid-fight reload, HQ interception, retreat and resumption. Run `node scripts/campaign.mjs` to check all six fronts at desktop, portrait and landscape sizes. Keep other local clients out of the queue during these tests.
 - Run `node scripts/title.mjs` for opening menu captures at five viewport sizes, button hit tests and pixel checks for motion and reduced motion. The title uses hand-drawn letter outlines, the local coastline texture and two menu-only WebGL draws.
 - `node scripts/playtest.mjs --full` includes the full match clock, result, two votes, fresh round and surrender. `node scripts/inspect.mjs play` captures the menu, duel and several zoom levels. Visual checks write PNGs to the local temporary directory on macOS/Linux. Set `CHROME` to an existing Chromium executable to use that binary. On macOS, `GPU=1` requests Metal. Software rendering is useful for correctness but unsuitable for measuring device performance.
 - Open the game with `?perf` for two-second samples of FPS, submitted triangles, render calls and pixel ratio. Warm up before measuring. The target is 60 fps. Test physical phones before claiming device coverage.

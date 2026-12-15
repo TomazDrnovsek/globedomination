@@ -55,6 +55,8 @@ export async function makeEarth() {
     grid: { value: grid },
     relief: { value: 1 },
     battle: { value: 0 },
+    field: { value: 0 },
+    center: { value: new T.Vector3() },
     flash: { value: new T.Vector4() },
   }
   const earth = new T.Mesh(
@@ -88,7 +90,7 @@ export async function makeEarth() {
   return patchHash(id+halfCell*37.41)-.5;
  }
  float edge(float x,float at,float aa){return smoothstep(at-aa,at+aa,x);}
- uniform float battle;
+ uniform float battle,field;uniform vec3 center;
  uniform vec4 flash;
  void main(){
   vec3 n=normalize(cross(dFdx(vp),dFdy(vp))+1e-8);
@@ -99,6 +101,7 @@ export async function makeEarth() {
   float coast=(texture2D(grid,tc).r*255.-127.5)*.125;
   float zone=1.+regional*.36+nearby*.37;
   coast*=zone;
+  if(field>.5)coast=mix(field>1.5?-6.:2.,coast,smoothstep(.048,.065,distance(center,wp)));
   float aa=clamp(.65*fwidth(coast),.012,.81);
   float island=edge(coast,0.,aa);
   vec2 local=tc*vec2(360.,180.);
@@ -139,6 +142,14 @@ export async function makeEarth() {
   rgb=mix(rgb,vec3(.025,.081,.15),.40*smoothstep(.02,.57,-dot(normal,sun))*(1.-.6*battle));
   rgb+=flash.w*vec3(1.,.31,.05)*exp(-21.*distance(wp,flash.xyz));
   rgb+=vec3(.12,.28,.37)*pow(max(.00001,1.-facing),3.4)*(.53+.45*l);
+  if(field>.5){
+   vec2 cut=local*16.;
+   float grit=facets(cut)+.4*facets(cut*3.1)+.18*facets(cut*11.);
+   rgb*=1.+.12*grit;
+   float foam=smoothstep(.57,.74,facets(cut*vec2(.4,4.))+.4*facets(cut));
+   rgb+=vec3(.31,.48,.43)*foam*(1.-island);
+   rgb=mix(rgb,vec3(.73,.78,.74),.85*smoothstep(.08,.255,length(vp)));
+  }
   gl_FragColor=vec4(rgb,1.);
  }`,
     }),

@@ -9,6 +9,7 @@ import {
   BrickWall,
   Bot,
   ChevronsRight,
+  Undo2,
   BookOpen,
   Volume2,
   VolumeX,
@@ -38,6 +39,7 @@ const icons = {
   Swords,
   Bot,
   Next: ChevronsRight,
+  Back: Undo2,
   Book: BookOpen,
   Sound: Volume2,
   Mute: VolumeX,
@@ -66,6 +68,7 @@ import {
   REGEN,
   atomicReady,
   strength,
+  supply,
   other,
   clamp,
   type Order,
@@ -76,6 +79,7 @@ import { bot, styles, personas } from './sim/bot'
 import { Link } from './net'
 import { Controls } from './ui/battle'
 import { muted, mute, sound, unlock } from './ui/audio'
+import { Skirmish } from './ui/skirmish'
 import { Overview } from './ui/overview'
 import { fronts, benefit } from './sim/fronts'
 import { anchors, sphere, ll, places, setFront } from './render/geo'
@@ -131,11 +135,14 @@ const rules = `<h2>Field manual</h2>
 <p>The map button opens a second command view. Tap sites there to issue orders at any zoom. Switch to focus mode to fly to a site. Home centers the battle. Drag empty ground to rotate. Pinch or scroll to zoom.</p>
 <h3>03 &nbsp; Protect supply</h3>
 <p>Connected bases recruit two every five seconds, depots two and other sites one. Capturing a junction can cut recruits, strikes and construction off behind it. Ports speed travel. Ridges slow entry and give extra defense. Forests halve strike damage. Tap a neutral or rival site for details.</p>
-<p>Six defenders repel one extra attacker, twelve repel two. Ridges repel four with six defenders. The rest trade evenly. Each attacker past the garrison deals three base damage.</p>
+<p>Six defenders repel one extra attacker, twelve repel two and eighteen repel three. Ridges repel four with six defenders. The rest trade evenly. Each attacker past the garrison deals three base damage.</p>
 <h3>04 &nbsp; Spend an order</h3>
-<p>Move, Fortify and Strike each cost one point. Fortify trades two troops for nine armor. Select Strike, drag to aim, then release. Lead moving troops. Blasts scatter and suppress both teams. Only troops can take a base.</p>
+<p>Move, Fortify and Strike each cost one point. Fortify trades two troops for nine armor instantly. Select Strike and drag to aim. The zone shows where the blast hits on release. Aim at garrisons or lead moving squads, even between sites. Both teams can lose troops. Base health only falls to ground attacks.</p>
 <p>Airlift costs two points and flies up to 16 directly to a friendly or neutral site. Connect the central relay to enable one atomic strike costing two points and nine troops. Your opponent sees 9.5 seconds of warning.</p>
-<p>Intercept in the last 2.4 seconds. It adds 6.5 seconds to strike reload and takes 35 seconds to recover. Tap an incoming alert to see the threatened site.</p>`
+<p>Tap HQ Intercept from anywhere in the last 2.4 seconds. No selection required. It adds 6.5 seconds to strike reload and takes 35 seconds to recover. Tap the incoming alert to see the target.</p>
+<h3>05 &nbsp; Meet on the road</h3>
+<p>Opposing columns meet in a skirmish for up to 26 seconds. Use WASD, arrows or the touch stick to move. Click or tap to fire. Hold for more power and release to shoot. Lead moving targets. Move closer for a faster shot. Stand in a blue ring to halve incoming skirmish damage. Press Space or Dodge to burst in your direction of movement. Retreat sends survivors back to the last site. When time runs out the larger squad advances. A tie sends both back.</p>
+<p>The match stays live. Tap Map to give orders or Fight to return. HQ still works here. A strike on a skirmish hits both squads.</p>`
 function dialog(html: string, actions: [string, () => void][]) {
   modal.innerHTML = '<div class="scroll">' + html + '</div><footer></footer>'
   for (const [name, fn] of actions) {
@@ -178,6 +185,10 @@ async function start() {
   }, notice)
   const controls = new Controls(world, command, notice)
   const overview = new Overview(controls)
+  const field = new Skirmish(world, controls, command, notice, () => {
+    planning = false
+  })
+  let drill = false
   const wonFronts = new Set(
     (localStorage.getItem('frontWins') || '').split(',').filter(Boolean).map(Number),
   )
@@ -214,6 +225,10 @@ async function start() {
   }
   function reset(state: Screen, next?: Game, player: Side = 0) {
     modal.close()
+    field.reset()
+    clearTimeout(noticeTimer)
+    $('notice').classList.remove('show')
+    drill = false
     screen = state
     g = next
     side = player
@@ -250,6 +265,31 @@ async function start() {
     localStart = performance.now()
     help = !localStorage.getItem('trainedModern')
   }
+  function training() {
+    // Start from ordinary ground orders on a real link in the chosen front.
+    const demo = game(chosen)
+    const [a, b] = [
+      [3, 6],
+      [5, 8],
+      [4, 7],
+      [3, 6],
+      [5, 8],
+      [3, 6],
+    ][chosen]
+    for (const id of [0, 1] as const) {
+      const base = demo.sites[id ? b : a]
+      base.owner = id
+      base.units = 22
+      order(demo, id, { kind: 'move', from: id ? b : a, to: id ? a : b, count: 20 })
+    }
+    supply(demo)
+    while (!demo.contacts.length && demo.tick < 130) tick(demo)
+    reset('practice', demo)
+    drill = true
+    persona = 0
+    ai = bot(1, 'flank', Math.floor(Math.random() * 2 ** 31), 0, true)
+    localStart = performance.now() - 100 * demo.tick
+  }
   function lobby() {
     if (screen === 'duel') link.cancel()
     reset('menu')
@@ -283,7 +323,8 @@ async function start() {
     } else if (c.kind === 'fire') {
       lesson = Math.max(lesson, 4)
       controls.clear()
-    } else lesson = 5
+    } else if (c.kind === 'block') lesson = 5
+    else if (c.kind === 'dash' || c.kind === 'withdraw') sound('move')
   }
   function playMenu() {
     const local = screen === 'practice'
@@ -338,7 +379,12 @@ async function start() {
     )
   }
   function guide() {
-    dialog(rules, [['Got it', () => {}]])
+    if (g) dialog(rules, [['Got it', () => {}]])
+    else
+      dialog(rules, [
+        ['Try skirmish', training],
+        ['Got it', () => {}],
+      ])
   }
   $('learn').onclick = guide
   $('settings').onclick = $('pause').onclick = playMenu
@@ -358,9 +404,14 @@ async function start() {
     help = false
     localStorage.setItem('trainedModern', '1')
   }
-  $('fraction').onclick = () => {
-    controls.ratio = (controls.ratio + 1) % 4
-  }
+  $('fraction')
+    .querySelectorAll('button')
+    .forEach(
+      (b, i) =>
+        (b.onclick = () => {
+          controls.ratio = i
+        }),
+    )
   $('commit').onclick = () => controls.confirm()
   $('dismiss').onclick = () => controls.clear()
   $('queued').onclick = () => {
@@ -452,6 +503,11 @@ async function start() {
   }
   document.onkeydown = (e) => {
     if (modal.open || e.repeat) return
+    if (field.active) {
+      if (e.key === 'Escape' || e.key === 'm') field.switchTo()
+      if (e.key === 'i') block()
+      return
+    }
     if (e.key === 'Escape') {
       if (controls.selected >= 0) controls.clear()
       else if (queued) queued = undefined
@@ -551,7 +607,10 @@ async function start() {
       $('alerts').replaceChildren()
       if (key && p) {
         const b = document.createElement('button')
-        b.onclick = () => world.seek({ ...ll(p), zoom: Math.max(world.zoom, 1.05) })
+        b.onclick = () => {
+          if (field.active) field.switchTo()
+          world.seek({ ...ll(p), zoom: Math.max(world.zoom, 1.05) })
+        }
         $('alerts').appendChild(b)
       }
     }
@@ -578,7 +637,7 @@ async function start() {
       'Tap a gray site. Check its defense, then press Send. Move costs one point.',
       'Bank three orders. One refills every eight seconds. Queue a move while you wait.',
       'Select a site. Fortify adds armor. Airlift skips routes for two points.',
-      'Tap Strike, drag to aim and release. Intercept incoming shots in the last 2.4s.',
+      'Strike garrisons or moving troops. Tap HQ to block in the last 2.4s from any view.',
       'Link the relay to arm one atomic strike. Only troops break bases.',
     ]
     set($('tutorial').querySelector('small')!, 'Field guide  /  ' + Math.ceil((600 - g.tick) / 10) + 's')
@@ -625,7 +684,7 @@ async function start() {
     $('think').hidden = human
     label('think', planning ? 'Resume' : 'Plan')
     $('think').classList.toggle('active', planning)
-    overview.update(g)
+    if (!field.active) overview.update(g)
     set(
       $('mode'),
       human
@@ -636,18 +695,36 @@ async function start() {
             : 'Online'
         : link.searching
           ? 'Practice · Searching'
-          : 'Practice',
+          : drill
+            ? 'Skirmish drill'
+            : 'Practice',
     )
     $('cancel').hidden = !link.searching
     const ready = incoming().some((s) => s.end - t <= INTERCEPT) && cd(p.block) <= 0
     for (const id of ['move', 'air', 'fort', 'fire', 'nuke'])
       $(id).classList.toggle('active', mode === id)
+    const incomingShot = incoming()[0]
+    btn('block').disabled = !ready || !controls.enabled
     $('block').classList.toggle('ready', ready)
+    $('defense').classList.toggle('incoming', !!incomingShot)
+    set(
+      $('block').querySelector('small')!,
+      ready ? 'HQ · Anywhere' : incomingShot ? 'HQ · Incoming' : 'HQ · Global',
+    )
     const atomic = atomicReady(g, side)
     if (!atomic && mode === 'nuke') controls.change('move')
     $('nuke').hidden = !atomic
     label('fire', cd(p.fire) > 0 ? 'Load ' + cd(p.fire) + 's' : 'Strike')
-    label('block', cd(p.block) > 0 ? cd(p.block) + 's' : ready ? 'Block!' : 'Intercept')
+    label(
+      'block',
+      cd(p.block) > 0
+        ? 'Refill ' + cd(p.block) + 's'
+        : ready
+          ? 'Block now'
+          : incomingShot
+            ? 'Block in ' + ((incomingShot.end - t - INTERCEPT) / 10).toFixed(1) + 's'
+            : 'Intercept',
+    )
     const cost = mode === 'air' || mode === 'nuke' ? 2 : 1
     const budget = $('budget')
     set(budget.querySelector('span')!, planning ? 'Paused · Orders' : 'Orders')
@@ -658,10 +735,15 @@ async function start() {
     )
     $('draft').hidden = !controls.plan
     $('fraction').hidden = mode === 'fort'
-    set($('fraction'), (controls.ratio + 1) * 25 + '%')
+    $('fraction')
+      .querySelectorAll('button')
+      .forEach((b, i) => {
+        if (b.getAttribute('aria-pressed') !== String(i === controls.ratio))
+          b.setAttribute('aria-pressed', String(i === controls.ratio))
+      })
     set(
       $('commit'),
-      (mode === 'fort' ? 'Build' : (mode === 'air' ? 'Fly ' : 'Send ') + controls.count()) +
+      (mode === 'fort' ? 'Build now' : (mode === 'air' ? 'Fly ' : 'Send ') + controls.count()) +
         ' · ' +
         cost +
         (cost === 1 ? ' order' : ' orders'),
@@ -675,11 +757,32 @@ async function start() {
           cost +
           (cost === 1 ? ' order' : ' orders'),
       )
-    btn('commit').disabled = !controls.enabled || (!controls.count() && mode !== 'fort')
+    const site = g.sites[selected]
+    btn('commit').disabled =
+      !controls.enabled ||
+      (mode === 'fort'
+        ? !site || !site.supplied || !!site.fort || site.stun > t || site.units < 3
+        : !controls.count() || !controls.path.length)
     $('queued').hidden = !queued
     if (queued) {
       const n = queued.kind === 'move' ? queued.to : queued.from
-      set($('queued'), 'Queued · ' + places[n][0] + '   ×')
+      set(
+        $('queued'),
+        (queued.kind === 'fort' ? 'Cover' : 'Move') +
+          ' queued · ' +
+          places[n][0] +
+          ' · ' +
+          Math.max(
+            0,
+            Math.ceil(
+              (REGEN -
+                (t % REGEN) +
+                REGEN * ((queued.kind === 'move' && queued.air ? 2 : 1) - p.points - 1)) /
+                10,
+            ),
+          ) +
+          's  ×',
+      )
     }
     const i = controls.inspect >= 0 ? controls.inspect : selected
     const hint =
@@ -690,7 +793,7 @@ async function start() {
           : mode === 'air'
             ? 'Airlift · choose friendly or neutral · 2 orders'
             : controls.firing
-              ? 'Drag to aim · release to fire · ' + cost + (cost === 1 ? ' order' : ' orders')
+              ? 'Hit squads or garrisons · No base damage · Release to fire'
               : places[i][0] +
                 ' · ' +
                 front.terrain[i] +
@@ -740,7 +843,7 @@ async function start() {
           pauseAt = 0
         }
         t = ((pauseAt || now) - localStart) / 100
-        while (g.tick < Math.floor(t) && g.result === null) {
+        while (g.tick < Math.floor(t) && g.result === null && (!drill || g.contacts.length > 0)) {
           ai(g)
           tick(g)
         }
@@ -800,17 +903,40 @@ async function start() {
         else command(c, true)
       }
       if (controls.selected >= 0 && g.sites[controls.selected].owner !== side) controls.clear()
+      field.update(g, side)
+      if (drill && !field.active && !g.contacts.length && g.reports.length && !finished) {
+        const r = g.reports.at(-1)!
+        finished = true
+        controls.enabled = false
+        dialog(
+          '<h2>' +
+            (r.advance === 0 ? 'Route won' : r.advance === 1 ? 'Route lost' : 'Standoff') +
+            '</h2><p>Skirmish drill · ' +
+            r.left[0] +
+            ' survived. Your squad took out ' +
+            r.fallen[1] +
+            ' rivals.</p>',
+          [
+            ['Retry skirmish', training],
+            ['Practice vs bot', practice],
+            ['Main menu', lobby],
+          ],
+        )
+      }
       hud()
     } else {
       controls.enabled = false
       menu()
     }
     const aim =
-      controls.pointer && controls.firing && controls.selected >= 0
-        ? controls.aim(controls.pointer)
+      (controls.pointer || controls.hover) && controls.firing && controls.selected >= 0
+        ? controls.aim((controls.pointer || controls.hover)!)
         : undefined
-    world.update(dt, g, t, aim)
-    controls.draw(t)
+    if (field.active) field.draw(t, dt)
+    else {
+      world.update(dt, g, t, aim)
+      controls.draw(t)
+    }
     frames++
     if (now - lastMeter > 2000) {
       const fps = (1000 * frames) / (now - lastMeter)

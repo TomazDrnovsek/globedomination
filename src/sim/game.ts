@@ -3,6 +3,7 @@ export type Side = 0 | 1
 export type Point = { x: number; y: number }
 export const T = 10,
   END = 300 * T
+import { meet, resolveContacts, fieldOrder, type FieldOrder, type Contact, type Report } from './contact'
 import { fronts } from './fronts'
 export const RANGE = 2.35,
   REGEN = 80,
@@ -25,7 +26,8 @@ export interface Site {
 }
 export type Move = { kind: 'move'; from: number; to: number; count: number; air?: boolean }
 export type Fire = { kind: 'fire'; from: number; target: Point; nuke: boolean }
-export type Order = Move | Fire | { kind: 'fort'; from: number } | { kind: 'block'; id: number }
+export type Order =
+  FieldOrder | Move | Fire | { kind: 'fort'; from: number } | { kind: 'block'; id: number }
 interface Flight {
   id: number
   side: Side
@@ -33,11 +35,19 @@ interface Flight {
   end: number
   from: number
 }
-export type Army = Flight & { route: number[]; count: number; air: boolean; arrivals: number[] }
+export type Army = Flight & {
+  route: number[]
+  count: number
+  air: boolean
+  arrivals: number[]
+  returning?: boolean
+}
 export type Shot = Flight & { target: Point; nuke: boolean }
 export type Event = Point & {
   id: number
   t: number
+  losses?: [number, number, number]
+  cover?: number
   kind: 'hit' | 'blast' | 'fall' | 'claim' | 'block' | 'fight'
   side: Side
 }
@@ -48,6 +58,8 @@ export interface Game {
   id: number
   sites: Site[]
   players: { points: number; move: number; fire: number; block: number; nuke: boolean }[]
+  contacts: Contact[]
+  reports: Report[]
   armies: Army[]
   shots: Shot[]
   events: Event[]
@@ -72,6 +84,8 @@ export function game(front = 0, limit = END): Game {
       stun: 0,
     })),
     players: [0, 1].map(() => ({ points: 2, move: 0, fire: 0, block: 0, nuke: true })),
+    contacts: [],
+    reports: [],
     armies: [],
     shots: [],
     events: [],
@@ -119,9 +133,7 @@ export function guard(g: Game, i: number) {
     ? 0
     : fronts[g.front].terrain[i] === 'Ridge'
       ? 4
-      : s.units >= 12
-        ? 2
-        : 1
+      : Math.min(3, Math.floor(s.units / 6))
 }
 export function travel(g: Game, path: number[], count: number, air = false) {
   let end = g.tick
@@ -164,6 +176,8 @@ export function order(g: Game, side: Side, c: Order): string {
   if (!c || g.result !== null) return 'Battle closed'
   const p = g.players[side],
     t = g.tick
+  if (c.kind === 'run' || c.kind === 'lob' || c.kind === 'withdraw' || c.kind === 'dash')
+    return fieldOrder(g, side, c)
   if (c.kind === 'block') {
     const i = g.shots.findIndex((s) => s.id === c.id && s.side !== side)
     if (i < 0 || g.shots[i].end - t > INTERCEPT || p.block > t)
@@ -252,12 +266,19 @@ export function strength(g: Game, p: Side) {
       units += s.units
     }
   for (const m of g.armies) if (m.side === p) units += m.count
+  for (const b of g.contacts) units += b.teams[p].army.count
   return { hp, bases, land, units }
 }
+export const blastRadius = (big: boolean) => (big ? 1.13 : 0.52)
+export const intensity = (d: number, big: boolean) => clamp((1 - d / blastRadius(big)) * 1.55, 0, 1)
 function explode(g: Game, shot: Shot) {
   const { side, nuke, target } = shot
   event(g, nuke ? 'blast' : 'hit', side, target)
-  const effect = (pt: Point) => clamp((1 - dist(pt, target) / (nuke ? 1.13 : 0.52)) * 1.55, 0, 1)
+  const log = g.events.at(-1)!
+  const losses: [number, number, number] = [0, 0, 0]
+  log.losses = losses
+  log.cover = 0
+  const effect = (pt: Point) => intensity(dist(pt, target), nuke)
   const damage = (n: number, f: number) => Math.min(n, Math.round((n * (nuke ? 0.78 : 0.44) + 2) * f))
   const scatter: number[] = []
   g.sites.forEach((s, i) => {
@@ -267,6 +288,8 @@ function explode(g: Game, shot: Shot) {
     const blocked = Math.min(s.fort, hit)
     s.fort -= blocked
     const loss = hit - blocked
+    losses[s.owner === -1 ? 2 : s.owner] += loss
+    log.cover! += blocked
     s.units -= loss
     s.stun = Math.max(s.stun, g.tick + Math.round((nuke ? 86 : 56) * f))
     if (s.owner !== -1) {
@@ -277,7 +300,13 @@ function explode(g: Game, shot: Shot) {
     }
   })
   scatter.forEach((n, j) => (g.sites[j].units = Math.min(CAP, g.sites[j].units + n)))
-  for (const m of g.armies) if (!m.air) m.count -= damage(m.count, effect(position(m, g.tick)))
+  const strikeArmy = (m: Army, at: Point) => {
+    const loss = damage(m.count, effect(at))
+    m.count -= loss
+    losses[m.side] += loss
+  }
+  for (const b of g.contacts) for (const { army: m } of b.teams) strikeArmy(m, b)
+  for (const m of g.armies) if (!m.air) strikeArmy(m, position(m, g.tick))
 }
 function arrive(g: Game, i: number, white: number, red: number) {
   const s = g.sites[i],
@@ -354,6 +383,8 @@ export function tick(g: Game) {
   while (g.events.length && g.events[0].t < t - 120) g.events.shift()
   for (const s of g.shots) if (s.end === t) explode(g, s)
   if (g.shots.length) g.shots = g.shots.filter((s) => s.end > t)
+  meet(g)
+  if (g.contacts.length || g.reports.length) resolveContacts(g)
   let check = false
   if (g.armies.length) {
     const arrivals = new Map<number, [number, number]>()

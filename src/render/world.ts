@@ -393,13 +393,13 @@ export class World {
           0.52,
         )
         const detail = T.MathUtils.smoothstep(this.r, 450, 1040)
-        if (s.owner >= 0 && s.units > 1 && detail > 0) {
+        if (s.owner >= 0 && s.units > 0 && detail > 0) {
           const troop = dest
             .copy(p)
             .addScaledVector(vec.set(1, 0, 0).applyQuaternion(this.camera.quaternion), k * 1.68)
             .normalize()
           models.put(
-            'squad',
+            s.units === 1 ? 'leader' : s.units === 2 ? 'pair' : 'squad',
             s.owner,
             troop,
             1.029,
@@ -429,13 +429,24 @@ export class World {
             : 0.001 * Math.sin(phase)
         const k = size * (m.air ? 0.87 : ship ? 0.82 : 1.04)
         models.put(
-          m.air ? 'plane' : ship ? 'ship' : 'army',
+          m.air
+            ? 'plane'
+            : ship
+              ? 'ship'
+              : m.count === 1
+                ? 'leader'
+                : m.count === 2
+                  ? 'pair'
+                  : m.count < 6
+                    ? 'squad'
+                    : 'army',
           m.side,
           v,
           1.027 + rise,
           k,
           heading,
           m.air ? 0.12 : ship ? 0.23 : 0.66,
+          true,
         )
         fx.stamp(v, k * 0.64, 1.015)
       }
@@ -445,7 +456,6 @@ export class World {
           anchors[s.from],
           sphere(s.target, dest),
           (f - 0.1) / 0.9,
-
           s.nuke,
           false,
           this.camera,

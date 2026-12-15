@@ -17,7 +17,7 @@ function house(k: Kit, x: number, z: number, r: number, c: string) {
   k.box('#ffc45f', x - 0.19 * r, 0.3 * r, z + 0.325 * r, 0.135 * r, 0.171 * r, 0.02 * r)
   k.box(wood, x - 0.19 * r, 0.89 * r, z - 0.16 * r, 0.126 * r, 0.41 * r, 0.13 * r)
 }
-function miniature(name: string, seed: number) {
+export function miniature(name: string, seed: number) {
   const k = new Kit(),
     r = random(seed * 10101 + 746)
   if (name === 'farm') {
@@ -310,7 +310,7 @@ export class Miniatures {
     // Group tiny features by region so that a close view only draws nearby cells.
     const region = new Map<string, T.Matrix4[]>()
     const pieces = new Map<string, T.BufferGeometry>()
-    for (let i = 0; i < 25500; i++) {
+    for (let i = 0; i < 43600; i++) {
       const lon = rng() * 360 - 180,
         lat = Math.asin(rng() * 2 - 1) / rad
       if (Math.abs(lat) > 67 || geo.grid[cell(lon, lat)] < 130) continue
@@ -330,7 +330,7 @@ export class Miniatures {
       if (!pieces.has(type)) pieces.set(type, miniature(type, 8))
       if (!pieces.has('shade')) pieces.set('shade', miniature('shade', 0))
       if (!region.has(id)) region.set(id, [])
-      const size = (0.004 + rng() * 0.007) * (type === 'farm' ? 1.31 : 1)
+      const size = (0.0021 + rng() * 0.0041) * (type === 'farm' ? 1.31 : 1)
       region.get(id)!.push(transform(unit(lon, lat), 1.011, size, rng() * tau, 0.29).clone())
       if (!region.has('shade')) region.set('shade', [])
       region.get('shade')!.push(
@@ -369,11 +369,11 @@ export class Miniatures {
     this.zoom.value =
       (playing ? 0.79 : 1) -
       this.relief * (playing ? 0.43 : 0.61) -
-      T.MathUtils.smoothstep(r, 1700, 5300) * 0.15
+      T.MathUtils.smoothstep(r, 1250, 4200) * 0.238
     this.fine.value =
       this.budget *
       T.MathUtils.smoothstep(r, 880, 2050) *
-      (1 - T.MathUtils.smoothstep(r, 3000, 6300) * 0.34)
+      (1 - T.MathUtils.smoothstep(r, 1650, 4400) * 0.49)
     this.local.visible = this.fine.value > 0.01
     // Cull individual geographic cells before uploading compact visible instance batches.
     this.viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)

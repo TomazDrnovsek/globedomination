@@ -112,6 +112,19 @@ export class Overview {
       ctx.arc(p.x * 44, p.y * 44, 4, 0, Math.PI * 2)
       ctx.fill()
     }
+    for (const b of g.contacts) {
+      ctx.save()
+      ctx.translate(b.x * 44, b.y * 44)
+      ctx.strokeStyle = '#ffae52'
+      ctx.lineWidth = 3
+      ctx.beginPath()
+      ctx.moveTo(-5, -5)
+      ctx.lineTo(5, 5)
+      ctx.moveTo(5, -5)
+      ctx.lineTo(-5, 5)
+      ctx.stroke()
+      ctx.restore()
+    }
     for (const s of g.shots) {
       ctx.strokeStyle = '#ffac62'
       ctx.lineWidth = 2

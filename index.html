@@ -55,7 +55,31 @@
         <button id="pause" aria-label="Battle menu"><i data-i="menu"></i></button><span id="mode"></span
         ><button id="cancel">Cancel Search</button>
       </div>
-      <div id="alerts"></div>
+      <div id="defense">
+        <button id="block">
+          <i data-i="shield"></i>
+          <div><small>HQ · Global</small><span>Intercept</span></div>
+        </button>
+        <div id="alerts"></div>
+      </div>
+      <div id="encounters" hidden></div>
+      <div id="fieldUI" hidden>
+        <div id="fieldHeader">
+          <div id="lane"></div>
+          <strong id="contactTime"></strong><small id="climate"></small>
+        </div>
+        <div id="stick" role="group" aria-label="Move squad"><i></i></div>
+        <div id="fieldTools">
+          <div id="fieldHint"></div>
+          <div id="fieldActions">
+            <button id="leaveField"><i data-i="map"></i><span>Map</span></button>
+            <div id="abilities">
+              <b id="lobState"></b><button id="dashState" aria-label="Dodge"></button>
+            </div>
+            <button id="retreat"><i data-i="back"></i><span>Retreat</span></button>
+          </div>
+        </div>
+      </div>
       <button id="queued" hidden></button>
       <div id="tactical">
         <div id="switches">
@@ -79,7 +103,9 @@
         <div id="selection"></div>
         <div id="draft" hidden>
           <button id="dismiss" aria-label="Cancel order"><i data-i="close"></i></button>
-          <button id="fraction" aria-label="Change deployment percentage"></button>
+          <div id="fraction" role="group" aria-label="Troops to send">
+            <button>25%</button><button>50%</button><button>75%</button><button>100%</button>
+          </div>
           <button id="commit"></button>
         </div>
         <div id="budget"><span></span><i></i><i></i><i></i><small></small></div>
@@ -89,7 +115,6 @@
           <button id="fort"><i data-i="wall"></i><span>Fortify</span></button>
           <button id="fire"><i data-i="aim"></i><span></span></button>
           <button id="nuke" hidden><i data-i="atom"></i><span>Atomic</span></button>
-          <button id="block"><i data-i="shield"></i><span>Intercept</span></button>
         </div>
       </div>
     </section>

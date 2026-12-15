@@ -1413,3 +1413,546 @@ footer button:first-child {
     top: 60px;
   }
 }
+
+/* Global defense and lane combat stay reachable independently of selection. */
+#defense {
+  position: absolute;
+  right: var(--edge);
+  top: var(--top);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  min-width: 144px;
+  z-index: 3;
+}
+#block {
+  font-size: 17px;
+  text-align: left;
+  letter-spacing: 0.03em;
+  padding: 6px 12px;
+  background: #0a1e2af7;
+}
+#block small {
+  display: block;
+  font-size: 9px;
+  color: #a6c7d2;
+}
+#block:disabled {
+  opacity: 1;
+  color: #b6c8cc;
+  cursor: default;
+}
+#defense.incoming #block {
+  border-color: #ffb070;
+  color: #ffc16b;
+}
+#defense #block.ready {
+  background: #ffe5a0;
+  color: #141e25;
+  box-shadow: 0 0 24px #ff8e4677;
+  border-color: #fff1b0;
+}
+#block.ready small {
+  color: #624225;
+}
+#alerts {
+  position: static;
+}
+#alerts button {
+  flex: 1;
+  padding: 3px 6px;
+}
+#fraction {
+  display: flex;
+  gap: 3px;
+}
+#draft #fraction button {
+  transition: transform 0.12s;
+  padding: 0 6px;
+  font-size: 16px;
+  letter-spacing: 0;
+  border-color: #52707e;
+}
+#fraction button[aria-pressed='true'] {
+  background: var(--paper);
+  color: var(--ink);
+  border-color: var(--paper);
+}
+#draft {
+  padding: 6px;
+  gap: 5px;
+}
+#draft #dismiss {
+  padding: 0;
+}
+#draft #commit {
+  font-size: 16px;
+  min-width: 134px;
+  padding: 3px 8px;
+  letter-spacing: 0.018em;
+}
+#encounters,
+#fieldHeader,
+#fieldTools {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  text-align: center;
+}
+#encounters {
+  display: flex;
+  gap: 6px;
+  top: calc(var(--top) + 77px);
+  z-index: 2;
+  max-width: 96vw;
+  overflow: auto;
+  pointer-events: auto;
+}
+#encounters button {
+  background: #8c321f;
+  border-color: #ff9e59;
+  font-size: 16px;
+  white-space: nowrap;
+  padding: 4px 11px;
+}
+#battle:has(#encounters:not([hidden])) #queued {
+  top: calc(var(--top) + 127px);
+}
+.engaged #view,
+.engaged #scores,
+.engaged #commands,
+.engaged #tutorial,
+.engaged #tactical,
+.engaged #queued {
+  display: none;
+}
+.engaged #map {
+  cursor: crosshair;
+}
+.engaged #under:has(#cancel[hidden]) #mode {
+  display: none;
+}
+#fieldHeader {
+  top: var(--top);
+  width: min(360px, 92vw);
+  display: grid;
+  grid-template-columns: 1fr 85px;
+  gap: 3px 10px;
+  padding: 9px 16px;
+  text-align: left;
+  align-items: center;
+  background: linear-gradient(115deg, #061721f7, #102731ef);
+  border: 1px solid #87abb45c;
+  border-top: 2px solid var(--gold);
+  box-shadow: 0 4px 20px #06141b44;
+  border-radius: 4px;
+}
+#fieldHeader small {
+  font-size: 10px;
+  color: #c1d4d7;
+  letter-spacing: 0.02em;
+  grid-row: 2;
+}
+#contactTime {
+  font: 400 25px Anton;
+  grid-row: 1/3;
+  grid-column: 2;
+  color: var(--gold);
+  border-left: 1px solid var(--line);
+  text-align: right;
+}
+#lane {
+  text-transform: uppercase;
+  font: 700 21px/1 var(--head);
+  letter-spacing: 0.04em;
+}
+#fieldTools {
+  bottom: var(--bot);
+  width: min(94vw, 540px);
+}
+#fieldHint {
+  display: inline-block;
+  background: #071821e8;
+  padding: 7px 12px;
+  margin-bottom: 5px;
+  border-radius: 3px;
+  font-size: 16px;
+}
+#fieldActions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  padding: 6px;
+  background: #06161ff5;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+#fieldActions button {
+  background: #193542;
+  height: 52px;
+  padding: 0 14px;
+  gap: 6px;
+}
+#fieldActions #retreat {
+  background: #52292b;
+  color: #ffc5ac;
+  border-color: #ff927580;
+}
+#abilities {
+  display: flex;
+  gap: 8px;
+  flex: 1;
+}
+#abilities b {
+  flex: 1;
+  font: 700 16px/1.2 var(--head);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+#abilities b:after {
+  content: '';
+  margin-top: 5px;
+  height: 4px;
+  display: block;
+  background: linear-gradient(90deg, var(--gold) var(--ready), #324650 var(--ready));
+}
+#battle:has(#draft:not([hidden])) #bar {
+  display: none;
+}
+#battle:has(#draft:not([hidden])) #budget {
+  border-bottom: 1px solid var(--line);
+}
+#commands:has(#draft:not([hidden])) #selection {
+  color: var(--gold);
+  font-size: 12px;
+}
+@media (max-width: 980px) {
+  #defense {
+    min-width: 121px;
+    right: 10px;
+  }
+  #alerts button {
+    font-size: 14px;
+    min-width: 112px;
+  }
+  #block {
+    padding: 3px 7px;
+    font-size: 15px;
+    gap: 6px;
+  }
+  #block small {
+    font-size: 8px;
+  }
+}
+@media (max-width: 760px) {
+  #defense {
+    top: calc(var(--top) + 63px);
+    right: 9px;
+    min-width: 114px;
+  }
+  #block {
+    height: 44px;
+  }
+  #alerts button {
+    min-width: 114px;
+    font-size: 13px;
+  }
+  #draft {
+    gap: 3px;
+    padding: 4px;
+    flex-wrap: wrap;
+  }
+  #draft #fraction button {
+    font-size: 14px;
+    padding: 2px;
+  }
+  #draft #commit {
+    flex: 1;
+    font-size: 15px;
+    min-width: 108px;
+    padding: 3px;
+  }
+  #commands:has(#draft:not([hidden])) #selection {
+    font-size: 10px;
+  }
+  #fieldHeader {
+    height: 58px;
+    padding: 7px 12px;
+  }
+  #lane {
+    font-size: 18px;
+  }
+  #fieldHeader small {
+    font-size: 9px;
+  }
+  #fieldActions {
+    gap: 4px;
+    padding: 4px;
+  }
+  #fieldActions button {
+    padding: 0 9px;
+    font-size: 14px;
+  }
+  #fieldActions svg {
+    width: 17px;
+  }
+  #fieldHint {
+    font-size: 14px;
+  }
+  #abilities b {
+    font-size: 14px;
+    letter-spacing: 0.01em;
+  }
+  #encounters {
+    top: calc(var(--top) + 160px);
+  }
+  .playing #view {
+    bottom: calc(var(--bot) + 174px);
+  }
+  #battle:has(#encounters:not([hidden])) #queued {
+    top: calc(var(--top) + 210px);
+  }
+  #queued {
+    top: calc(var(--top) + 161px);
+    padding: 4px;
+    max-width: 127px;
+  }
+  .engaged #encounters {
+    top: calc(var(--top) + 65px);
+    left: 74px;
+    transform: none;
+    max-width: calc(100vw - 214px);
+  }
+  .engaged #under:has(#cancel:not([hidden])) ~ #encounters {
+    top: calc(var(--top) + 165px);
+  }
+  .engaged #encounters button {
+    font-size: 13px;
+    padding: 4px;
+  }
+  #under {
+    max-width: calc(100vw - 143px);
+  }
+}
+@media (max-width: 470px) {
+  #fieldActions svg {
+    display: none;
+  }
+  #fieldActions button {
+    padding: 0 6px;
+    letter-spacing: 0.02em;
+  }
+  #abilities {
+    gap: 4px;
+  }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  #defense {
+    top: 6px;
+    right: 6px;
+    min-width: 97px;
+  }
+  #block {
+    padding: 2px 6px;
+    font-size: 14px;
+  }
+  #block svg {
+    display: none;
+  }
+  #alerts button {
+    min-width: 97px;
+    font-size: 12px;
+  }
+  #scores {
+    width: min(57vw, 388px);
+    gap: 10px;
+    padding: 0 8px;
+  }
+  #fieldTools {
+    bottom: 4px;
+    width: min(78vw, 530px);
+  }
+  #fieldHeader {
+    height: 47px;
+    top: 4px;
+    width: min(55vw, 342px);
+    padding: 3px 10px;
+  }
+  #fieldHeader small {
+    font-size: 9px;
+  }
+  #lane {
+    font-size: 17px;
+  }
+  #fieldHint {
+    font-size: 13px;
+    padding: 3px 8px;
+    margin-bottom: 2px;
+  }
+  #fieldActions {
+    padding: 2px;
+  }
+  #fieldActions button {
+    height: 44px;
+  }
+  #encounters,
+  .engaged #encounters {
+    top: 55px;
+    left: 50%;
+    transform: translateX(-50%);
+  }
+  #battle:has(#encounters:not([hidden])) #queued {
+    top: 102px;
+  }
+  #under {
+    top: 5px;
+    max-width: 98px;
+  }
+  #under #mode {
+    display: none;
+  }
+  #battle:has(#draft:not([hidden])) #budget {
+    display: none;
+  }
+  #draft #fraction button {
+    font-size: 13px;
+    padding: 1px;
+  }
+  #draft #commit {
+    font-size: 14px;
+  }
+}
+#fieldUI {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.engaged #fieldUI:before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to bottom, #04101c66, transparent 23%, transparent 70%, #04101ca8);
+}
+@media (max-width: 760px) {
+  body:not(.engaged) #battle:has(#overview:not([hidden])) #encounters {
+    left: auto;
+    right: 9px;
+    transform: none;
+    max-width: 120px;
+  }
+  body:not(.engaged) #battle:has(#overview:not([hidden])) #encounters button {
+    font-size: 13px;
+    padding: 3px;
+  }
+}
+@media (max-width: 375px) {
+  #switches {
+    gap: 2px;
+  }
+  #switches button {
+    padding: 2px 6px;
+  }
+  #draft #commit {
+    flex-basis: 100%;
+  }
+  #commands:has(#draft:not([hidden])) #budget {
+    display: none;
+  }
+}
+#abilities {
+  align-items: center;
+}
+#abilities #dashState {
+  display: block;
+  flex: 1;
+  padding: 0 6px;
+  font-size: 16px;
+  white-space: nowrap;
+  letter-spacing: 0.015em;
+}
+#abilities #dashState:disabled {
+  opacity: 0.83;
+  color: #c6d6dd;
+}
+#abilities #dashState:after {
+  content: '';
+  display: block;
+  height: 4px;
+  margin-top: 5px;
+  background: linear-gradient(90deg, var(--gold) var(--ready), #324650 var(--ready));
+}
+#stick {
+  display: none;
+  pointer-events: auto;
+  position: absolute;
+  left: var(--edge);
+  bottom: calc(var(--bot) + 35px);
+  width: 116px;
+  aspect-ratio: 1;
+  border: 2px solid #e1fbff77;
+  border-radius: 50%;
+  background: #10202c88;
+  box-shadow: inset 0 0 0 8px #13233341;
+  touch-action: none;
+}
+#stick i {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+}
+#stick i:after {
+  content: '';
+  width: 38%;
+  height: 38%;
+  border: 2px solid #ecf8fcd9;
+  background: #fff2cc88;
+  border-radius: 50%;
+  box-shadow: 0 4px 10px #0005;
+}
+@media (any-pointer: coarse) {
+  #stick {
+    display: block;
+  }
+}
+@media (max-width: 740px) {
+  #stick {
+    width: 98px;
+    bottom: calc(var(--bot) + 111px);
+    left: 13px;
+  }
+  #abilities #dashState {
+    font-size: 14px;
+  }
+}
+@media (max-width: 470px) {
+  #fieldHint {
+    font-size: 13px;
+  }
+  #fieldActions button {
+    height: 47px;
+  }
+  #abilities #dashState {
+    font-size: 13px;
+    padding: 0 2px;
+  }
+  #abilities b {
+    font-size: 13px;
+  }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  #stick {
+    bottom: 9px;
+    left: 9px;
+    width: 90px;
+  }
+  #fieldTools {
+    width: min(calc(100vw - 210px), 520px);
+  }
+  #abilities #dashState {
+    font-size: 14px;
+  }
+}

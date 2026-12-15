@@ -149,7 +149,11 @@ export class Duel extends DurableObject<Env> {
   }
   private advance() {
     const r = this.state
-    if (!r?.start || r.g.result !== null) return
+    if (!r?.start) return
+    // Rooms saved before the skirmish update have no active contacts.
+    r.g.contacts ??= []
+    r.g.reports ??= []
+    if (r.g.result !== null) return
     const now = Date.now(),
       to = Math.floor((now - r.start) / 100)
     while (r.g.tick < to && r.g.result === null) tick(r.g)

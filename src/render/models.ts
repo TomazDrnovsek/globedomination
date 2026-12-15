@@ -50,52 +50,145 @@ export class Kit {
   ) {
     this.add(new T.CylinderGeometry(top, r, h, n), c, x, y, z, rx, 0, rz)
   }
-  joint(start: number, kind: number, phase: number) {
-    for (const g of this.parts.slice(start)) g.userData.joint = [kind, phase]
+  joint(start: number, kind: number, phase: number, pivot = 0) {
+    for (const g of this.parts.slice(start)) g.userData.joint = [kind, phase, pivot]
   }
   finish() {
     if (this.parts.some((g) => g.userData.joint))
       for (const g of this.parts) {
-        const data = new Float32Array(g.attributes.position.count * 2)
-        if (g.userData.joint) for (let i = 0; i < data.length; i += 2) data.set(g.userData.joint, i)
-        g.setAttribute('joint', new T.BufferAttribute(data, 2))
+        const data = new Float32Array(g.attributes.position.count * 3)
+        if (g.userData.joint) for (let i = 0; i < data.length; i += 3) data.set(g.userData.joint, i)
+        g.setAttribute('joint', new T.BufferAttribute(data, 3))
       }
     return mergeGeometries(this.parts)
   }
 }
 function soldier(k: Kit, x: number, z: number, c: string, j: number) {
-  const tint = j === 0 ? '#687a73' : '#576864'
+  const leader = j === 0,
+    cloth = leader ? '#5c6850' : j < 0 ? '#69765b' : '#718173',
+    skin = leader ? '#d59662' : j < 0 ? '#9d5a39' : '#e0ab7c',
+    web = '#41493e'
+  // Bent knees and staggered elbow poses, with independent pivots for the gait.
   for (const f of [-1, 1]) {
-    const start = k.parts.length,
-      l = x + f * 0.08
-    k.box(tint, l, 0.26, z, 0.132, 0.215, 0.139)
-    k.box('#424d4b', l, 0.135, z, 0.119, 0.182, 0.123)
-    k.box(coal, l, 0.2, z + 0.065, 0.11, 0.08, 0.04)
-    k.box('#282d2c', l, 0.05, z + 0.036, 0.132, 0.103, 0.207)
-    k.box('#111a24', l, 0.015, z + 0.04, 0.137, 0.03, 0.212)
-    k.joint(start, f, j)
-    const arm = k.parts.length
-    k.box(tint, x + 0.196 * f, 0.49, z, 0.102, 0.2, 0.13, 0.15)
-    k.box(c, x + 0.196 * f, 0.524, z, 0.11, 0.05, 0.14, 0.15)
-    k.box('#39494b', x + 0.196 * f, 0.396, z + 0.06, 0.106, 0.157, 0.105, -1.03)
-    k.box(coal, x + 0.196 * f, 0.38, z + 0.138, 0.091, 0.092, 0.084)
-    k.joint(arm, 2 * f, j)
+    const leg = k.parts.length,
+      l = x + f * 0.073
+    k.drum(cloth, l, 0.324, z + 0.022, 0.065, 0.222, 0.078, 7, -0.19)
+    k.drum(web, l, 0.16, z + 0.023, 0.048, 0.193, 0.059, 7, 0.21)
+    k.box('#676b51', l + f * 0.055, 0.319, z, 0.048, 0.095, 0.109)
+    k.box('#39423b', l, 0.231, z + 0.083, 0.093, 0.092, 0.044)
+    k.box('#352e29', l, 0.058, z + 0.026, 0.106, 0.091, 0.168)
+    k.box('#1c2226', l, 0.02, z + 0.029, 0.11, 0.031, 0.18)
+    k.joint(leg, f, j, z)
+    const arm = k.parts.length,
+      a = x + f * 0.161
+    k.drum(cloth, a, 0.594, z + 0.018, 0.052, 0.171, 0.067, 7, -0.18, 0.16 * f)
+    k.drum(c, a, 0.597, z + 0.019, 0.062, 0.047, 0.063, 7, -0.18, 0.16 * f)
+    k.drum(cloth, a + 0.011 * f, 0.484, z + 0.098, 0.042, 0.183, 0.053, 7, -1.2)
+    k.drum(skin, a + 0.011 * f, 0.464, z + 0.17, 0.041, 0.046, 0.04, 7, -1.2)
+    k.box('#322e26', a + 0.012 * f, 0.457, z + 0.205, 0.078, 0.073, 0.085)
+    k.joint(arm, 2 * f, j, z)
   }
-  k.drum(tint, x, 0.454, z, 0.181, 0.274, 0.197, 8)
-  k.drum(coal, x, 0.346, z, 0.193, 0.06, 0.192)
-  k.box('#303e40', x, 0.481, z + 0.126, 0.24, 0.209, 0.081)
-  k.box(c, x, 0.536, z + 0.176, 0.143, 0.034, 0.02)
-  for (const i of [-1, 0, 1]) k.box(steel, x + i * 0.084, 0.424, z + 0.178, 0.072, 0.113, 0.035)
-  k.box('#334143', x, 0.486, z - 0.167, 0.264, 0.253, 0.115)
-  k.box('#6a776f', x, 0.525, z - 0.23, 0.22, 0.11, 0.032)
-  k.box('#2b3333', x, 0.627, z, 0.186, 0.12, 0.17)
-  k.drum('#323d43', x, 0.695, z, 0.146, 0.119, 0.139, 10)
-  k.box('#101e27', x, 0.703, z + 0.119, 0.237, 0.075, 0.05)
-  k.box('#7abec7', x, 0.719, z + 0.146, 0.197, 0.025, 0.01)
-  k.drum('#63746b', x, 0.794, z, 0.177, 0.122, 0.123, 10)
-  k.drum('#283434', x, 0.748, z, 0.184, 0.029, 0.18, 10)
-  k.box(c, x, 0.807, z, 0.062, 0.1, 0.286)
-  for (const f of [-1, 1]) k.box(coal, x + f * 0.145, 0.702, z, 0.052, 0.109, 0.094)
+  k.drum(cloth, x, 0.542, z, 0.124, 0.263, 0.151, 8, 0.097)
+  k.drum('#332e24', x, 0.431, z, 0.147, 0.05, 0.148, 9)
+  k.box(web, x, 0.562, z + 0.101, 0.211, 0.203, 0.074)
+  k.box(c, x, 0.602, z + 0.144, 0.107, 0.026, 0.014)
+  for (const f of [-1, 1]) {
+    k.box('#8c865f', x + f * 0.081, 0.59, z + 0.11, 0.032, 0.17, 0.061, 0, 0, 0.117 * f)
+    k.box('#586140', x + f * 0.061, 0.496, z + 0.146, 0.099, 0.094, 0.049)
+    k.box('#aaa37f', x + f * 0.061, 0.519, z + 0.17, 0.096, 0.014, 0.016)
+  }
+  k.box('#3a4236', x, 0.544, z - 0.137, 0.223, 0.227, 0.107)
+  k.drum('#97865b', x, 0.64, z - 0.183, 0.042, 0.258, 0.042, 8, 0, Math.PI / 2)
+  // The field camera sees the harness, rolled kit and number tabs from behind.
+  k.box('#5e6753', x, 0.532, z - 0.202, 0.19, 0.147, 0.043)
+  k.box('#272f29', x, 0.542, z - 0.227, 0.188, 0.014, 0.006)
+  k.box(c, x, 0.567, z - 0.228, 0.082, 0.022, 0.009)
+  k.box(web, x, 0.481, z - 0.232, 0.077, 0.05, 0.024)
+  for (const f of [-1, 1]) {
+    k.box('#3e4538', x + f * 0.073, 0.563, z - 0.217, 0.019, 0.212, 0.021)
+    k.box('#a39777', x + f * 0.073, 0.52, z - 0.231, 0.026, 0.024, 0.009)
+    k.box('#515b43', x + f * 0.126, 0.513, z - 0.135, 0.044, 0.116, 0.085)
+    k.box('#928669', x + f * 0.126, 0.571, z - 0.135, 0.049, 0.018, 0.088)
+  }
+  if (leader) {
+    k.drum(coal, x - 0.092, 0.762, z - 0.172, 0.009, 0.303, 0.005, 5)
+    k.box('#f8b13f', x, 0.669, z + 0.065, 0.224, 0.046, 0.118)
+  }
+  k.drum(skin, x, 0.688, z + 0.024, 0.06, 0.105, 0.061, 8)
+  k.drum(skin, x, 0.778, z + 0.043, 0.088, 0.139, 0.111, 9)
+  k.drum('#473127', x, 0.756, z - 0.023, 0.09, 0.099, 0.099, 9)
+  k.box(skin, x, 0.767, z + 0.144, 0.041, 0.038, 0.033)
+  k.box('#4e382a', x, 0.73, z + 0.105, 0.121, 0.043, 0.059)
+  for (const f of [-1, 1]) {
+    k.box('#302b26', x + 0.047 * f, 0.797, z + 0.141, 0.052, 0.015, 0.013)
+    k.box('#1e2221', x + 0.047 * f, 0.781, z + 0.142, 0.023, 0.012, 0.014)
+    k.drum(skin, x + 0.107 * f, 0.766, z + 0.026, 0.022, 0.053, 0.019, 6)
+  }
+  if (leader) {
+    k.drum('#202729', x, 0.825, z + 0.038, 0.116, 0.039, 0.123, 10)
+    k.add(
+      new T.SphereGeometry(1, 10, 5).scale(0.139, 0.063, 0.133),
+      c === '#ff313e' ? '#a22231' : '#304a54',
+      x + 0.014,
+      0.864,
+      z + 0.025,
+      0,
+      0,
+      -0.18,
+    )
+    k.box('#ffca62', x - 0.03, 0.855, z + 0.153, 0.032, 0.044, 0.014)
+  } else {
+    k.add(new T.SphereGeometry(0.131, 10, 5, 0, tau, 0, 1.64), cloth, x, 0.821, z + 0.032)
+    k.drum(web, x, 0.819, z + 0.031, 0.144, 0.029, 0.135, 10)
+    k.drum(c, x, 0.853, z + 0.032, 0.13, 0.025, 0.122, 10)
+    for (const f of [-1, 1]) k.box(web, x + f * 0.116, 0.796, z + 0.01, 0.033, 0.075, 0.061)
+  }
+}
+function carrier(k: Kit, c: string) {
+  const armor = '#697660',
+    glass = '#1a3641'
+  k.box(coal, 0, 0.264, 0, 0.633, 0.212, 1.452)
+  k.box(armor, 0, 0.425, 0, 0.801, 0.233, 1.57)
+  k.box(armor, 0, 0.615, -0.189, 0.75, 0.22, 1.009)
+  k.box('#83907b', 0, 0.562, 0.528, 0.718, 0.11, 0.452, 0.117)
+  k.box(glass, 0, 0.691, 0.288, 0.717, 0.243, 0.04, -0.48)
+  k.box(armor, 0, 0.691, 0.305, 0.034, 0.243, 0.031, -0.48)
+  k.box('#98a082', 0, 0.798, -0.219, 0.786, 0.06, 1.04)
+  k.drum(coal, 0, 0.844, -0.197, 0.209, 0.05, 0.211, 10)
+  k.drum('#687465', 0, 0.901, -0.197, 0.192, 0.086, 0.165, 10)
+  k.box(c, 0, 0.947, -0.197, 0.227, 0.015, 0.066)
+  k.drum('#222e31', -0.333, 0.943, -0.633, 0.019, 0.459, 0.007, 6)
+  k.box(coal, 0, 0.316, 0.817, 0.902, 0.101, 0.1)
+  k.box(coal, 0, 0.311, -0.799, 0.9, 0.085, 0.066)
+  k.box('#313e36', 0, 0.553, -0.746, 0.56, 0.399, 0.113)
+  for (const f of [-1, 1]) {
+    k.box('#52634d', f * 0.135, 0.547, -0.804, 0.248, 0.356, 0.025)
+    k.box(glass, f * 0.134, 0.647, -0.823, 0.18, 0.097, 0.022)
+    k.box('#c3bc97', f * 0.051, 0.536, -0.828, 0.055, 0.022, 0.026)
+    k.box('#3b443b', f * 0.324, 0.422, -0.792, 0.118, 0.139, 0.04)
+    k.box('#ef492e', f * 0.325, 0.45, -0.819, 0.086, 0.055, 0.021)
+    k.box('#ffe499', f * 0.325, 0.391, -0.819, 0.069, 0.023, 0.02)
+    k.box(c, f * 0.329, 0.694, -0.71, 0.075, 0.035, 0.02)
+    for (const y of [0.404, 0.582]) k.box(steel, f * 0.249, y, -0.828, 0.062, 0.024, 0.03)
+  }
+  k.box('#677564', 0, 0.342, -0.882, 0.544, 0.033, 0.125)
+  for (let i = 0; i < 5; i++) k.box('#373d37', 0, 0.838, -0.64 + 0.047 * i, 0.53, 0.024, 0.022)
+  for (let i = 0; i < 6; i++) k.box(coal, (i - 2.5) * 0.064, 0.441, 0.79, 0.036, 0.13, 0.02)
+  for (const f of [-1, 1]) {
+    k.box('#ffda85', 0.295 * f, 0.477, 0.796, 0.132, 0.076, 0.031)
+    k.box('#fff6c1', 0.295 * f, 0.477, 0.813, 0.086, 0.059, 0.012)
+    k.box('#202a2b', f * 0.44, 0.65, 0.247, 0.067, 0.088, 0.051)
+    k.box(c, f * 0.185, 0.63, 0.509, 0.081, 0.017, 0.399, 0.117)
+    k.box(c, 0.405 * f, 0.484, -0.01, 0.018, 0.062, 1.399)
+    for (let i = 0; i < 3; i++) {
+      const z = -0.528 + i * 0.526
+      k.drum('#1a2021', 0.394 * f, 0.203, z, 0.194, 0.155, 0.194, 14, 0, Math.PI / 2)
+      k.drum(steel, 0.475 * f, 0.203, z, 0.119, 0.022, 0.119, 10, 0, Math.PI / 2)
+      k.drum(coal, 0.49 * f, 0.203, z, 0.076, 0.022, 0.076, 8, 0, Math.PI / 2)
+      k.box(glass, 0.379 * f, 0.689, z * 0.568 - 0.208, 0.014, 0.127, 0.244)
+      k.box('#849075', 0.401 * f, 0.394, z, 0.036, 0.069, 0.421)
+    }
+  }
 }
 function ship(k: Kit, c: string) {
   // Tapered hull and stepped superstructure.
@@ -133,7 +226,7 @@ function ship(k: Kit, c: string) {
   k.box(c, 0, 0.244, -0.73, 0.134, 0.008, 0.026)
 }
 const iron = '#465860'
-function build(type: string, side: number) {
+export function build(type: string, side: number) {
   const k = new Kit(),
     c = trim[side]
   if (type === 'plane') {
@@ -163,9 +256,21 @@ function build(type: string, side: number) {
       k.box('#36454e', 0.202 * f, 0.193, -0.682, 0.047, 0.414, 0.254, -0.49, 0, -0.32 * f)
       k.box(c, 0.255 * f, 0.359, -0.772, 0.05, 0.064, 0.26, -0.49, 0, -0.32 * f)
     }
-  } else if (type === 'army' || type === 'squad') {
-    soldier(k, 0, 0.351, c, 0)
-    for (const f of [-1, 1]) soldier(k, 0.413 * f, -0.14, c, f)
+  } else if (type === 'squad' || type === 'pair') {
+    soldier(k, 0, 0.48, c, 0)
+    soldier(k, -0.58, -0.28, c, -1)
+    if (type === 'squad') soldier(k, 0.58, -0.28, c, 1)
+  } else if (type === 'army') {
+    soldier(k, -0.38, 0.82, c, 0)
+    soldier(k, 0.34, 0.6, c, -1)
+    soldier(k, 0.62, -0.17, c, 1)
+    const start = k.parts.length
+    carrier(k, c)
+    for (const p of k.parts.slice(start)) p.scale(0.91, 0.91, 0.91).translate(-0.28, 0, -0.56)
+  } else if (type === 'leader' || type === 'scout' || type === 'guard') {
+    soldier(k, 0, 0, c, type === 'leader' ? 0 : type === 'scout' ? 1 : -1)
+  } else if (type === 'carrier') {
+    carrier(k, c)
   } else if (type === 'ship') ship(k, c)
   else if (type === 'ruin') {
     for (let i = 0; i < 14; i++) {
@@ -284,21 +389,23 @@ export class Models {
   moving = new Map<string, T.MeshStandardMaterial>()
   constructor(public scene: T.Scene) {}
   animated(type: string) {
-    if (['ship', 'plane', 'ruin'].includes(type)) return this.material
+    const field = ['leader', 'guard', 'scout', 'squad', 'pair'].includes(type)
+    if (['ship', 'plane', 'ruin', 'carrier'].includes(type)) return this.material
     if (!this.moving.has(type)) {
       const mat = this.material.clone()
-      mat.customProgramCacheKey = () => (type === 'army' ? 'march' : 'rest')
+      mat.customProgramCacheKey = () => (field ? 'field' : type === 'army' ? 'march' : 'rest')
       mat.onBeforeCompile = (shader) => {
         shader.uniforms.seconds = this.time
         shader.vertexShader =
-          'uniform float seconds; attribute vec2 joint;\n' +
+          (field ? 'attribute float stride;' : '') +
+          'uniform float seconds; attribute vec3 joint;\n' +
           shader.vertexShader
             .replace(
               '#include <beginnormal_vertex>',
               `
         #include <beginnormal_vertex>
         float gait=sin(seconds*10.+joint.y*2.17+float(gl_InstanceID));
-        float angle=joint.x==3.?seconds*.93:sign(joint.x)*gait*(abs(joint.x)>1.5?-.48:.63)*${type === 'army' ? '1.' : '.065'};
+        float angle=joint.x==3.?seconds*.93:sign(joint.x)*gait*(abs(joint.x)>1.5?-.34:.49)*${field ? 'stride' : type === 'army' ? '1.' : '.065'};
         mat2 spin=mat2(cos(angle),sin(angle),-sin(angle),cos(angle));
         if(joint.x==3.)objectNormal.xz=spin*objectNormal.xz;
         else objectNormal.yz=spin*objectNormal.yz;
@@ -310,7 +417,7 @@ export class Models {
         #include <begin_vertex>
         if(joint.x==3.)transformed.xz=spin*(position.xz-vec2(.35,-.32))+vec2(.35,-.32);
         else if(joint.x!=0.){
-          vec2 pivot=vec2(abs(joint.x)>1.5?.574:.33,joint.y==0.?.351:-.14);
+          vec2 pivot=vec2(abs(joint.x)>1.5?.65:.434,joint.z);
           transformed.yz=spin*(position.yz-pivot)+pivot;
         }
        `,
@@ -326,24 +433,35 @@ export class Models {
   }
   put(
     type: string,
-
     side: number,
     v: T.Vector3,
     h: number,
     size: number,
     heading = 0,
     lean = 0.33,
+    walking = false,
   ) {
+    this.place(type, side, transform(v, h, size, heading, lean), walking)
+  }
+  place(type: string, side: number, matrix: T.Matrix4, walking = false) {
     const id = type + side
     let m = this.batches.get(id)
     if (!m) {
       m = new T.InstancedMesh(build(type, side), this.animated(type), 32)
+      if (['leader', 'guard', 'scout', 'squad', 'pair'].includes(type))
+        m.geometry.setAttribute('stride', new T.InstancedBufferAttribute(new Float32Array(32), 1))
       m.frustumCulled = false
       m.count = 0
       this.batches.set(id, m)
       this.scene.add(m)
     }
-    if (m.count < 32) m.setMatrixAt(m.count++, transform(v, h, size, heading, lean))
+    if (m.count >= 32) return
+    const stride = m.geometry.getAttribute('stride')
+    if (stride) {
+      stride.setX(m.count, walking ? 1 : 0.065)
+      stride.needsUpdate = true
+    }
+    m.setMatrixAt(m.count++, matrix)
   }
   end() {
     for (const m of this.batches.values()) {

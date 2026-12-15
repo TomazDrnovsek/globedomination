@@ -75,7 +75,8 @@ test('forced march, reinforcement and a route cut in transit', () => {
   g.sites[1].owner = 1
   advance(g, 82)
   assert.equal(g.armies.length, 0)
-  assert.equal(g.sites[1].units, 5)
+  // 18 defenders + 2 recruits lose 14 of the 17 attackers to even trades.
+  assert.equal(g.sites[1].units, 6)
   assert.deepEqual(route(g, 0, 0, 2), [])
 })
 test('fire scatters, suppresses, never takes HP, and penalizes friendly fire', () => {
@@ -279,4 +280,22 @@ test('when integrity ties, only connected sites score', () => {
   tick(g)
   assert.equal(g.result, 0)
   assert.equal(g.reason, 'Time · supplied sites')
+})
+
+test('guard tiers reward reserves up to eighteen and disappear under suppression', () => {
+  const g = game()
+  for (const [units, bonus] of [
+    [5, 0],
+    [6, 1],
+    [11, 1],
+    [12, 2],
+    [17, 2],
+    [18, 3],
+    [42, 3],
+  ]) {
+    g.sites[0].units = units
+    assert.equal(guard(g, 0), bonus)
+  }
+  g.sites[0].stun = 1
+  assert.equal(guard(g, 0), 0)
 })

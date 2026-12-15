@@ -48,7 +48,7 @@ try {
       if (n % 3 === 0) {
         await buttons.nth(4).click()
         await p.waitForSelector('#draft')
-        await p.click('#fraction')
+        await p.click('#fraction button:last-child')
         await p.waitForFunction(() => document.querySelector('#commit').textContent.includes('Send 17'))
       } else if (n % 3 === 1) {
         await p.click('#air')
