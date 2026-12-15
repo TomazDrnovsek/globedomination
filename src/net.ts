@@ -1,3 +1,4 @@
+import { socket } from './socket'
 import type { QueueStatus, Ticket } from './ui/multiplayer'
 import { type Game, type Side, type Order } from './sim/game'
 export interface Frame {
@@ -94,11 +95,7 @@ export class Link {
       this.retry = window.setTimeout(() => this.open(), 4000)
       return
     }
-    const ws = (this.socket = new WebSocket(
-      (location.protocol === 'https:' ? 'wss://' : 'ws://') +
-        location.host +
-        (t ? '/room/' + t.room : '/queue'),
-    ))
+    const ws = (this.socket = socket(t ? '/room/' + t.room : '/queue'))
     this.last = Date.now()
     this.best = Infinity
     const created = this.last

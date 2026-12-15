@@ -1,6 +1,4 @@
-export function socket(path: string) {
-  return new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + path)
-}
+import { socket } from '../socket'
 
 let connection: WebSocket | undefined
 let retry = 0

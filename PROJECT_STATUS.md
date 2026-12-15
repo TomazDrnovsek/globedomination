@@ -1,10 +1,10 @@
 # Globe Domination handoff
 
-**15 December 2026** · Waiting rooms, player counts and private invitations on `main`. Check the current Git log for later work.
+**15 December 2026** · Shared multiplayer server for both public game addresses on `main`. Check the current Git log for later work.
 
 The chooser, both lobbies and both battlefields now use the same sculpted Earth. Strategy retains its borders, routes, teams and real-time controls. Its achievements and cards are part of practice, campaign and online duels. Action rules are unchanged. Leave Vercel setup to the owner.
 
-**First public release.** The owner deployed [Globe Domination](https://globe-domination.globedomination.workers.dev/) on Cloudflare Workers on 15 December 2026 from `867892f`. The two modes have separate public queues. Both players choose the same mode and select **Play Online**. That version predates private invites and presence. Publish the new build and Worker together to enable them. Leave [future deployments](README.md#deploy-to-cloudflare-workers-free) to the owner.
+**Public release.** The owner deployed `fa5a32e` to [Cloudflare](https://globe-domination.globedomination.workers.dev/) on 15 December 2026. Private invites and counts work there. The [Vercel site](https://globedomination.vercel.app/) served the same client but returned 404 for the presence socket. The fix requires the updated client on Vercel and the updated Worker on Cloudflare. Leave [deployment](README.md#deploy-to-cloudflare-workers-free) to the owner.
 
 ## What changed most recently
 
@@ -17,7 +17,7 @@ The chooser, both lobbies and both battlefields now use the same sculpted Earth.
 | `107c6cb` and `50ae032` | Equal mode picker, refreshed animated title, Action parachute Airlift and centered lobby labels. These supersede the older label-removal entry in [the audit](SESSION-AUDIT.md). |
 | `96898a4` | Integrated natural formations into the terrain, grounded scenery, improved forest and village placement, refined steep coasts and kept squads together on small islands. |
 | `867892f` | Shared terrain, scenery, HUD styling, card art and audio. Added Strategy achievements and command cards, updated bot decisions and reran the balance study. |
-| After `8b490aa` | Both lobbies now show Waiting for opponent, practice, live counts and a separate one-use invitation path. No new bindings, migrations or changes to combat. |
+| `fa5a32e` | Both lobbies now show Waiting for opponent, practice, live counts and a separate one-use invitation path. No new bindings, migrations or changes to combat. |
 
 ## Where to work
 
@@ -30,9 +30,9 @@ The chooser, both lobbies and both battlefields now use the same sculpted Earth.
 | Action feedback | [cards](src/action/cards.ts), [art](src/action/art.ts), [effects](src/action/effects.ts), [sound](src/action/sound.ts), [landing preview](src/action/landing.ts), [parachute](src/action/parachute.ts) |
 | Strategy | [main](src/main.ts), [simulation](src/sim/game.ts), [fronts](src/sim/fronts.ts), [Barrage](src/sim/contact.ts), [controls](src/ui/battle.ts), [order map](src/ui/overview.ts) |
 | Strategy rewards and HUD | [achievements and effects](src/sim/medals.ts), [cards](src/ui/strategyCards.ts), [HUD](src/ui/strategy.css), [order art](src/render/orderArt.ts), [bot](src/sim/bot.ts) |
-| Multiplayer | [waiting and invites](src/ui/multiplayer.ts), [population](src/ui/presence.ts), [Strategy client](src/net.ts), [Action client](src/action/online.ts), [matchmaker and Strategy rooms](worker/index.ts), [Action rooms](worker/action.ts), [bindings and migrations](wrangler.jsonc) |
+| Multiplayer | [socket routing](src/socket.ts), [waiting and invites](src/ui/multiplayer.ts), [population](src/ui/presence.ts), [Strategy client](src/net.ts), [Action client](src/action/online.ts), [matchmaker and Strategy rooms](worker/index.ts), [Action rooms](worker/action.ts), [bindings and migrations](wrangler.jsonc) |
 
-Vite, TypeScript and Three.js run the client. A Cloudflare Worker serves the static build and same-origin WebSockets. SQLite-backed Durable Objects own matchmaking and the two types of duel room. Keep guest FIFO queues separate by mode. Public matchmaking requires no account. [Private links](README.md#online-play) are mode-specific, last up to ten minutes and require a connected host. Counts measure game tabs, including practice.
+Vite, TypeScript and Three.js run the client. One Cloudflare Worker serves the game and handles WebSockets for its own site and the exact production Vercel origin. Local builds stay isolated. SQLite-backed Durable Objects own matchmaking and the two types of duel room. Keep guest FIFO queues separate by mode. Public matchmaking requires no account. [Private links](README.md#online-play) are mode-specific, last up to ten minutes and require a connected host. Counts measure game tabs, including practice.
 
 Offer bot practice while waiting. A failed public pairing requeues the guest. Keep failed private invites out of the public queue. Only a confirmed match replaces practice with a fresh synchronized 3-2-1 countdown. Online clocks continue. Same-tab reconnect windows are 25 seconds for Strategy and 30 for Action. Rematches need both votes. Preserve seat replacement and round validation.
 
@@ -57,9 +57,11 @@ Check for an existing preview first. [Chooser](http://127.0.0.1:8787/) · [Actio
 
 In another terminal, with Playwright Chromium installed, run `npm run verify:action` for Action and the opener. Use `npm run verify:browser` and `node scripts/playtest.mjs --full` for Strategy. Keep other guests out of the local queues. See [individual checks and browser options](README.md#verify-and-reproduce).
 
-**Verification.** Production build, 96 Node tests and both browser suites passed locally. Coverage included both modes, offline practice, handoff, reconnect, Barrage, results, rematches, all six fronts and card use at five viewport sizes. A full two-client Strategy match verified card persistence across reload, use on both clients and reset at rematch. Phones were emulated.
+**Verification.** The routing fix passed 99 Node tests, the production build, Wrangler dry run, local multiplayer checks, a full Action round and Strategy through surrender. Both browser suites passed locally for `fa5a32e`. Coverage included both modes, offline practice, handoff, reconnect, Barrage, results, rematches, all six fronts and card use at five viewport sizes. A full two-client Strategy match verified card persistence across reload, use on both clients and reset at rematch. Phones were emulated.
 
 **Invitation checks.** The [local multiplayer test](scripts/multiplayer.mjs) covers both modes with three browser sessions. It checks counts, private handoff from practice, public queue isolation, wrong-mode links, reload, cancellation, reuse, two guests racing for one seat and an incomplete join. Share payloads and expiry were simulated separately. Verify native sharing on real phones after deployment.
+
+**Live verification of `fa5a32e`.** Both modes on Cloudflare passed private link copy, practice, handoff, counts, reload, link reuse rejection and results. Tested the routing fix locally with both HTTPS hostnames mapped to one Wrangler preview. Public matches across hosts and private matches from Vercel passed in both modes. Recheck Vercel after the Worker update.
 
 **Live verification of `867892f`.** The public HTML matched the local build. Two isolated Chromium sessions per mode tested practice during search, synchronized starts, commands, reload and results. Strategy finished by surrender. Action also covered a boat crossing, card redemption, sudden death by passing turns, rematch and an Airlift across reconnect. Use the local preview for routine tests to avoid matching real players.
 

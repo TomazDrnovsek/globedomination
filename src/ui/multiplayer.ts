@@ -1,5 +1,6 @@
 import { createIcons, UserPlus, UserRound, Link2, Share2, Swords } from 'lucide'
-import { population, socket } from './presence'
+import { socket } from '../socket'
+import { population } from './presence'
 
 type Mode = 'action' | 'strategy'
 export type QueueStatus = 'ready' | 'pairing' | 'retry' | 'failed' | 'closed'

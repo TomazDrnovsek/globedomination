@@ -1,3 +1,4 @@
+import { socket } from '../socket'
 import type { QueueStatus, Ticket } from '../ui/multiplayer'
 import type { Command, Match } from './rules'
 export class Link {
@@ -23,12 +24,7 @@ export class Link {
     clearTimeout(this.retry)
     const old = this.socket
     const seat: (Ticket & { pending?: boolean }) | null = ticket ? JSON.parse(ticket) : null
-    const s = (this.socket = new WebSocket(
-      (location.protocol === 'https:' ? 'wss://' : 'ws://') +
-        location.host +
-        '/action/' +
-        (seat ? seat.room : 'queue'),
-    ))
+    const s = (this.socket = socket('/action/' + (seat ? seat.room : 'queue')))
     old?.close()
     s.onopen = () => {
       if (seat) s.send(JSON.stringify({ key: seat.key }))

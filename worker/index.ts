@@ -1,3 +1,4 @@
+import { allowsSocket } from '../src/socket'
 import { ActionRoom } from './action'
 export { ActionRoom }
 import { CONTACT, battery, surface } from '../src/sim/contact'
@@ -27,9 +28,9 @@ export default {
     const u = new URL(req.url)
     if (
       req.headers.get('Upgrade')?.toLowerCase() !== 'websocket' ||
-      req.headers.get('Origin') !== u.origin
+      !allowsSocket(u.origin, req.headers.get('Origin'))
     )
-      return new Response('Same-origin WebSocket required', { status: 403 })
+      return new Response('WebSocket from a game origin required', { status: 403 })
     if (u.pathname === '/presence') return env.QUEUE.getByName('presence').fetch(req)
     if (/^\/(action\/)?invite(\/host)?$/.test(u.pathname))
       return env.QUEUE.getByName('invites').fetch(req)
