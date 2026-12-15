@@ -1,0 +1,72 @@
+import type { Command, Match } from './rules'
+export class Link {
+  private socket?: WebSocket
+  private retry = 0
+  id = 0
+  seat = -1
+  offset = 0
+  waiting = false
+  dropped = false
+  constructor(
+    private receive: (game: Match, fresh: boolean) => void,
+    private status: (s: string, end: boolean) => void,
+  ) {}
+  open(ticket = sessionStorage.getItem('actionSeat')) {
+    clearTimeout(this.retry)
+    const old = this.socket
+    const seat = ticket ? JSON.parse(ticket) : null
+    const s = (this.socket = new WebSocket(
+      (location.protocol === 'https:' ? 'wss://' : 'ws://') +
+        location.host +
+        '/action/' +
+        (seat ? seat.room : 'queue'),
+    ))
+    old?.close()
+    s.onopen = () => {
+      if (seat) s.send(JSON.stringify({ key: seat.key }))
+    }
+    s.onclose = (e) => {
+      if (s !== this.socket) return
+      if (e.code === 4001 || !seat) {
+        this.stop()
+        this.status(seat ? 'Room closed' : 'Could not connect', true)
+      } else {
+        this.status('Reconnecting…', false)
+        this.retry = window.setTimeout(() => this.open(), 1200)
+      }
+    }
+    s.onmessage = (e) => {
+      if (s !== this.socket) return
+      const f = JSON.parse(e.data)
+      if (f.type === 'offer') {
+        const t = JSON.stringify({ room: f.room, key: f.key })
+        sessionStorage.setItem('actionSeat', t)
+        this.open(t)
+      }
+      if (f.type === 'reject') this.waiting = false
+      if (f.type === 'state') {
+        const fresh = f.id !== this.id
+        this.offset = f.now - Date.now()
+        this.id = f.id
+        this.seat = f.seat
+        this.waiting = false
+        this.dropped = !!f.drop[1 - f.seat]
+        this.receive(f.m, fresh)
+        if (f.votes[f.seat]) this.status('Waiting for rematch…', false)
+      }
+    }
+  }
+  send(order?: Command, again = false, quit = false) {
+    if (this.socket?.readyState !== 1) return
+    this.waiting = true
+    this.socket.send(JSON.stringify({ order, again, quit, id: this.id }))
+  }
+  stop() {
+    clearTimeout(this.retry)
+    sessionStorage.removeItem('actionSeat')
+    const s = this.socket
+    this.socket = undefined
+    s?.close()
+    this.id = 0
+  }
+}

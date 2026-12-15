@@ -15,7 +15,7 @@ async function join() {
   page.on('console', (msg) => {
     if (msg.type() === 'error') errors.push(msg.text())
   })
-  await page.goto(process.env.URL_GAME || 'http://127.0.0.1:8787/')
+  await page.goto((process.env.URL_GAME || 'http://127.0.0.1:8787/') + '?mode=strategy')
   await page.click('#online')
   return { page, history, last: () => history.findLast((m) => m.type === 'state') }
 }
@@ -26,7 +26,7 @@ try {
   await A.waitForSelector('#cancel')
   // A guest receives an offer but never connects to the room.
   const failed = await browser.newPage()
-  await failed.goto(process.env.URL_GAME || 'http://127.0.0.1:8787/')
+  await failed.goto((process.env.URL_GAME || 'http://127.0.0.1:8787/') + '?mode=strategy')
   await failed.evaluate(
     () =>
       new Promise((resolve) => {

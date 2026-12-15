@@ -19,7 +19,7 @@ async function player(width, height) {
   page.on('console', (m) => {
     if (m.type() === 'error') errors.push(m.text())
   })
-  await page.goto(process.env.URL_GAME || 'http://127.0.0.1:8787/')
+  await page.goto((process.env.URL_GAME || 'http://127.0.0.1:8787/') + '?mode=strategy')
   await page.waitForSelector('#menu')
   return { page, frames }
 }

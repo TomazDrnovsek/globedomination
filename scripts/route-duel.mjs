@@ -28,7 +28,7 @@ async function guest(width, height) {
   page.on('console', (m) => {
     if (m.type() === 'error') errors.push(m.text())
   })
-  await page.goto(process.env.URL_GAME || 'http://127.0.0.1:8787/')
+  await page.goto((process.env.URL_GAME || 'http://127.0.0.1:8787/') + '?mode=strategy')
   await page.click('#online')
   await queued
   return { page, frame: () => frames.at(-1), sites: page.locator('#schematic button') }

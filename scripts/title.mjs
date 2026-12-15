@@ -25,7 +25,7 @@ try {
       if (m.text().includes('fps')) console.log(width, m.text())
     })
     page.on('pageerror', (e) => errors.push(String(e)))
-    await page.goto((process.env.URL_GAME || 'http://127.0.0.1:8787/') + '?perf')
+    await page.goto((process.env.URL_GAME || 'http://127.0.0.1:8787/') + '?mode=strategy&perf')
     await page.waitForSelector('#menu')
     const rect = await page.getByRole('heading', { name: 'Globe Domination' }).boundingBox()
     assert.ok(rect.x >= 0 && rect.x + rect.width <= width && rect.y > 0)

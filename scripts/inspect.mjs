@@ -17,7 +17,7 @@ try {
       if (m.type() !== 'debug') console.log(m.text().slice(0, 600))
     })
     p.on('pageerror', console.log)
-    await p.goto(process.env.URL_GAME || 'http://127.0.0.1:8787/')
+    await p.goto((process.env.URL_GAME || 'http://127.0.0.1:8787/') + '?mode=strategy')
     await p.waitForSelector('#menu')
     await p.waitForTimeout(1900)
     await p.screenshot({ path: '/tmp/globe-' + width + '.png' })

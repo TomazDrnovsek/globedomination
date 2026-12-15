@@ -1,8 +1,11 @@
+import { ActionRoom } from './action'
+export { ActionRoom }
 import { CONTACT, battery, surface } from '../src/sim/contact'
 import { fronts } from '../src/sim/fronts'
 import { DurableObject } from 'cloudflare:workers'
 import { game, tick, order, points, other, type Side, type Game } from '../src/sim/game'
 interface Env {
+  ACTION: DurableObjectNamespace<ActionRoom>
   QUEUE: DurableObjectNamespace<Matchmaker>
   ROOMS: DurableObjectNamespace<Duel>
 }
@@ -27,6 +30,14 @@ export default {
       req.headers.get('Origin') !== u.origin
     )
       return new Response('Same-origin WebSocket required', { status: 403 })
+    if (u.pathname === '/action/queue') return env.QUEUE.getByName('action').fetch(req)
+    if (/^\/action\/[a-f0-9]{64}$/.test(u.pathname)) {
+      try {
+        return await env.ACTION.get(env.ACTION.idFromString(u.pathname.slice(8))).fetch(req)
+      } catch {
+        return new Response('Expired', { status: 404 })
+      }
+    }
     if (u.pathname === '/queue') return env.QUEUE.getByName('global').fetch(req)
     const id = u.pathname.slice(6)
     if (u.pathname.startsWith('/room/') && /^[a-f0-9]{64}$/.test(id)) {
@@ -40,7 +51,7 @@ export default {
   },
 }
 export class Matchmaker extends DurableObject<Env> {
-  async fetch() {
+  async fetch(req: Request) {
     const pair = new WebSocketPair(),
       ws = pair[1]
     this.ctx.acceptWebSocket(ws)
@@ -56,10 +67,11 @@ export class Matchmaker extends DurableObject<Env> {
     if (waiting.length >= 2) {
       const two = waiting.slice(0, 2)
       for (const s of two) s.serializeAttachment(0)
-      const id = this.env.ROOMS.newUniqueId()
+      const pool = new URL(req.url).pathname === '/action/queue' ? this.env.ACTION : this.env.ROOMS
+      const id = pool.newUniqueId()
       const keys = [crypto.randomUUID(), crypto.randomUUID()]
       try {
-        await this.env.ROOMS.get(id).prepare(keys)
+        await pool.get(id).prepare(keys)
         two.forEach((s, i) => send(s, { type: 'offer', room: id.toString(), key: keys[i] }))
       } finally {
         for (const s of two) s.close(1000, 'Handoff')

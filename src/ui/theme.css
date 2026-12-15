@@ -2256,3 +2256,20 @@ footer button:first-child {
     font-size: 11px;
   }
 }
+
+#modes {
+  position: absolute;
+  top: 10px;
+  left: 14px;
+  min-height: 44px;
+  display: grid;
+  place-items: center;
+  color: var(--paper);
+  font: 700 17px var(--head);
+  text-decoration: none;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.playing #modes {
+  display: none;
+}

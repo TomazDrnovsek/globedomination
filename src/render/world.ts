@@ -298,6 +298,7 @@ export class World {
     formation?: () => void,
   ) {
     this.clock += dt
+    const battle = !!g || (this.playing && !!formation)
     if (this.opening) {
       const pan = Math.max(0, 1 - this.clock / 1.94) ** 3
       this.lon = -13 - 24 * pan
@@ -326,7 +327,7 @@ export class World {
         this.orbit(this.vx * dt, this.vy * dt)
         this.vx *= Math.exp(-dt * 5.3)
         this.vy *= Math.exp(-dt * 5.3)
-      } else if (!g && !reduce && this.clock - this.lastInput > 6) this.lon += dt * 0.32
+      } else if (!battle && !reduce && this.clock - this.lastInput > 6) this.lon += dt * 0.32
     }
     this.shake = Math.max(0, this.shake - dt * 42)
     this.cameraUpdate()
@@ -335,12 +336,12 @@ export class World {
     const { fx, models, earth } = this
     const relief = clamp(0.77 + (this.r - 200) / 1850, 0.69, 1.01)
     earth.uniforms.relief.value = relief
-    this.minis.update(this.clock, !!g, this.r, this.camera, dt)
+    this.minis.update(this.clock, battle, this.r, this.camera, dt)
     earth.uniforms.regional.value = this.minis.relief
     earth.uniforms.nearby.value = T.MathUtils.smoothstep(this.r, 1450, 3800)
     fx.begin(this.clock)
     models.begin(this.clock)
-    if (!g) {
+    if (!battle) {
       this.mark.update(dt)
       const scale = this.minis.zoom.value
       for (let i = 0; i < demo.length; i++) {
@@ -386,7 +387,7 @@ export class World {
         0.067 * scale,
         1.4 + f,
       )
-    } else if (!formation) {
+    } else if (g && !formation) {
       const size = clamp(23 / this.r + 0.011, 0.013, 0.067)
       for (let i = 0; i < g.sites.length; i++) {
         const s = g.sites[i],

@@ -1,5 +1,9 @@
 # Globe Domination
 
+Choose **Strategy** for real-time command or **[Action](ACTION.md)** for a timed, turn-based squad duel. Both share the same miniature Earth. Action includes local pass-and-play, bot practice and online matchmaking. Drag from your soldier to set heading, adjust elevation, then hold and release Fire or Space for power.
+
+## Strategy
+
 A modern strategy duel on a miniature Earth. Pick one of six fronts, protect your supply lines and destroy three enemy bases. Practice includes tactical pause, a local campaign record and an order map for issuing commands at close zoom. Practice runs entirely in the browser. Online matches run on Cloudflare Workers with SQLite-backed Durable Objects.
 
 Opposing marches enter **Barrage** at the crossing on the globe. Tap the rival squad to fire. Tap a red shot in flight to block it. You have two shots in reserve and one local shield. A four-hit lead costs the other squad up to a quarter of its troops. Try **How to play → Try Barrage** to practice immediately.
@@ -38,10 +42,10 @@ npx wrangler deploy --dry-run
 npx wrangler deploy
 ```
 
-3. Open the HTTPS address printed by Wrangler, normally `https://globe-domination.<your-subdomain>.workers.dev`. Use a normal window and a private window. Start **Play Online** and **Play Bot Now** in one, then **Play Online** in the other. Both should enter the same countdown. Reload one tab during the battle to check resumption.
+3. Open the HTTPS address printed by Wrangler, normally `https://globe-domination.<your-subdomain>.workers.dev`. Use a normal window and a private window. Choose **Strategy** on both. Start **Play Online** and **Play Bot Now** in one, then **Play Online** in the other. Both should enter the same countdown. Reload one tab during the battle to check resumption.
 4. For subsequent releases, run `npm test && npm run deploy` in the updated checkout. Review the [Free limits](https://developers.cloudflare.com/durable-objects/platform/pricing/) and monitor the Worker metrics before sharing a public URL widely.
 
-`wrangler.jsonc` declares the Worker, `dist` asset directory, two bindings and the initial SQLite migration. Wrangler provisions the namespaces. Keep the migration history on updates. The app needs no account IDs in source, secret variables, separate D1 database, KV namespace, Pages project or additional WebSocket host. The site and sockets must use the same origin. See [Cloudflare's setup guide](https://developers.cloudflare.com/durable-objects/get-started/) and [static assets documentation](https://developers.cloudflare.com/workers/static-assets/).
+`wrangler.jsonc` declares the Worker, `dist` asset directory, three Durable Object bindings and SQLite migrations v1 and v2. Wrangler provisions the namespaces. Keep the migration history on updates. The app needs no account IDs in source, secret variables, separate D1 database, KV namespace, Pages project or additional WebSocket host. The site and sockets must use the same origin. See [Cloudflare's setup guide](https://developers.cloudflare.com/durable-objects/get-started/) and [static assets documentation](https://developers.cloudflare.com/workers/static-assets/).
 
 ## Verify and reproduce
 
@@ -49,9 +53,9 @@ npx wrangler deploy
 - `npm run balance -- 126 47221` simulates 2,520 matches and rewrites `BALANCE.md`. Set `TRIAL=1` to print a trial without updating the report.
 - `node --import tsx scripts/clash-balance.ts` runs 120 crossings per control policy to compare bots, inactivity, attack alone and active defense.
 - Start the local Wrangler preview above. In a second terminal run `npx playwright install chromium`, then `npm run verify:browser`. The optional tests use isolated local guests. They cover offline practice, desktop and touch controls, two-client Barrage, synchronized volleys, a mid-fight reconnect, global interception, retreat and resumption. The last step, `node scripts/campaign.mjs`, checks all six fronts at desktop, portrait and landscape sizes. Keep other local clients out of the queue during these tests.
-- Run `node scripts/title.mjs` for opening menu captures at five viewport sizes, button hit tests and pixel checks for motion and reduced motion. The title uses hand-drawn letter outlines, the local coastline texture and two menu-only WebGL draws.
+- Run `node scripts/action.mjs --full` for Action controls, turn handoff, reconnection, sudden death and rematch. Run `node scripts/title.mjs` for opening menu captures at five viewport sizes, button hit tests and pixel checks for motion and reduced motion. The title uses hand-drawn letter outlines, the local coastline texture and one menu-only WebGL draw.
 - `node scripts/playtest.mjs --full` includes the full match clock, result, two votes, fresh round and surrender. `node scripts/inspect.mjs play` captures the menu, duel and several zoom levels. Visual checks write PNGs to the local temporary directory on macOS/Linux. Set `CHROME` to an existing Chromium executable to use that binary. On macOS, `GPU=1` requests Metal. Software rendering is useful for correctness but unsuitable for measuring device performance.
-- Open the game with `?perf` for two-second samples of FPS, submitted triangles, render calls and pixel ratio. Warm up before measuring. The target is 60 fps. Test physical phones before claiming device coverage.
+- Open the game with `?mode=strategy&perf` for two-second samples of FPS, submitted triangles, render calls and pixel ratio. Warm up before measuring. The target is 60 fps. Test physical phones before claiming device coverage.
 
 ## How it fits together
 

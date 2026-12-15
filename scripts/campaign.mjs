@@ -17,7 +17,7 @@ try {
       if (m.type() === 'error') errors.push(m.text())
     })
     p.setDefaultTimeout(7500)
-    await p.goto(process.env.URL_GAME || 'http://127.0.0.1:8787/')
+    await p.goto((process.env.URL_GAME || 'http://127.0.0.1:8787/') + '?mode=strategy')
     await p.waitForSelector('#menu')
     for (let n = 0; n < 6; n++) {
       await p.click('#campaign')

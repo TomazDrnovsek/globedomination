@@ -1,0 +1,444 @@
+.arcade #lobby small {
+  display: block;
+  text-align: left;
+  font-size: clamp(10px, 1vw, 13px);
+  margin-top: 2px;
+  letter-spacing: 0.07em;
+}
+.arcade #lobby:has(#strategy) {
+  grid-template-columns: 1fr 1fr;
+  width: min(34vw, 55vh);
+  gap: 8px;
+}
+.arcade #lobby :is(#strategy, #action) {
+  min-height: clamp(64px, 9vh, 94px);
+  gap: 8%;
+  font-size: clamp(18px, 2vw, 32px);
+}
+#arcade {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+#arcade :is(button, input, dialog) {
+  pointer-events: auto;
+}
+#teams,
+#panelA,
+#slots.open,
+#info,
+#hint {
+  background: #07171ff5;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  box-shadow: 0 6px 21px #02101933;
+}
+#teams {
+  position: absolute;
+  top: var(--top);
+  left: 50%;
+  transform: translateX(-50%);
+  display: grid;
+  grid-template-columns: 1fr 114px 1fr;
+  width: min(76vw, 708px);
+  gap: 10px;
+  padding: 8px;
+}
+.squad {
+  --team: var(--paper);
+}
+.squad.t1 {
+  --team: #ff705a;
+  grid-column: 3;
+}
+.squad small {
+  color: var(--team);
+  display: block;
+  text-align: left;
+  margin-bottom: 5px;
+}
+.t1 small {
+  text-align: right;
+}
+.squad > div {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+}
+.squad button,
+#rack button {
+  background: #172d37;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font: 700 15px/1 var(--head);
+  letter-spacing: 0.02em;
+  padding: 3px 1px;
+}
+.squad span {
+  color: var(--team);
+  font-size: 13px;
+}
+#teams .squad button:disabled {
+  opacity: 0.82;
+}
+#teams .squad .chosen,
+#rack .chosen {
+  background: var(--gold);
+  border-color: #ffe7b5;
+  color: var(--ink);
+}
+#teams .chosen span {
+  color: var(--ink);
+}
+#watch {
+  grid-area: 1/2;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  border-inline: 1px solid var(--line);
+}
+#watch b {
+  font: 400 36px Anton;
+}
+#watch.urgent b {
+  color: var(--red);
+}
+#watch span {
+  font: 500 12px var(--mono);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+#info,
+#hint,
+#walkInfo {
+  padding: 5px 12px;
+  width: max-content;
+  max-width: 96vw;
+  text-align: center;
+  font: 700 16px var(--head);
+  letter-spacing: 0.025em;
+}
+#info {
+  position: absolute;
+  top: calc(var(--top) + 88px);
+  left: 50%;
+  transform: translateX(-50%);
+  text-transform: uppercase;
+  font: 500 12px var(--mono);
+}
+#hint,
+#walkInfo {
+  margin: 0 auto 4px;
+  min-height: 29px;
+}
+#hint:empty {
+  visibility: hidden;
+}
+#lens {
+  position: absolute;
+  right: var(--edge);
+  bottom: var(--bot);
+  display: grid;
+  gap: 5px;
+}
+#options {
+  position: absolute;
+  top: var(--top);
+  left: var(--edge);
+}
+#deck {
+  position: absolute;
+  bottom: var(--bot);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(78vw, 720px);
+}
+#panelA {
+  padding: 6px;
+}
+#rack {
+  display: grid;
+  grid-template-columns: 1fr 4.5fr 1fr 1fr;
+  gap: 5px;
+  position: relative;
+}
+#rack button {
+  height: 60px;
+}
+#slots {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+#slots.open {
+  position: absolute;
+  bottom: calc(100% + 45px);
+  width: 100%;
+  padding: 6px;
+  max-height: calc(100dvh - 248px);
+  overflow: auto;
+  pointer-events: auto;
+  touch-action: pan-y;
+}
+#slots.open button {
+  touch-action: pan-y;
+}
+#slots img {
+  height: 33px;
+  filter: saturate(0.75);
+}
+#slots span {
+  position: absolute;
+  right: 4px;
+  top: 4px;
+  font: 500 11px var(--mono);
+}
+#rack #shoot {
+  font: 400 23px Anton;
+  background: #de402d;
+  border-color: #ff8a6f;
+}
+#aimControls {
+  display: flex;
+  gap: 24px;
+  padding: 0 10px 5px;
+}
+#aimControls label {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  font: 700 16px var(--head);
+  text-transform: uppercase;
+  flex: 1;
+}
+#aimControls output {
+  color: var(--gold);
+  font: 500 13px var(--mono);
+  min-width: 36px;
+}
+#aimControls input {
+  width: 0;
+  flex: 1;
+  cursor: pointer;
+  margin: 0;
+  height: 34px;
+  accent-color: var(--gold);
+  touch-action: none;
+}
+#sheet h2 {
+  padding: 22px 24px 0;
+  margin: 0;
+}
+#sheet p {
+  padding: 0 24px;
+}
+@media (max-width: 900px) {
+  .arcade #lobby:has(#strategy) {
+    width: 36vw;
+  }
+  .arcade #lobby :is(#strategy, #action) svg:last-child {
+    display: none;
+  }
+  #deck {
+    width: 80vw;
+  }
+  #lens {
+    right: 6px;
+  }
+  #rack button {
+    font-size: 13px;
+  }
+}
+@media (max-width: 739px) and (orientation: portrait) {
+  .arcade #lobby:has(#strategy) {
+    width: min(86vw, 368px);
+    margin-bottom: 7vh;
+  }
+  .arcade #lobby :is(#strategy, #action) {
+    font-size: 21px;
+  }
+  #teams {
+    width: 98vw;
+    grid-template-columns: 1fr 57px 1fr;
+    gap: 3px;
+    top: 8px;
+    padding: 4px;
+  }
+  #watch b {
+    font-size: 26px;
+  }
+  #watch span {
+    font-size: 10px;
+    letter-spacing: 0;
+  }
+  .squad > div {
+    gap: 2px;
+  }
+  .squad button {
+    min-width: 0;
+    font-size: 12px;
+    padding: 2px 0;
+  }
+  .squad small {
+    font-size: 10px;
+  }
+  .squad span {
+    font-size: 11px;
+  }
+  #deck {
+    width: 99vw;
+    bottom: max(6px, env(safe-area-inset-bottom));
+  }
+  #lens {
+    right: 6px;
+    bottom: calc(172px + env(safe-area-inset-bottom));
+    display: flex;
+  }
+  #options {
+    left: 6px;
+    top: auto;
+    bottom: calc(172px + env(safe-area-inset-bottom));
+  }
+  #rack,
+  #slots {
+    gap: 2px;
+  }
+  #rack button {
+    min-width: 0;
+    font-size: 11px;
+    height: 60px;
+    padding: 1px;
+  }
+  #slots span {
+    font-size: 10px;
+    right: 1px;
+    top: 0;
+    background: #071219;
+    color: var(--paper);
+  }
+  #rack #shoot {
+    font-size: 17px;
+  }
+  #info {
+    top: 84px;
+    font-size: 11px;
+  }
+  #hint {
+    font-size: 14px;
+    padding: 4px;
+  }
+  #panelA {
+    padding: 3px;
+  }
+  #aimControls {
+    gap: 12px;
+    padding: 0 4px 2px;
+  }
+  #aimControls label {
+    font-size: 13px;
+    gap: 3px;
+  }
+  #aimControls output {
+    font-size: 11px;
+    min-width: 28px;
+  }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  .arcade #lobby:has(#strategy) {
+    width: max(36vw, 248px);
+  }
+  #teams {
+    top: 4px;
+    width: 75vw;
+    grid-template-columns: 1fr 76px 1fr;
+    padding: 3px;
+  }
+  .squad small {
+    display: none;
+  }
+  #info {
+    top: 58px;
+    font-size: 10px;
+    padding: 2px 6px;
+  }
+  #watch b {
+    font-size: 22px;
+  }
+  #options {
+    top: 4px;
+    left: 7px;
+  }
+  #lens {
+    bottom: 8px;
+    right: 6px;
+  }
+  #deck {
+    bottom: 4px;
+    width: min(78vw, 525px);
+  }
+  #panelA {
+    padding: 3px;
+  }
+  #rack button {
+    height: 44px;
+    font-size: 12px;
+  }
+  #slots img {
+    height: 23px;
+  }
+  #slots.open {
+    max-height: calc(100dvh - 152px);
+    bottom: calc(100% + 33px);
+  }
+  #aimControls {
+    padding: 0 5px;
+  }
+  #aimControls input {
+    height: 30px;
+  }
+  #hint {
+    font-size: 13px;
+    padding: 2px 6px;
+    min-height: 15px;
+  }
+}
+
+#rack #shoot {
+  font: 700 clamp(14px, 1.55vw, 21px) var(--head);
+  touch-action: none;
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+#rack #shoot.charging {
+  background: linear-gradient(to top, #ffcf74 var(--charge), #172d37 var(--charge));
+  color: white;
+  text-shadow:
+    0 1px 3px #000,
+    0 -1px 3px #000;
+}
+#rack:has(.open) #kit {
+  grid-column: 2/4;
+}
+#arena {
+  position: absolute;
+  inset: 0;
+}
+
+#teams .squad button.readout {
+  background: none;
+  border-color: transparent;
+  opacity: 1;
+}
+#slots.open {
+  background: #0b1c25;
+}
+#rack #shoot {
+  line-height: 1.04;
+}
+@media (max-width: 739px) {
+  #rack #shoot {
+    font-size: 13px;
+  }
+}

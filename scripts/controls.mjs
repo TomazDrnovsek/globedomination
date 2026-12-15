@@ -22,7 +22,7 @@ try {
       if (m.text().includes('fps')) console.log(width, m.text())
     })
     p.on('pageerror', (e) => errors.push(String(e)))
-    await p.goto((process.env.URL_GAME || 'http://127.0.0.1:8787/') + '?perf')
+    await p.goto((process.env.URL_GAME || 'http://127.0.0.1:8787/') + '?mode=strategy&perf')
     await p.waitForSelector('#menu')
     await p.evaluate(() => navigator.serviceWorker.ready.then(() => true))
     await p.waitForFunction(() => !!navigator.serviceWorker.controller)

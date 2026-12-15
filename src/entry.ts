@@ -1,0 +1,12 @@
+import './ui/theme.css'
+const mode = new URLSearchParams(location.search).get('mode')
+if (mode === 'strategy') void import('./main')
+else
+  void import('./action/start')
+    .then(({ start }) => start(mode === 'action'))
+    .catch((e) => {
+      console.error(e)
+      document.getElementById('loading')!.textContent = 'Unable to load globe · check WebGL and reload'
+    })
+if (mode !== 'strategy' && import.meta.env.PROD && 'serviceWorker' in navigator)
+  void navigator.serviceWorker.register('/offline.js', { updateViaCache: 'none' }).catch(() => {})

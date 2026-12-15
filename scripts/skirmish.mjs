@@ -23,7 +23,7 @@ try {
     })
     p.setDefaultTimeout(7500)
     await p.addInitScript((n) => localStorage.setItem('front', String(n)), front)
-    await p.goto((process.env.URL_GAME || 'http://127.0.0.1:8787/') + '?perf')
+    await p.goto((process.env.URL_GAME || 'http://127.0.0.1:8787/') + '?mode=strategy&perf')
     await p.click('#learn')
     await p.getByText('Try Barrage').click()
     await p.waitForSelector('#fieldHeader')
