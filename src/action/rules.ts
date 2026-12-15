@@ -30,6 +30,7 @@ export type Command = {
   kind: 'hop' | 'fire' | 'pass' | 'card'
   card?: number
   ferry?: boolean
+  airlift?: boolean
   at?: V
   tool?: number
   loft?: number
@@ -43,6 +44,7 @@ export type Play = {
   unit: number
   tool: number
   ferry?: boolean
+  airlift?: boolean
   march?: March
   flight?: Flight
   exit?: V
@@ -79,6 +81,7 @@ export type Match = {
   spent: number
   moved: number
   boats: number[]
+  airlifts: number[]
   ammo: number[][]
   result: number
   last?: Play
@@ -268,6 +271,9 @@ export const tools = [
 export const TURN = 45000,
   HOP = 0.72
 export const FERRY_RANGE = 1.65
+// A cap of 90 degrees from departure covers half of a spherical world.
+export const AIR_RANGE = Math.PI / 2
+export const DROP_MS = 3650
 export const unlocked = (turn: number) => Math.min(20, 10 + 2 * Math.floor(turn / 2))
 export const role = ['Scout', 'Mechanic', 'Heavy']
 export const hopRange = (i: number) => (i % 3 === 0 ? 0.9 : HOP)
@@ -457,6 +463,7 @@ export function match(seed: number, now: number): Match {
     spent: 0,
     moved: -1,
     boats: [1, 1],
+    airlifts: [1, 1],
     ammo: [0, 1].map(() => tools.map((_, i) => (i < 4 ? -1 : i < 12 ? 2 : 1))),
     result: -2,
   }
@@ -500,6 +507,23 @@ export function boatReady(m: Match) {
 function unavailable(m: Match, i: number) {
   if (!m.crew[i]?.hp || side(i) !== m.turn % 2) return 'Choose your squad'
   if (m.moved !== -1 && i !== m.moved) return 'Finish with the squad that moved'
+}
+// Overflight ignores route obstacles. Only the drop zone interacts with
+// terrain, pickups and traps. The descent spends time on the active clock.
+export function planAirlift(m: Match, p: V, i: number): March | string {
+  const reason = unavailable(m, i)
+  if (reason) return reason
+  const from = m.crew[i].at
+  const length = angle(from, p)
+  if (!m.airlifts[m.turn % 2]) return 'Airlift used'
+  if (m.spent >= moveRange(m, i)) return 'Movement spent'
+  if ((m.crew[i].ice ?? 0) > m.turn) return 'Frozen · fire from here'
+  if (flooded(from, m.sea)) return 'Boats stay on water'
+  if (length < 0.001) return 'Choose a destination'
+  if (length > AIR_RANGE) return 'Outside airlift range'
+  if (!dry(p, m.sea) || pitAt(m, p)) return 'Airlift needs solid land'
+  if (m.crew.some((u, j) => i !== j && u.hp && dot(u.at, p) > 0.997)) return 'Space occupied'
+  return { path: [from, p], length, times: [0, DROP_MS], ms: DROP_MS, bridge: false }
 }
 export function planWalk(m: Match, p: V, i: number, ferry = false, directOnly = false): March | string {
   const reason = unavailable(m, i)
@@ -769,6 +793,11 @@ export function apply(m: Match, team: number, c: Command, now: number) {
   if (!Number.isInteger(i)) return false
   const from = m.crew[i]?.at
   if (!from || !m.crew[i].hp || side(i) !== team) return false
+  if (
+    c.airlift !== undefined &&
+    (c.kind !== 'hop' || typeof c.airlift !== 'boolean' || (c.airlift && c.ferry))
+  )
+    return false
   if (c.kind === 'card') return now < m.until && Number.isInteger(c.card) && redeem(m, i, c.card!)
   const initial = m.crew.map((g) => ({ ...g }))
   const tool = c.kind === 'hop' ? -1 : c.tool
@@ -799,7 +828,7 @@ export function apply(m: Match, team: number, c: Command, now: number) {
     } else return false
     if (c.ferry !== undefined && (typeof c.ferry !== 'boolean' || c.kind !== 'hop')) return false
     if (c.kind === 'hop') {
-      const plan = planWalk(m, to, i, c.ferry)
+      const plan = c.airlift ? planAirlift(m, to, i) : planWalk(m, to, i, c.ferry)
       if (typeof plan === 'string' || now + plan.ms > m.until) return false
       march = plan
     } else if (check(m, to, i, tool, loft)) return false
@@ -822,7 +851,11 @@ export function apply(m: Match, team: number, c: Command, now: number) {
     const u = m.crew[i]
     u.at = play.to
     m.moved = i
-    if (c.ferry) {
+    if (c.airlift) {
+      m.airlifts[team]--
+      play.airlift = true
+      m.spent = moveRange(m, i)
+    } else if (c.ferry) {
       m.boats[team]--
       play.ferry = true
       m.spent = moveRange(m, i)
@@ -839,7 +872,8 @@ export function apply(m: Match, team: number, c: Command, now: number) {
       return false
     })
     earn(m, play, initial, flooded(from, m.sea))
-    const trapped = m.traps.find((t) => march.path.some((p) => angle(t, p) < 0.215))
+    const contacts = c.airlift ? [to] : march.path
+    const trapped = m.traps.find((t) => contacts.some((p) => angle(t, p) < 0.215))
     if (!trapped) return true
     m.traps = m.traps.filter((t) => t !== trapped)
     play.bonus = 'Trap! Turn lost'
@@ -914,6 +948,13 @@ export function robot(m: Match): Command {
       for (let step = Math.min(d - 0.27, 1.58); step > 0.2; step -= 0.08) {
         const at = towards(from, dest, step)
         if (!check(m, at, unit, -1, 45, true)) return { ...order, kind: 'hop', at, ferry: true }
+      }
+    }
+    if (m.airlifts[m.turn % 2] && m.until - m.begins > DROP_MS + 2000) {
+      for (let step = Math.min(d - 0.46, AIR_RANGE - 0.01); step > 0.3; step -= 0.1) {
+        const at = towards(from, dest, step)
+        if (typeof planAirlift(m, at, unit) !== 'string')
+          return { ...order, kind: 'hop', at, airlift: true }
       }
     }
   }

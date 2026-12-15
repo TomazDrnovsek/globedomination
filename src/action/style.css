@@ -6,38 +6,6 @@
   color: #ffda82;
   font-size: clamp(60px, 16vh, 132px);
 }
-.arcade #lobby:has(#strategy) {
-  grid-template-columns: 1fr 1fr;
-  width: min(34vw, 55vh);
-  gap: 8px;
-}
-.arcade #lobby :is(#strategy, #action) {
-  min-height: clamp(64px, 9vh, 94px);
-  gap: 8%;
-  font-size: clamp(18px, 2vw, 32px);
-}
-@media (max-width: 900px) {
-  .arcade #lobby:has(#strategy) {
-    width: 36vw;
-  }
-  .arcade #lobby :is(#strategy, #action) svg:last-child {
-    display: none;
-  }
-}
-@media (max-width: 739px) and (orientation: portrait) {
-  .arcade #lobby:has(#strategy) {
-    width: min(86vw, 368px);
-    margin-bottom: 7vh;
-  }
-  .arcade #lobby :is(#strategy, #action) {
-    font-size: 21px;
-  }
-}
-@media (max-height: 540px) and (orientation: landscape) {
-  .arcade #lobby:has(#strategy) {
-    width: max(36vw, 248px);
-  }
-}
 #arcade,
 #arena {
   position: absolute;
@@ -1678,7 +1646,7 @@
   cursor: zoom-in;
 }
 
-#travel #boat {
+#travel :is(#boat, #airlift) {
   margin-left: 6px;
   border: 1px solid #68d7e3;
   border-radius: 5px;
@@ -1690,23 +1658,23 @@
   color: #ecffff;
   padding: 0 12px;
 }
-#travel #boat:disabled {
+#travel :is(#boat, #airlift):disabled {
   border-color: #537586;
   color: #bad2d9;
   background: #152f3a;
   opacity: 1;
   box-shadow: none;
 }
-#travel #boat:enabled:hover {
+#travel :is(#boat, #airlift):enabled:hover {
   filter: brightness(1.25);
 }
-#travel #boat.chosen {
+#travel :is(#boat, #airlift).chosen {
   color: #b4ffdc;
   background: linear-gradient(#20765c, #124331);
   border-color: #60f4aa;
 }
 @media (max-width: 899px), (max-height: 680px) {
-  #travel #boat {
+  #travel :is(#boat, #airlift) {
     padding: 0 7px;
   }
 }
@@ -2146,5 +2114,73 @@
   #compass {
     left: calc(100% - 76px);
     width: 168px;
+  }
+}
+
+.arcade:has(#arena.dropping) #map:not(:active) {
+  cursor:
+    url('./airlift.svg') 2 2,
+    crosshair;
+}
+.arcade:has(#arena.dropping) #map.noDrop:not(:active) {
+  cursor: not-allowed;
+}
+#travel {
+  flex-shrink: 0;
+}
+#travel #airlift {
+  margin-left: 0;
+}
+@media (max-width: 1150px) {
+  #travel {
+    gap: 4px;
+  }
+  #travel #steps {
+    width: 6vw;
+  }
+  #travel :is(#boat, #airlift) {
+    padding: 0 6px;
+    margin: 0;
+  }
+}
+@media (max-width: 739px) {
+  #travel {
+    gap: 3px;
+  }
+  #travel > svg {
+    display: none;
+  }
+  #travel #steps {
+    min-width: 16px;
+    max-width: 9vw;
+  }
+  #travel :is(#boat, #airlift) {
+    padding: 0 4px;
+    gap: 2px;
+    font-size: 12px;
+  }
+  #travel button svg {
+    width: 16px;
+  }
+}
+@media (max-width: 690px) and (orientation: landscape) {
+  #travel #steps {
+    display: none;
+  }
+  #commandLine:has(#travel:not([hidden])) #hint {
+    font-size: 11px;
+    max-width: 35vw;
+  }
+}
+
+/* Keep the southern landing area clear on a short landscape phone. */
+@media (max-height: 539px) and (orientation: landscape) {
+  #arena:is(.dropping, .descending) #triggerMount {
+    display: none;
+  }
+}
+@media (max-height: 375px) and (orientation: landscape) {
+  #arena:is(.dropping, .descending) #rack {
+    display: none;
   }
 }

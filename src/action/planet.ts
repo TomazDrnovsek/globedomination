@@ -19,6 +19,7 @@ import { ll, unit } from '../render/geo'
 import { squadLabel } from './labels'
 import { Field, type Aim } from './field'
 import { ActionEffects } from './effects'
+import { Parachute } from './parachute'
 import { Landing } from './landing'
 import { continent } from './land'
 import { random } from '../sim/bot'
@@ -95,6 +96,24 @@ export class Planet extends World {
   private crossing?: March
   private weather: Weather
   private landing: Landing
+  private chute = new Parachute(this.scene)
+  private bank = 0
+
+  // Tip the orthographic view about the landing site. The frustum shift
+  // holds the ground marker in frame while the canopy descends from above.
+  override cameraUpdate() {
+    super.cameraUpdate()
+    if (!this.bank) return
+    const c = this.camera
+    c.rotateX(this.bank)
+    c.position.set(0, 0, 4).applyQuaternion(c.quaternion)
+    const offset = Math.sin(this.bank) * (0.995 + Math.min((this.h * 0.105) / this.r, 0.16))
+    this.cy += this.r * offset
+    c.top += offset
+    c.bottom += offset
+    c.updateProjectionMatrix()
+    c.updateMatrixWorld()
+  }
   private actionFx = new ActionEffects(this.scene, this.fx)
   private pulse = this.ring.bind(this)
   private clearing = { value: Array.from({ length: 6 }, () => new T.Vector4()) }
@@ -533,12 +552,17 @@ export class Planet extends World {
     bearing: number,
     previous?: Match,
     aim?: Aim,
-    ferry = false,
+    transport?: 'boat' | 'airlift',
   ) {
     this.actionFx.reset()
     this.plume.hide()
     this.bridge.visible = false
-    this.landing.update(m, selected, now, ferry)
+    this.chute.hide()
+    if (this.bank) {
+      this.bank = 0
+      this.layout()
+    }
+    this.landing.update(m, selected, now, !!transport, transport === 'airlift')
     this.models.charge.value = 0
     this.models.activeSide.value = -1
     for (const c of this.clearing.value) c.setScalar(0)
@@ -591,7 +615,15 @@ export class Planet extends World {
           )
       }
     }
-    const step = play?.march && age < end ? positionAt(play.march, age * 1000) : undefined
+    const parachuting = play?.kind === 'hop' && play.airlift && age < end
+    const fall = parachuting ? clamp(age / end, 0, 1) : 0
+    if (parachuting && !reduce) {
+      this.bank =
+        0.99 * T.MathUtils.smoothstep(fall, 0.08, 0.28) * (1 - T.MathUtils.smoothstep(fall, 0.84, 1))
+      this.centerOn(play.to, 1.2 + 1.17 * this.bank)
+    }
+    const step =
+      play?.march && !parachuting && age < end ? positionAt(play.march, age * 1000) : undefined
     if (step && play?.march?.bridge) {
       if (this.crossing !== play.march) {
         this.crossing = play.march
@@ -599,7 +631,7 @@ export class Planet extends World {
       }
       this.bridge.visible = true
     }
-    if (play?.kind === 'hop' && age < end && this.zoom > 1.5 && !reduce) {
+    if (!parachuting && play?.kind === 'hop' && age < end && this.zoom > 1.5 && !reduce) {
       this.centerOn(
         step?.p ?? towards(play.from, play.to, angle(play.from, play.to) * clamp(age / end, 0, 1)),
       )
@@ -616,7 +648,7 @@ export class Planet extends World {
       for (const { p, id } of cargoes) {
         const obj = this.objects[id],
           v = vec(p)
-        if (!obj || v.dot(c.position) < 0 || (id < 6 && (ferry || (flying && boom < 0)))) continue
+        if (!obj || v.dot(c.position) < 0 || (id < 6 && (transport || (flying && boom < 0)))) continue
         obj.visible = true
         const size = id < 6 ? clamp(43 / this.r, 0.017, 0.153) : clamp(23 / this.r, 0.014, 0.078)
         const pulse = reduce ? 0 : Math.sin(this.clock * 3 + id)
@@ -659,12 +691,19 @@ export class Planet extends World {
         let p = g.at,
           rise = 0,
           walking = false
-        if (play?.kind === 'hop' && play.unit === i && age < end) {
+        const dropping = parachuting && play.unit === i
+        if (dropping) {
+          p = play.to
+          if (!reduce) {
+            const glide = clamp((fall - 0.29) / 0.61, 0, 1)
+            rise = 0.175 * (1 - glide) + 0.13 * (1 - T.MathUtils.smoothstep(fall, 0.16, 0.29))
+          }
+        } else if (play?.kind === 'hop' && play.unit === i && age < end) {
           walking = true
           p = step?.p ?? towards(play.from, play.to, angle(play.from, play.to) * clamp(age / end, 0, 1))
           if (i === selected) this.route(p, play.to, play.march, step?.index)
           if (play.march?.bridge) rise = arch(clamp(age / end, 0, 1))
-        } else if (previous && play?.damage[i] && boom >= 0 && boom < 0.67) {
+        } else if (previous && play?.damage[i] && !play.airlift && boom >= 0 && boom < 0.67) {
           const f = 1 - (1 - boom / 0.67) ** 2,
             a = previous.crew[i].at
           p = towards(a, g.at, angle(a, g.at) * f)
@@ -687,6 +726,23 @@ export class Planet extends World {
                 ? 195
                 : 165
         const yaw = Math.PI - (facing * Math.PI) / 180
+        if (dropping) {
+          const level = 1 + (this.surface.elevation(v) - 1) * this.earth.uniforms.relief.value
+          this.chute.deploy(v, level + rise, s, yaw, side(i), fall, reduce)
+          if (fall < 0.39 && !reduce) {
+            const plane = vec(towards(p, play.from, (0.185 - fall) * 3.9))
+            this.models.put(
+              'plane',
+              side(i),
+              plane,
+              1.34,
+              0.13,
+              Math.PI - (bearingTo(play.from, play.to) * Math.PI) / 180,
+              0,
+            )
+          }
+          this.ring(p, s * 1.14, '#97ffc6', 2)
+        }
         if (afloat)
           this.models.put(
             'ship',
@@ -710,9 +766,11 @@ export class Planet extends World {
               k++
             )
               foot.lerp(v, 0.48).normalize()
-            const z = crossing
-              ? this.surface.elevation(v)
-              : 1 + (this.surface.elevation(foot) - 1) * this.earth.uniforms.relief.value
+            const z = dropping
+              ? 1 + (this.surface.elevation(v) - 1) * this.earth.uniforms.relief.value
+              : crossing
+                ? this.surface.elevation(v)
+                : 1 + (this.surface.elevation(foot) - 1) * this.earth.uniforms.relief.value
             this.models.put(
               rank,
               side(i),
@@ -731,9 +789,11 @@ export class Planet extends World {
             k++
           )
             axle.lerp(v, 0.48).normalize()
-          const floor = crossing
-            ? this.surface.elevation(v)
-            : 1 + (this.surface.elevation(axle) - 1) * this.earth.uniforms.relief.value
+          const floor = dropping
+            ? 1 + (this.surface.elevation(v) - 1) * this.earth.uniforms.relief.value
+            : crossing
+              ? this.surface.elevation(v)
+              : 1 + (this.surface.elevation(axle) - 1) * this.earth.uniforms.relief.value
           this.models.vehicle(i, axle, floor + rise + 0.001, s * 0.63, yaw, walking)
         }
         this.fx.stamp(v, s * 1.1, ground - 0.003, side(i) ? 0x96281d : 0x225d72)
@@ -743,7 +803,7 @@ export class Planet extends World {
           i === selected ? 0xffbe47 : side(i) ? 0xff4430 : 0x55ccff,
           0.65,
         )
-        if (flying && boom < 0) continue
+        if (dropping || (flying && boom < 0)) continue
         this.ring(
           p,
           s * 1.01,
@@ -751,6 +811,8 @@ export class Planet extends World {
           i === selected ? 3 : 1.5,
         )
         const compact = this.mobile || this.h < 540
+        // Keep the drop zone visible on small screens. Team rings stay on the ground.
+        if (compact && (transport === 'airlift' || parachuting)) continue
         // Avoid drawing clipped or detached tags when a squad is off screen.
         if (a.x < 0 || a.x > this.w || a.y < 0 || a.y > this.h) continue
         const half = compact ? 38 : 49
@@ -763,10 +825,16 @@ export class Planet extends World {
           [0, gap],
           [run, 0],
           [-run, 0],
+          [run, -gap],
+          [-run, -gap],
+          [run, gap],
+          [-run, gap],
           [0, -gap - 30],
           [0, gap + 30],
+          [run + half, 0],
+          [-run - half, 0],
         ]
-        const [dx, dy] = offsets.find(([dx, dy]) => {
+        const offset = offsets.find(([dx, dy]) => {
           const x = a.x + dx,
             y = a.y + dy
           if (
@@ -788,7 +856,11 @@ export class Planet extends World {
                 Math.abs(y - q.y) < 32,
             )
           )
-        }) ?? [0, gap]
+        })
+        // A tight landing near another squad can exhaust the label positions.
+        // Keep the team ring rather than drawing a tag over the selected unit.
+        if (!offset && compact && i !== selected) continue
+        const [dx, dy] = offset ?? [0, gap]
         const x = clamp(a.x + dx, half, this.w - half),
           y = a.y + dy
         const len = Math.hypot(x - a.x, y - a.y)

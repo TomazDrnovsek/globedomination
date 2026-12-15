@@ -1,6 +1,9 @@
 import { chromium } from 'playwright'
 import { tsImport } from 'tsx/esm/api'
-const { check, shot, reach, angle } = await tsImport('../src/action/rules.ts', import.meta.url)
+const { check, shot, reach, angle, planAirlift } = await tsImport(
+  '../src/action/rules.ts',
+  import.meta.url,
+)
 import assert from 'node:assert/strict'
 const browser = await chromium.launch({
   executablePath: process.env.CHROME,
@@ -25,8 +28,8 @@ async function join(width, height) {
   )
   await page.goto(process.env.URL_GAME || 'http://127.0.0.1:8787/')
   await page.waitForSelector('#action')
-  assert.equal(await page.textContent('#action'), 'Action')
-  assert.equal(await page.textContent('#strategy'), 'Strategy')
+  assert.equal(await page.innerText('#action b'), 'ACTION')
+  assert.equal(await page.innerText('#strategy b'), 'STRATEGY')
   await page.waitForTimeout(2240)
   await page.screenshot({ path: '/tmp/modes-' + width + '.png' })
   await page.click('#action')
@@ -195,6 +198,52 @@ async function crossing(a, b) {
   }
   throw Error('No accessible crossing for this fixture')
 }
+async function airlift(a, b) {
+  const m = a.last().m
+  const p = a.page
+  assert.deepEqual(m.airlifts, [1, 1])
+  const from = m.crew[0].at
+  for (let d = 0.62; d < 1.25; d += 0.07) {
+    for (let k = 0; k < 360; k += 15) {
+      const at = shot(from, 0, k, 45, d / reach(0))
+      if (typeof planAirlift(m, at, 0) === 'string') continue
+      if (
+        [0, 90, 180, 270].some(
+          (h) => typeof planAirlift(m, shot(at, 0, h, 45, 0.04 / reach(0)), 0) === 'string',
+        )
+      )
+        continue
+      await p.click('#soldier0')
+      await p.click('#airlift')
+      await p.waitForSelector('#arena.dropping')
+      await p.waitForTimeout(1550)
+      const r = 510 * 0.47 * 1.02 * Math.sin(d)
+      await p.mouse.click(
+        640 + Math.sin((k * Math.PI) / 180) * r,
+        366 - Math.cos((k * Math.PI) / 180) * r,
+      )
+      await Promise.all(
+        [p, b.page].map((page) =>
+          page.waitForFunction(() => /parachuting/i.test(document.querySelector('#info').textContent)),
+        ),
+      )
+      assert(a.last().m.last.airlift)
+      assert(angle(a.last().m.last.to, at) < 0.04)
+      assert.deepEqual(a.last().m.airlifts, [0, 1])
+      assert.deepEqual(a.last().m, b.last().m)
+      await ready(p)
+      assert.equal(a.last().m.turn, 0)
+      assert(await p.isDisabled('#airlift'))
+      await b.page.reload()
+      await b.page.waitForSelector('#arena:visible')
+      assert.deepEqual(a.last().m, b.last().m)
+      assert.match(await b.page.innerText('#airLabel'), /×1/)
+      console.log('Both players saw the same parachute drop, team charges and landing after reconnect')
+      return
+    }
+  }
+  throw Error('No safe drop zone in rematch')
+}
 try {
   const a = await join(1280, 800),
     A = a.page
@@ -294,6 +343,7 @@ try {
     assert.equal(a.last().m.turn, 0)
     assert.equal(b.last().id, 2)
     console.log('Full round clock, sudden death and two-seat rematch OK')
+    await airlift(a, b)
   }
   await A.click('#options')
   await A.getByText('Leave match', { exact: true }).click()

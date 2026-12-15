@@ -12,7 +12,11 @@ Choose **Action** at the shared opening screen. Play against a bot, share one de
 
 Each turn lasts 45 seconds. Each side acts once per round. Time running out passes the turn. After 20 turns, each further turn costs every survivor 10 HP. Healing ends at sudden death. Opening the menu pauses local play. Online clocks keep running.
 
-Each squad travels with its own vehicle. The buggy, carrier and tank share their squad’s health and movement. Scouts can walk farther, mechanics collect supplies from farther away and heavies resist displacement. Click a green medical kit to walk to it. Kits restore up to 22 HP and add one charge to an item. In round two, each team gets access to its first **Boat**. Select it beside the movement meter to switch to a boat cursor and highlight other landmasses in green. Click a green landing site. The preview accounts for time, occupied positions and crater rims. The game checks the exact route when you click. The crossing uses all remaining movement. The squad automatically disembarks and may still enter field view.
+Each squad travels with its own vehicle. The buggy, carrier and tank share their squad’s health and movement. Scouts can walk farther, mechanics collect supplies from farther away and heavies resist displacement. Click a green medical kit to walk to it. Kits restore up to 22 HP and add one charge to an item.
+
+**Airlift** is beside Boat in the movement controls. Each team starts with one flight per match. Choose a squad, press Airlift, then click or tap unoccupied green land within 90° of that squad. This covers half the globe, including your current landmass. You can fly over water and craters. Only the landing site can trigger a trap or collect a kit. Cancel with Escape or **Cancel drop** to keep the charge. A successful drop takes about four seconds of turn time and spends the remaining movement. You can still fire after landing unless a trap ends the turn. Frozen or flooded squads cannot fly.
+
+In round two, each team gets access to its first **Boat**. Select it beside the movement meter to switch to a boat cursor and highlight other landmasses in green. Click a green landing site. The preview accounts for time, occupied positions and crater rims. The game checks the exact route when you click. The crossing uses all remaining movement. The squad automatically disembarks and may still enter field view.
 
 ## First to claim
 

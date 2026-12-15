@@ -1,3 +1,4 @@
+import { chooser } from '../ui/modes'
 import { direction, steer, type Step } from './steering'
 import { rewards, cardsMarkup } from './cards'
 import { available, cardName, honors, stockFor } from './honors'
@@ -18,6 +19,7 @@ import {
   BookOpen,
   Footprints,
   Ship,
+  Plane,
   LocateFixed,
   Plus,
   Minus,
@@ -38,6 +40,8 @@ import { Planet } from './planet'
 import { Link } from './online'
 import {
   FERRY_RANGE,
+  planAirlift,
+  DROP_MS,
   TURN,
   delivery,
   boatReady,
@@ -108,7 +112,8 @@ ${cardsMarkup}
 <label>Heading <output id="heading"></output><input id="bearing" aria-label="Heading" type="range" min="0" max="359" value="90"/></label>
 <label>Angle <output id="degrees"></output><input id="loft" aria-label="Angle" type="range" min="5" max="89" value="45"/></label>
 </div>
-<div id="travel"><i data-i="moveA"></i><div id="walkInfo"></div><div id="steps"></div><button id="boat"><i data-i="ship"></i><span id="boatLabel"></span></button></div>
+<div id="travel"><i data-i="moveA"></i><div id="walkInfo"></div><div id="steps"></div><button id="boat"><i data-i="ship"></i><span id="boatLabel"></span></button>
+<button id="airlift" title="Drop onto green land within one hemisphere"><i data-i="plane"></i><span id="airLabel"></span></button></div>
 </div>
 <div id="rack">
 ${shortcuts}
@@ -131,7 +136,7 @@ export async function start(action: boolean) {
       line('solo', 'bot', 'Practice vs bot') +
       line('passplay', 'users', 'Pass &amp; play') +
       '<button class="text" id="guideA"><i data-i="book"></i>How to play</button>'
-    : line('strategy', 'map', 'Strategy') + line('action', 'aim', 'Action', true)
+    : ''
   el('modes').hidden = !action
   el('settings').hidden = true
   el('location').hidden = true
@@ -145,6 +150,7 @@ export async function start(action: boolean) {
     Book: BookOpen,
     MoveA: Footprints,
     Ship,
+    Plane,
     Center: LocateFixed,
     Plus,
     Minus,
@@ -171,10 +177,7 @@ export async function start(action: boolean) {
     if (document.fullscreenElement) void document.exitFullscreen()
     else void document.documentElement.requestFullscreen?.()
   }
-  if (!action) {
-    btn('strategy').onclick = () => location.assign('?mode=strategy')
-    btn('action').onclick = () => location.assign('?mode=action')
-  }
+  if (!action) chooser(el('lobby'))
   el('menu').hidden = false
   const world = new Planet(...(await Promise.all([makeEarth('action'), loadCanopy()])))
   el('loading').hidden = true
@@ -184,8 +187,8 @@ export async function start(action: boolean) {
   const dial = el('bearing') as HTMLInputElement,
     angleBar = el('loft') as HTMLInputElement
   const instructions =
-    'Each turn lasts 45 seconds. Earn up to one achievement per turn. Tap a card on the right to spend it, once per turn. Hurricanes bend shots and fog cuts visibility. After 16 shots and 20 turns the sea rises. Flooded squads sail on water only. Click land or use WASD to walk. Combine keys for diagonals, hold Q or E for a finer angle and Shift for small steps. Hills, mountains, forests, sand and snow take longer. Pick land past a crater to walk around it or bridge a blocked route. The first step commits that squad. One landing craft per team unlocks in round two for a crossing to another landmass. Pick equipment from the row or open Armory, then press Fire to open the sights. Drag, use WASD or the arrows to turn and tilt. Hold the red button, the mouse on the field, or Space to charge. Release to fire. Map returns to movement. Overcharge a rocket for orbit. Two deep impacts open a tunnel. After 20 turns everyone loses 10 HP per turn.'
-  let ferry = false
+    'Each turn lasts 45 seconds. Earn up to one achievement per turn. Tap a card on the right to spend it, once per turn. Hurricanes bend shots and fog cuts visibility. After 16 shots and 20 turns the sea rises. Flooded squads sail on water only. Click land or use WASD to walk. Combine keys for diagonals, hold Q or E for a finer angle and Shift for small steps. Hills, mountains, forests, sand and snow take longer. Pick land past a crater to walk around it or bridge a blocked route. The first step commits that squad. Each team starts with one Airlift. Tap green land up to 90° away, including on the same continent. Landing spends your remaining movement. You can still fire. One landing craft per team unlocks in round two for a crossing to another landmass. Pick equipment from the row or open Armory, then press Fire to open the sights. Drag, use WASD or the arrows to turn and tilt. Hold the red button, the mouse on the field, or Space to charge. Release to fire. Map returns to movement. Overcharge a rocket for orbit. Two deep impacts open a tunnel. After 20 turns everyone loses 10 HP per turn.'
+  let transport: 'boat' | 'airlift' | undefined
   let loft = 45,
     bearing = 90,
     expanded = false,
@@ -284,7 +287,7 @@ export async function start(action: boolean) {
   let charging: { start: number; source: number | 'space'; turn: number } | undefined
   function lineUp(first = false) {
     tool = -1
-    ferry = false
+    transport = undefined
     loft = 32
     bearing = m.crew[unit].heading ?? 90
     if (!available(m, m.turn % 2, equipped) || !m.ammo[m.turn % 2][equipped]) equipped = 0
@@ -333,7 +336,7 @@ export async function start(action: boolean) {
       return
     }
     prizes.notify(m)
-    ferry = false
+    transport = undefined
     unit = a.unit
     if (a.kind !== 'hop') {
       tool = -1
@@ -349,6 +352,10 @@ export async function start(action: boolean) {
       if (a.pickup) world.collect(a)
       if (a.bonus) tell(a.bonus)
       if (a.ferry) world.centerOn(a.to, 1.15)
+      if (a.airlift) {
+        world.centerOn(a.to, 1.2)
+        sound('lift')
+      }
     }
   }
   let ready = false
@@ -433,7 +440,7 @@ export async function start(action: boolean) {
   const prizes = rewards((id) => {
     if (!can() || tool >= 0 || charging || expanded) return
     clearKeys()
-    ferry = false
+    transport = undefined
     issue({ kind: 'card', card: id, turn: m.turn, unit })
   })
   function pause() {
@@ -526,7 +533,7 @@ export async function start(action: boolean) {
     if (!can() || charging || (id >= 0 && (!available(m, m.turn % 2, id) || !m.ammo[m.turn % 2][id])))
       return
     clearKeys()
-    ferry = false
+    transport = undefined
     if (id === -1) world.centerOn(soldier(unit), Math.max(1.8, world.zoom))
     else equipped = id
     tool = id
@@ -541,7 +548,7 @@ export async function start(action: boolean) {
     if (tool >= 0) return select(i)
     equipped = i
     expanded = false
-    ferry = false
+    transport = undefined
     tell(tools[i].name + ' · ' + tools[i].desc)
     sound('tap')
   }
@@ -560,26 +567,33 @@ export async function start(action: boolean) {
   btn('kit').onclick = () => {
     if (!charging) {
       clearKeys()
+      transport = undefined
       expanded = !expanded
       noteEnd = 0
     }
   }
-  btn('boat').onclick = () => {
-    if (!can() || !boatReady(m) || tool >= 0) return
-    ferry = !ferry
-    expanded = false
-    clearKeys()
-    noteEnd = 0
-    world.centerOn(soldier(unit), ferry ? 1.05 : 1.75)
+  for (const id of ['boat', 'airlift'] as const) {
+    btn(id).onclick = () => {
+      if (!can() || tool >= 0) return
+      transport = transport === id ? undefined : id
+      expanded = false
+      clearKeys()
+      noteEnd = 0
+      world.centerOn(soldier(unit), transport === 'boat' ? 1.05 : transport ? 1.02 : 1.75)
+      sound('tap')
+    }
   }
-  const remaining = () => Math.max(0, (ferry ? FERRY_RANGE : moveRange(m, unit)) - m.spent)
+  const remaining = () =>
+    Math.max(0, (transport === 'boat' ? FERRY_RANGE : moveRange(m, unit)) - m.spent)
   function walk(at: V) {
-    const problem = planWalk(m, at, unit, ferry)
+    const ferry = transport === 'boat',
+      airlift = transport === 'airlift'
+    const problem = airlift ? planAirlift(m, at, unit) : planWalk(m, at, unit, ferry)
     if (typeof problem === 'string')
       return tell(remaining() <= 0.001 ? 'Movement spent · press Fire to open sights' : problem)
     noteEnd = 0
     if (clock() + problem.ms > m.until) return tell('Too far for the time left')
-    issue({ unit, turn: m.turn, kind: 'hop', at, ferry })
+    issue({ unit, turn: m.turn, kind: 'hop', at, ferry, airlift })
   }
   const trigger = btn('shoot')
   const power = () =>
@@ -662,7 +676,13 @@ export async function start(action: boolean) {
     map.classList.remove('tunnel')
   }
   function updateCursor() {
-    if (!hover || !arena.classList.contains('onFoot') || pointers.size) return
+    if (!hover || pointers.size) return
+    if (arena.classList.contains('dropping')) {
+      const p = world.pick(...hover)
+      map.classList.toggle('noDrop', !p || typeof planAirlift(m, p, unit) === 'string')
+      return
+    }
+    if (!arena.classList.contains('onFoot')) return
     const point = world.pickCrate(...hover) ?? world.pick(...hover)
     const hole = point && pitAt(m, point)
     map.classList.toggle('tunnel', !!hole?.through)
@@ -755,11 +775,11 @@ export async function start(action: boolean) {
       return
     }
     for (const i of m.crew.keys())
-      if (side(i) === m.turn % 2 && i !== unit && near(i, x, y)) return pick(i)
-    const p = (!ferry && world.pickCrate(x, y)) || world.pick(x, y)
+      if (!transport && side(i) === m.turn % 2 && i !== unit && near(i, x, y)) return pick(i)
+    const p = (!transport && world.pickCrate(x, y)) || world.pick(x, y)
     if (p) {
       const hole = pitAt(m, p)
-      if (hole?.through && !ferry) {
+      if (hole?.through && !transport) {
         world.centerOn(hole.at, Math.max(world.zoom, 2.1))
         tell('Tunnel view · Drag to rotate')
         return
@@ -799,7 +819,7 @@ export async function start(action: boolean) {
     noteEnd = 0
   }
   function stride(dt: number) {
-    if (!can() || expanded || ferry) return
+    if (!can() || expanded || transport) return
     if (!keys.size && !taps.length) return
     if (tool >= 0) {
       // A tap is one degree even if a frame falls between keydown and keyup.
@@ -855,14 +875,17 @@ export async function start(action: boolean) {
       if (charging) cancelCharge()
       else if (expanded) expanded = false
       else if (tool >= 0 && can()) select(-1)
-      else if (ferry) btn('boat').click()
+      else if (transport) btn(transport).click()
       else pause()
       return
     }
     const k = e.key.toLowerCase()
     const stepping = myTurn() && phase === String(m.turn) && m.moved === unit && m.last?.kind === 'hop'
     const walking =
-      tool < 0 && !expanded && !ferry && (can() || stepping || (myTurn() && online() && link.waiting))
+      tool < 0 &&
+      !expanded &&
+      !transport &&
+      (can() || stepping || (myTurn() && online() && link.waiting))
     if (walking && (k === 'shift' || k === 'q' || k === 'e')) {
       keys.add(k)
       const step = direction(keys)
@@ -1005,7 +1028,7 @@ export async function start(action: boolean) {
           : a.kind === 'hop'
             ? (a.bonus ??
               names[a.unit] +
-                (a.ferry ? ' crossing' : ' moving') +
+                (a.airlift ? ' parachuting' : a.ferry ? ' crossing' : ' moving') +
                 ' · ' +
                 Math.ceil((m.begins - now) / 1000) +
                 's')
@@ -1048,14 +1071,33 @@ export async function start(action: boolean) {
     )
     const viewer = mode === 'pass' ? who : online() ? link.seat : 0
     prizes.render(inventory, viewer, now, active, unit, mode === 'pass')
-    btn('boat').hidden = sailing
+    if (transport === 'airlift' && m.until - now < DROP_MS) {
+      transport = undefined
+      tell('Airlift needs 4 seconds')
+    }
+    const ferry = transport === 'boat',
+      airlift = transport === 'airlift'
+    btn('boat').hidden = btn('airlift').hidden = sailing
+    arena.classList.toggle('dropping', airlift && active && !expanded)
+    arena.classList.toggle('descending', anim && !!a?.airlift)
+    set('airLabel', airlift ? 'Cancel drop' : m.airlifts[viewer] ? 'Airlift ×1' : 'Airlift used')
+    btn('airlift').disabled =
+      !active ||
+      sailing ||
+      !m.airlifts[viewer] ||
+      m.until - now < DROP_MS ||
+      (m.crew[unit].ice ?? 0) > m.turn ||
+      !!charging ||
+      m.spent >= moveRange(m, unit)
+    btn('airlift').classList.toggle('chosen', airlift)
+    btn('airlift').setAttribute('aria-pressed', String(airlift))
     const moving = tool === -1
     el('lens').hidden = !moving
     el('travel').hidden = !moving
     arena.classList.toggle('field', !moving)
     arena.classList.toggle(
       'onFoot',
-      moving && active && !ferry && !sailing && !expanded && (m.crew[unit].ice ?? 0) <= m.turn,
+      moving && active && !transport && !sailing && !expanded && (m.crew[unit].ice ?? 0) <= m.turn,
     )
     arena.classList.toggle('sailing', moving && active && !expanded && (ferry || sailing))
     updateCursor()
@@ -1066,7 +1108,7 @@ export async function start(action: boolean) {
       '--remaining',
       Math.round((100 * remaining()) / moveRange(m, unit)) + '%',
     )
-    el('steps').hidden = ferry
+    el('steps').hidden = !!transport
     set(
       'boatLabel',
       m.turn < 2
@@ -1148,7 +1190,11 @@ export async function start(action: boolean) {
     if (moving)
       set(
         'walkInfo',
-        ferry ? 'Boarding' : Math.round((remaining() / moveRange(m, unit)) * 100) + '% move',
+        airlift
+          ? 'Drop zone'
+          : ferry
+            ? 'Boarding'
+            : Math.round((remaining() / moveRange(m, unit)) * 100) + '% move',
       )
     else {
       dial.disabled = angleBar.disabled = !active
@@ -1173,31 +1219,35 @@ export async function start(action: boolean) {
             : a?.kind === 'hop'
               ? sailing
                 ? 'Sailing · Water only'
-                : a.ferry
-                  ? 'Crossing by boat'
-                  : a.march?.bridge
-                    ? 'Deploying a temporary bridge'
-                    : a.march
-                      ? (a.march.length > angle(a.from, a.to) + 0.001 ? 'Detour · ' : 'Moving · ') +
-                        terrain(positionAt(a.march, now - a.at).p)
-                      : 'Moving to destination…'
+                : a.airlift
+                  ? 'Airlift · Parachute descent'
+                  : a.ferry
+                    ? 'Crossing by boat'
+                    : a.march?.bridge
+                      ? 'Deploying a temporary bridge'
+                      : a.march
+                        ? (a.march.length > angle(a.from, a.to) + 0.001 ? 'Detour · ' : 'Moving · ') +
+                          terrain(positionAt(a.march, now - a.at).p)
+                        : 'Moving to destination…'
               : 'Changing sides…'
           : !myTurn()
             ? 'Rival is plotting…'
             : expanded
               ? 'Choose a weapon · Two more unlock each round'
               : moving
-                ? ferry
-                  ? 'Boat · Green shows reachable land'
-                  : sailing
-                    ? touch.matches
-                      ? 'Tap water to sail'
-                      : 'Click water or use WASD to sail'
-                    : remaining() <= 0.001
-                      ? 'Movement spent · press Fire to open sights'
-                      : world.mobile || touch.matches
-                        ? 'Tap land to move · Fire opens sights'
-                        : 'Click or WASD · Q/E fine turn · Shift small steps'
+                ? airlift
+                  ? 'Airlift · Pick green land up to 90° away'
+                  : ferry
+                    ? 'Boat · Green shows reachable land'
+                    : sailing
+                      ? touch.matches
+                        ? 'Tap water to sail'
+                        : 'Click water or use WASD to sail'
+                      : remaining() <= 0.001
+                        ? 'Movement spent · press Fire to open sights'
+                        : world.mobile || touch.matches
+                          ? 'Tap land to move · Fire opens sights'
+                          : 'Click or WASD · Q/E fine turn · Shift small steps'
                 : charging
                   ? strength > 0.85 && (tool === 0 || tool === 19)
                     ? 'Overcharge · Orbit range unpredictable'
@@ -1214,7 +1264,7 @@ export async function start(action: boolean) {
     const active = can() || !!paused
     const aim =
       tool >= 0 && (active || (online() && link.waiting)) ? { tool, loft, power: power() } : undefined
-    world.draw(dt, m, clock(), unit, bearing, previous, aim, ferry && can() && !expanded)
+    world.draw(dt, m, clock(), unit, bearing, previous, aim, can() && !expanded ? transport : undefined)
     requestAnimationFrame(frame)
   }
   requestAnimationFrame(frame)

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { random } from '../sim/bot'
 import fragmentShader from './wordmark.frag?raw'
 
 // Original lettering, drawn on a 500 × 180 plate. The vacant O is a sphere
@@ -24,7 +25,7 @@ function lettering() {
     plate.addPath(new Path2D(caps[letter]), new DOMMatrix().translate(left[i], 122))
   })
   // Bake signed edge bands into a single small atlas. A single contour then
-  // defines the sharp letter edges at every display density.
+  // defines cut edges, the face, extrusion, bevel lights and molten seams.
   const canvas = document.createElement('canvas')
   canvas.width = 524 * 3
   canvas.height = 204 * 3
@@ -50,10 +51,31 @@ function lettering() {
   return tex
 }
 
+function grain() {
+  const rng = random(12944)
+  const pixels = new Uint8Array(256 * 256)
+  for (let i = 0; i < pixels.length; i++) pixels[i] = rng() * 256
+  const tex = new T.DataTexture(pixels, 256, 256, T.RedFormat)
+  tex.magFilter = T.LinearFilter
+  tex.minFilter = T.LinearMipmapLinearFilter
+  tex.generateMipmaps = true
+  tex.wrapS = tex.wrapT = T.RepeatWrapping
+  tex.needsUpdate = true
+  return tex
+}
+
+// Locations are in lettering units. The different gaps leave quiet time
+// between detonations without restarting the planet's rotation or flame flow.
+const beats = [
+  [2.15, 390, 35],
+  [8.52, 102, 102],
+  [15.2, 448, 120],
+  [21.8, 16, 29],
+]
 const screen = `
  uniform vec4 rect;
  uniform float time;
-
+ uniform vec3 blast;
  vec4 projectTitle(vec2 p){
    return vec4(rect.xy+rect.zw*p,0.,1.);
  }
@@ -65,22 +87,81 @@ const panel = `
    gl_Position=projectTitle(coord);
  }
 `
+// GPU streaks, with separate launch distributions for rising coals and
+// impact ejecta. Width tapers with age and the hot tip leads the darker tail.
+function sparks() {
+  const geometry = new T.InstancedBufferGeometry()
+  const quad = new T.PlaneGeometry(2, 2)
+  geometry.index = quad.index
+  geometry.setAttribute('position', quad.getAttribute('position'))
+  const seeds = new Float32Array(110 * 4),
+    rng = random(3443)
+  for (let i = 0; i < seeds.length; i++) seeds[i] = rng()
+  geometry.setAttribute('seed', new T.InstancedBufferAttribute(seeds, 4))
+  return geometry
+}
+const scatter = `
+ attribute vec4 seed;
+ varying vec2 point;
+ varying float power;
+ void main(){
+   vec2 pos,vel;
+   float life;
+   bool shell=gl_InstanceID>=32;
+   if(shell){
+     float age=max(0.,blast.z-.065*seed.z);
+     life=age/(.46+seed.w*1.17);
+     float a=seed.x*6.28318;
+     vec2 launch=vec2(cos(a),sin(a)-.34)*(55.+400.*seed.y*seed.y);
+     vel=launch*exp(-2.8*age)+vec2(18.,136.*age);
+     pos=blast.xy+launch*((1.-exp(-2.8*age))/2.8)+vec2(18.,68.*age)*age;
+     power=step(.001,age)*(1.-smoothstep(.06,1.,life));
+   }else{
+     life=fract(seed.y+time*(.39+seed.w*.46));
+     float drift=sin(9.*life+seed.z*32.);
+     pos=vec2(500.*seed.x,seed.z<.48?3.:105.)+vec2(life*(22.+39.*seed.w)+drift*4.,-life*(37.+50.*seed.z));
+     vel=vec2(18.+24.*drift,-70.);
+     power=sin(life*3.14159)*(.45+.55*drift*drift);
+   }
+   vec2 heading=normalize(vel+vec2(.0001));
+   point=position.xy;
+   pos+=heading*point.x*(1.55+length(vel)*.024)+vec2(heading.y,-heading.x)*point.y*(.65+seed.w*.83);
+   power*=smoothstep(-117.,-65.,pos.y)*(1.-smoothstep(171.,212.,pos.y));
+   gl_Position=projectTitle(pos);
+ }
+`
+const ember = `
+ varying vec2 point;
+ varying float power;
+ void main(){
+  float shape=max(0.,1.-abs(point.y))*(1.-smoothstep(.0,.92,abs(point.x-.18)));
+  gl_FragColor=vec4(vec3(1.,.36+.35*shape,.12)*power*shape*1.65,0.);
+ }
+`
+
 export class Wordmark {
   private heading = document.querySelector('h1')!
   private motion = matchMedia('(prefers-reduced-motion: reduce)')
   private elapsed = 0
   private rect = new T.Vector4()
-
+  private blast = new T.Vector3()
   private time = { value: 0 }
   private group = new T.Group()
   constructor(scene: T.Scene, grid: T.DataTexture) {
     const uniforms = {
       rect: { value: this.rect },
       time: this.time,
+      blast: { value: this.blast },
       coast: { value: grid },
       plate: { value: lettering() },
+      grain: { value: grain() },
     }
-    const draw = (geometry: T.BufferGeometry, vertexShader: string, fragmentShader: string) => {
+    const draw = (
+      geometry: T.BufferGeometry,
+      vertexShader: string,
+      fragmentShader: string,
+      add = false,
+    ) => {
       const mesh = new T.Mesh(
         geometry,
         new T.ShaderMaterial({
@@ -90,17 +171,18 @@ export class Wordmark {
           transparent: true,
           depthTest: false,
           depthWrite: false,
+          blending: add ? T.AdditiveBlending : T.NormalBlending,
           premultipliedAlpha: true,
           side: T.DoubleSide,
           forceSinglePass: true,
         }),
       )
       mesh.frustumCulled = false
-      mesh.renderOrder = 30
+      mesh.renderOrder = add ? 31 : 30
       this.group.add(mesh)
     }
     draw(new T.PlaneGeometry(), panel, fragmentShader)
-
+    draw(sparks(), scatter, ember, true)
     scene.add(this.group)
     const observer = new ResizeObserver(() => this.resize())
     observer.observe(document.querySelector('#menu')!)
@@ -119,7 +201,13 @@ export class Wordmark {
   }
   update(dt: number) {
     const still = this.motion.matches
+    this.group.children[1].visible = !still
     this.elapsed += dt
-    this.time.value = still ? 1 : this.elapsed
+    const t = (this.time.value = still ? 1 : this.elapsed)
+    const local = ((t + 0.85) % 28) - 0.85
+    let i = 0
+    while (i + 1 < beats.length && local > beats[i + 1][0] - 0.85) i++
+    const [when, x, y] = beats[i]
+    this.blast.set(x, y, still ? -2 : local - when)
   }
 }

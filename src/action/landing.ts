@@ -1,6 +1,18 @@
 import * as T from 'three'
 import { continent, fillLandings } from './land'
-import { angle, bearingTo, dot, FERRY_RANGE, reach, rim, shot, type Match, type V } from './rules'
+import {
+  angle,
+  bearingTo,
+  dot,
+  FERRY_RANGE,
+  AIR_RANGE,
+  DROP_MS,
+  reach,
+  rim,
+  shot,
+  type Match,
+  type V,
+} from './rules'
 
 const bins = 2048
 // Each bearing stops at the near edge of the first crater it crosses.
@@ -36,6 +48,7 @@ export class Landing {
   }
   private origin = { value: new T.Vector3() }
   private occupied = { value: Array.from({ length: 6 }, () => new T.Vector4()) }
+  private air = { value: false }
   private cutoff = { value: 2 }
   private current = new T.Vector3()
   private home = -1
@@ -46,10 +59,11 @@ export class Landing {
       boatFrom: this.origin,
       boatOccupied: this.occupied,
       boatMin: this.cutoff,
+      airDrop: this.air,
     })
     mat.fragmentShader =
       `uniform sampler2D boatLand,boatStop;
-uniform vec3 boatFrom; uniform vec4 boatOccupied[6]; uniform float boatMin;
+uniform vec3 boatFrom; uniform vec4 boatOccupied[6]; uniform float boatMin; uniform bool airDrop;
 ` +
       mat.fragmentShader.replace(
         'gl_FragColor=vec4(rgb,1.);',
@@ -58,8 +72,8 @@ uniform vec3 boatFrom; uniform vec4 boatOccupied[6]; uniform float boatMin;
       float d=dot(here,boatFrom);
       vec3 east=normalize(cross(vec3(0.,1.,0.),boatFrom));
       float az=atan(dot(here,east),dot(here,cross(boatFrom,east)));
-      float limit=max(boatMin,texture2D(boatStop,vec2(fract(az/6.2831853),.5)).r);
-      bool ok=d>limit && texture2D(boatLand,tc).r>.5;
+      float limit=airDrop ? boatMin : max(boatMin,texture2D(boatStop,vec2(fract(az/6.2831853),.5)).r);
+      bool ok=d>=limit && (airDrop ? d<.9999995 : texture2D(boatLand,tc).r>.5);
       for(int i=0;i<6;i++) if(dot(here,boatOccupied[i].xyz)>boatOccupied[i].w)ok=false;
       float edgeGlow=1.-smoothstep(0.,.016,d-limit);
       float stripe=.5+.5*sin(dot(here,vec3(73.,124.,68.)));
@@ -69,28 +83,40 @@ uniform vec3 boatFrom; uniform vec4 boatOccupied[6]; uniform float boatMin;
     gl_FragColor=vec4(rgb,1.);`,
       )
   }
-  update(m: Match, index: number, now: number, active: boolean) {
-    if (!active) {
+  update(m: Match, index: number, now: number, active: boolean, airlift = false) {
+    if (!active || (airlift && now + DROP_MS > m.until)) {
       this.cutoff.value = 2
       return
     }
     const from = m.crew[index].at
-    if (this.cutoff.value === 2 || !this.origin.value.equals(this.current.fromArray(from))) {
+    if (
+      this.air.value !== airlift ||
+      this.cutoff.value === 2 ||
+      !this.origin.value.equals(this.current.fromArray(from))
+    ) {
+      this.air.value = airlift
       const home = continent(from)
-      if (!this.land.value)
+      if (!airlift && !this.land.value)
         this.land.value = new T.DataTexture(new Uint8Array(4096 * 2048), 4096, 2048, T.RedFormat)
-      if (home !== this.home) {
+      if (this.land.value && !airlift && home !== this.home) {
         fillLandings(home, this.land.value.image.data as Uint8Array)
         this.land.value.needsUpdate = true
         this.home = home
       }
       this.origin.value.fromArray(from)
-      this.limits.value.image.data!.set(clearRoutes(from, m.holes))
-      this.limits.value.needsUpdate = true
+      if (!airlift) {
+        this.limits.value.image.data!.set(clearRoutes(from, m.holes))
+        this.limits.value.needsUpdate = true
+      }
       m.crew.forEach((g, i) =>
-        this.occupied.value[i].set(...g.at, i === index || !g.hp ? 2 : Math.max(0.997, dot(from, g.at))),
+        this.occupied.value[i].set(
+          ...g.at,
+          i === index || !g.hp ? 2 : airlift ? 0.997 : Math.max(0.997, dot(from, g.at)),
+        ),
       )
     }
-    this.cutoff.value = Math.cos(Math.max(0, Math.min(FERRY_RANGE - m.spent, (m.until - now) / 5200)))
+    this.cutoff.value = airlift
+      ? Math.cos(AIR_RANGE)
+      : Math.cos(Math.max(0, Math.min(FERRY_RANGE - m.spent, (m.until - now) / 5200)))
   }
 }

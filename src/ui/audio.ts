@@ -27,6 +27,7 @@ export function mute() {
 }
 
 type Cue =
+  | 'lift'
   | 'pop'
   | 'tick'
   | 'tap'
@@ -92,7 +93,13 @@ export function sound(name: Cue, pan = 0) {
     osc.start(t)
     osc.stop(t + d)
   }
-  if (name === 'pop') {
+  if (name === 'lift') {
+    // Prop wash followed by the fabric opening and a soft touchdown.
+    layer(0, 1.7, 620, 0.42, 0.32, 0.19)
+    layer(0.48, 1.4, 1950, 0.13, 0.23, 0.28)
+    layer(0.96, 0.27, 3500, 0.25, 0.006, 0.12)
+    layer(1.05, 2.4, 1150, 0.14, 0.13, 0.36)
+  } else if (name === 'pop') {
     thud(0, 0.22, 0.11)
     layer(0, 0.067, 5250, 0.26, 0.001)
     layer(0.009, 0.17, 825, 0.38)

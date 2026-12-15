@@ -6,7 +6,13 @@ function emit(s: WebSocket, data: unknown) {
   if (s.readyState === 1) s.send(JSON.stringify(data))
 }
 export class ActionRoom extends DurableObject {
-  private room = this.ctx.storage.kv.get<Round>('action')
+  private room = this.restoreRoom()
+  private restoreRoom() {
+    const room = this.ctx.storage.kv.get<Round>('action')
+    // Preserve matches saved by the previous room version.
+    if (room) room.m.airlifts ??= [1, 1]
+    return room
+  }
   async prepare(keys: string[]) {
     if (this.room) return
     this.room = {

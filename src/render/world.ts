@@ -16,6 +16,7 @@ const demo = [unit(-5, 38), unit(30, 53), unit(-66, 43), unit(16, 7), unit(-9, 1
 const fires = [unit(16, 43), unit(32, 36), unit(-71, 35), unit(26, 3), unit(-6, 32), unit(22, 54)]
 export const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
 export class World {
+  private choosing = document.documentElement.dataset.screen === 'choose'
   scene = new T.Scene()
   camera = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 9)
   renderer = new T.WebGLRenderer({
@@ -108,18 +109,26 @@ export class World {
   }
   layout() {
     const { w, h, playing, mobile } = this
+    if (this.choosing && !playing) {
+      const stacked = w <= h * 1.05
+      this.cx = w / 2
+      this.cy = h * (stacked ? 0.461 : 0.575)
+      this.r = (stacked ? Math.min(w * 0.406, h * 0.22) : Math.min(w * 0.228, h * 0.301)) * this.zoom
+      this.earth.uniforms.battle.value = 0
+      return
+    }
     this.cx = w * (playing || mobile ? 0.5 : 0.695)
     const compact = h < 540
-    this.cy = playing ? (h - (compact ? 65 : mobile ? 34 : 60)) / 2 : h * (mobile ? 0.459 : 0.495)
+    this.cy = playing ? (h - (compact ? 65 : mobile ? 34 : 60)) / 2 : h * (mobile ? 0.456 : 0.495)
     const base = playing
       ? Math.min(
           (w - (mobile ? 74 : 184)) / this.extent.x,
           (h - (compact ? 240 : mobile ? 422 : 375)) / this.extent.y,
         )
       : mobile
-        ? Math.min(w * 0.43, h * 0.18)
+        ? Math.max(58, Math.min(w * 0.43, h * 0.18, (h - 350) * 0.427))
         : Math.min(w * 0.274, h * 0.412)
-    this.r = Math.max(128, base) * this.zoom
+    this.r = (playing ? Math.max(128, base) : base) * this.zoom
     this.earth.uniforms.battle.value = playing ? 1 : 0
   }
   reset(playing: boolean) {
@@ -169,7 +178,7 @@ export class World {
     }
     c.strokeStyle = 'rgba(172,223,230,.048)'
     c.lineWidth = 0.8
-    for (let y = cy % 60; y < h; y += 60) {
+    for (let y = cy % 60; !this.choosing && y < h; y += 60) {
       c.beginPath()
       c.moveTo(0, y)
       c.lineTo(w, y)
@@ -196,6 +205,30 @@ export class World {
       c.save()
       c.translate(cx, cy)
       const R = this.r / this.zoom
+      // Dawn just behind the limb. Anchor both light and rays to the planet.
+      c.save()
+      c.translate(-R * 0.81, -R * 0.56)
+      const dawn = c.createRadialGradient(0, 0, 0, 0, 0, R * 0.82)
+      for (const [pos, color] of [
+        [0, '#fffada'],
+        [0.057, '#ffdea2fa'],
+        [0.18, '#ff99508c'],
+        [0.5, '#ff7c2d28'],
+        [1, '#ff914700'],
+      ] as const)
+        dawn.addColorStop(pos, color)
+      c.fillStyle = dawn
+      c.fillRect(-R, -R, 2 * R, 2 * R)
+      for (let j = 0; j < 20; j++) {
+        c.rotate(rnd() * 1.5)
+        c.fillStyle = 'rgba(255,217,153,.045)'
+        c.beginPath()
+        c.moveTo(0, 0)
+        c.lineTo(0.65 * R * rnd(), -1)
+        c.lineTo(0.5 * R * rnd(), 5)
+        c.fill()
+      }
+      c.restore()
       for (const r of [R * 1.068, R * 1.12, R * 1.38]) {
         c.strokeStyle = 'rgba(172,223,230,.13)'
         c.beginPath()
@@ -327,7 +360,8 @@ export class World {
         this.orbit(this.vx * dt, this.vy * dt)
         this.vx *= Math.exp(-dt * 5.3)
         this.vy *= Math.exp(-dt * 5.3)
-      } else if (!battle && !reduce && this.clock - this.lastInput > 6) this.lon += dt * 0.32
+      } else if (!battle && !reduce && this.clock - this.lastInput > 6)
+        this.lon += dt * (this.choosing ? 1.15 : 0.32)
     }
     this.shake = Math.max(0, this.shake - dt * 42)
     this.cameraUpdate()

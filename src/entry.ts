@@ -1,5 +1,8 @@
 import './ui/theme.css'
+import './ui/modes.css'
+import { identify } from './ui/modes'
 const mode = new URLSearchParams(location.search).get('mode')
+identify(mode)
 if (mode === 'strategy') void import('./main')
 else
   void import('./action/start')

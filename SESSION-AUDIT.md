@@ -2,6 +2,8 @@
 
 Reviewed the original brief, follow-up requests, commit history and playable local build on 15 December 2026. Later decisions take precedence. The two modes share one project on main. Strategy gameplay stays unchanged in this pass.
 
+**Update after this review.** The new opening restores the requested Real Time and Turn Based labels, fire and explosions. Both modes now have matching emblems and equal placement around the globe. Action adds one Airlift per team beside Boat. The table below records the earlier review.
+
 ## Misses corrected in this build
 
 | Request | What went wrong | Fix and evidence |
@@ -30,7 +32,7 @@ Reviewed the original brief, follow-up requests, commit history and playable loc
 
 - **Zoom detail.** The globe keeps a single terrain mesh. Shading and scenery change with zoom. The original request for continuously refining terrain geometry is only partly met. There is no measured guarantee of stall-free zoom on a physical phone.
 - **Placement and physics.** Starts vary across preset regions with one close pair. Six different continents are not guaranteed. Forest speed uses a 50% coverage threshold, with higher terrain, snow and sand taking priority. Tunnels, orbits and landings use game rules. Individual scenery objects do not each block a shot.
-- **Title.** The first burning title was built in `da74947`. The shared redesign in `8af2436` kept the rotating Earth inside the O and replaced the flame and detonation loop with a light sweep. The current [title shader](src/render/wordmark.frag) has no separate star or burning effect.
+- **Title.** The first burning title was built in `da74947`. The shared redesign in `8af2436` kept the rotating Earth inside the O and replaced the flame and detonation loop with a light sweep. The [title shader](src/render/wordmark.frag) now combines the rotating Earth with faceted lettering, flame and intermittent blasts.
 - **Match length.** Quick, normal and long presets were discussed as a possible experiment and are absent. Strategy has one 300-second limit. Action uses timed turns with sudden death. The later instruction to leave Strategy gameplay alone remains in effect.
 - **Replaced directions.** Modern Strategy superseded the original age progression, Hearths, Sparks, Wonders and automated volleys. The six-front campaign covers the requested regional alternative to a simultaneous world war. Barrage replaced the vehicle, shooter and sky trials. The shared mode picker replaced the separate branch idea. Action uses the shared visual identity and original squad mechanics.
 - **Verification boundary.** The production build and 80 automated tests passed. Local browser checks covered Action controls, terrain, rewards, weather, the two-client lifecycle and all six Strategy fronts. Phone layouts were emulated. Physical devices, production traffic, live latency and subjective art or sound quality are outside those results. No deployment or Vercel connection was made.
