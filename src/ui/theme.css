@@ -710,9 +710,6 @@ footer button:first-child {
   #mode {
     max-width: 100px;
   }
-  #alerts {
-    top: calc(var(--top) + 69px);
-  }
 }
 @media (max-width: 760px) {
   :root {
@@ -748,14 +745,6 @@ footer button:first-child {
   #mode {
     font-size: 9px;
     max-width: 64px;
-  }
-  #alerts {
-    top: calc(var(--top) + 63px);
-    right: 9px;
-  }
-  #alerts button {
-    font-size: 14px;
-    min-width: 44px;
   }
   #bar {
     padding: 4px;
@@ -820,10 +809,6 @@ footer button:first-child {
     top: 8px;
     left: 8px;
     max-width: 125px;
-  }
-  #alerts {
-    top: 8px;
-    right: 8px;
   }
   #commands {
     bottom: 6px;
@@ -892,9 +877,6 @@ footer button:first-child {
     font-size: 10px;
     padding: 2px 6px;
   }
-  #alerts button {
-    font-size: 12px;
-  }
   #bar button {
     font-size: 12px;
     padding: 2px 3px;
@@ -910,17 +892,11 @@ footer button:first-child {
   #under {
     max-width: 120px;
   }
-  #alerts {
-    top: calc(var(--top) + 99px);
-  }
   #tutorial {
     width: 205px;
   }
 }
 @media (max-height: 540px) and (orientation: landscape) {
-  #alerts {
-    top: var(--top);
-  }
   #tutorial {
     width: 132px;
   }
@@ -1414,55 +1390,6 @@ footer button:first-child {
   }
 }
 
-/* Global defense and lane combat stay reachable independently of selection. */
-#defense {
-  position: absolute;
-  right: var(--edge);
-  top: var(--top);
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 4px;
-  min-width: 144px;
-  z-index: 3;
-}
-#block {
-  font-size: 17px;
-  text-align: left;
-  letter-spacing: 0.03em;
-  padding: 6px 12px;
-  background: #0a1e2af7;
-}
-#block small {
-  display: block;
-  font-size: 9px;
-  color: #a6c7d2;
-}
-#block:disabled {
-  opacity: 1;
-  color: #b6c8cc;
-  cursor: default;
-}
-#battle #block.incoming {
-  border-color: #ffb070;
-  color: #ffc16b;
-}
-#battle #block.ready {
-  background: #ffe5a0;
-  color: #141e25;
-  box-shadow: 0 0 24px #ff8e4677;
-  border-color: #fff1b0;
-}
-#block.ready small {
-  color: #624225;
-}
-#alerts {
-  position: static;
-}
-#alerts button {
-  flex: 1;
-  padding: 3px 6px;
-}
 #fraction {
   display: flex;
   gap: 3px;
@@ -1600,18 +1527,6 @@ footer button:first-child {
   color: #ffc5ac;
   border-color: #ff927580;
 }
-#abilities {
-  display: flex;
-  gap: 8px;
-  flex: 1;
-}
-#abilities b {
-  flex: 1;
-  font: 700 16px/1.2 var(--head);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
 #battle:has(#draft:not([hidden])) #bar {
   display: none;
 }
@@ -1622,37 +1537,7 @@ footer button:first-child {
   color: var(--gold);
   font-size: 12px;
 }
-@media (max-width: 980px) {
-  #defense {
-    min-width: 121px;
-    right: 10px;
-  }
-  #alerts button {
-    font-size: 14px;
-    min-width: 112px;
-  }
-  #block {
-    padding: 3px 7px;
-    font-size: 15px;
-    gap: 6px;
-  }
-  #block small {
-    font-size: 8px;
-  }
-}
 @media (max-width: 760px) {
-  #defense {
-    top: calc(var(--top) + 63px);
-    right: 9px;
-    min-width: 114px;
-  }
-  #block {
-    height: 44px;
-  }
-  #alerts button {
-    min-width: 114px;
-    font-size: 13px;
-  }
   #draft {
     gap: 3px;
     padding: 4px;
@@ -1743,21 +1628,8 @@ footer button:first-child {
   }
 }
 @media (max-height: 540px) and (orientation: landscape) {
-  #defense {
-    top: 6px;
-    right: 6px;
-    min-width: 97px;
-  }
-  #block {
-    padding: 2px 6px;
-    font-size: 14px;
-  }
   #block svg {
     display: none;
-  }
-  #alerts button {
-    min-width: 97px;
-    font-size: 12px;
   }
   #scores {
     width: min(57vw, 388px);
@@ -1850,222 +1722,288 @@ footer button:first-child {
     flex-basis: 100%;
   }
 }
-#abilities {
-  align-items: center;
-}
-#abilities :is(#dashState, #grenade) {
-  display: block;
-  flex: 1;
-  padding: 0 6px;
-  font-size: 16px;
-  white-space: nowrap;
-  letter-spacing: 0.015em;
-}
-#abilities :is(#dashState, #grenade):disabled {
-  opacity: 0.83;
-  color: #c6d6dd;
-}
-#abilities :is(#dashState, #grenade):after {
-  content: '';
-  display: block;
-  height: 4px;
-  margin-top: 5px;
-  background: linear-gradient(90deg, var(--gold) var(--ready), #324650 var(--ready));
-}
-#stick {
-  display: none;
-  pointer-events: auto;
-  position: absolute;
-  left: var(--edge);
-  bottom: calc(var(--bot) + 35px);
-  width: 116px;
-  aspect-ratio: 1;
-  border: 2px solid #e1fbff77;
-  border-radius: 50%;
-  background: #10202c88;
-  box-shadow: inset 0 0 0 8px #13233341;
-  touch-action: none;
-}
-#stick i {
-  width: 100%;
-  height: 100%;
-  display: grid;
-  place-items: center;
-}
-#stick i:after {
-  content: '';
-  width: 38%;
-  height: 38%;
-  border: 2px solid #ecf8fcd9;
-  background: #fff2cc88;
-  border-radius: 50%;
-  box-shadow: 0 4px 10px #0005;
-}
-@media (any-pointer: coarse) {
-  #stick {
-    display: block;
-  }
-}
-@media (max-width: 740px) {
-  #stick {
-    width: 98px;
-    bottom: calc(var(--bot) + 111px);
-    left: 13px;
-  }
-  #abilities :is(#dashState, #grenade) {
-    font-size: 14px;
-  }
-}
-@media (max-width: 470px) {
-  #fieldHint {
-    font-size: 13px;
-  }
-  #fieldActions button {
-    height: 47px;
-  }
-  #abilities :is(#dashState, #grenade) {
-    font-size: 13px;
-    padding: 0 2px;
-  }
-  #abilities b {
-    font-size: 13px;
-  }
-}
-@media (max-height: 540px) and (orientation: landscape) {
-  #stick {
-    bottom: 9px;
-    left: 9px;
-    width: 90px;
-  }
-  #fieldTools {
-    width: min(calc(100vw - 210px), 520px);
-  }
-  #abilities :is(#dashState, #grenade) {
-    font-size: 14px;
-  }
-}
 
-#battle #block {
-  min-width: 76px;
-  max-width: 144px;
-  border-color: #6094ab;
-  color: #b6ecff;
-  background: #123543;
+/* The same bottom row travels between map and flight. Equal side tracks
+   keep the shield anchored even if a warning wraps or Atomic unlocks. */
+#battle #commands {
+  left: 50% !important;
+  width: min(550px, calc(100vw - 18px));
+}
+#defense {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(108px, 32vw, 166px) minmax(0, 1fr);
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  background: linear-gradient(115deg, #081a23fa, #122c39fc);
+  pointer-events: auto;
+}
+#defense #budget {
+  border: none;
+  background: none;
+  padding: 2px;
+  gap: 4px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(10px, 26px)) auto;
+  text-align: left;
+}
+#budget span {
+  grid-column: 1/4;
+}
+#budget small {
+  grid-column: 4;
+  grid-row: 1/3;
+  min-width: 0;
+}
+#budget i {
+  width: 93%;
+}
+#defense #alerts {
+  display: flex;
+  position: static;
+  justify-content: center;
+  margin: 0;
+  width: 100%;
+  transform: none;
+}
+#alerts:empty:after {
+  content: 'Missile defense';
+  font: 500 10px var(--mono);
+  color: #aecbd6;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+#defense #alerts button {
+  min-width: 0;
+  width: 100%;
   line-height: 1;
-  white-space: nowrap;
+  padding: 2px;
+  font-size: clamp(12px, 3vw, 16px);
+  white-space: normal;
 }
-#block small {
-  margin-bottom: 4px;
+#defense #block {
+  /* The label and warning color must switch on the very same frame. */
+  transition: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 2px;
+  color: #ceefff;
+  border: 1px solid #70b3ce;
+  background: linear-gradient(160deg, #23546a, #163944);
+  font: 700 17px/1 var(--head);
+  letter-spacing: 0.03em;
 }
-#battle #block.incoming {
-  color: #ffe59c;
-  background: #782d22;
-  border-color: #ffd185;
+#defense #block small {
+  display: block;
+  font: 600 10px/1.3 var(--mono);
+  margin-bottom: 2px;
+  letter-spacing: 0.02em;
 }
-#battle #block.incoming.ready {
+#defense #block.incoming {
+  background: #952c22;
+  color: white;
+}
+#defense #block.ready {
   color: #191e23;
   background: #ffd36d;
   border-color: white;
+  box-shadow: 0 0 15px #fd932577;
 }
-#fieldActions #block {
-  padding: 4px 9px;
-  font-size: 15px;
+@media (prefers-reduced-motion: no-preference) {
+  #block.ready {
+    animation: signal 0.72s ease-in-out infinite alternate;
+  }
+  @keyframes signal {
+    100% {
+      box-shadow:
+        0 0 0 3px #fff3c9,
+        0 0 25px #ff8c35bf;
+    }
+  }
 }
-#budget #block {
-  margin-left: auto;
-  padding: 3px 9px;
-  font-size: 15px;
+#bar #move.active,
+#schematic button.origin {
+  background: #ffc456;
+  color: #161912;
+  outline: 2px solid #ffe7b0;
 }
-#budget #block small,
-#fieldActions #block small {
-  display: none;
+#schematic button.reachable {
+  box-shadow: inset 0 0 0 2px #ffd276;
+}
+#selection.picked {
+  background: #1b2227f5;
+  color: #ffda8b;
+  border-left: 3px solid #ffbd51;
 }
 #fieldTools {
-  width: min(96vw, 635px);
+  width: min(96vw, 480px);
 }
-#abilities {
+
+#fieldHeader,
+#fieldActions {
+  background: linear-gradient(110deg, #22222bf7, #373134f7);
+  border-color: #f6cb905e;
+}
+#fieldHeader {
+  border-top: 3px solid #ffc567;
+}
+#fieldActions button {
+  flex: 1;
   min-width: 0;
+  white-space: nowrap;
+  padding: 2px;
 }
-#bar #block {
-  flex: 1.28;
+#fieldActions #dashState {
+  touch-action: none;
+  display: block;
+  flex: 1.55;
+  background: #ffc865;
+  color: #18232c;
+  border: 1px solid #ffeaab;
+}
+#fieldActions #dashState:disabled {
+  background: #21343e;
+  opacity: 1;
+  color: #c2d7dd;
+}
+#dashState:disabled:after {
+  content: '';
+  display: block;
+  margin: 4px 5% 0;
+  height: 4px;
+  background: linear-gradient(90deg, var(--gold) var(--ready), #324650 var(--ready));
+}
+.engaged #map {
+  cursor: crosshair;
 }
 @media (max-width: 760px), (max-height: 540px) {
   #bar button {
     flex-direction: column;
     gap: 3px;
   }
-  #bar #block small,
-  #fieldActions #block svg,
-  #budget #block svg {
-    display: none;
-  }
-  #battle #block {
-    min-width: 55px;
-    padding: 1px 3px;
-    font-size: clamp(11px, 3.4vw, 14px);
-  }
-  #fieldActions button {
-    min-width: 44px;
-    padding: 0 4px;
-    font-size: 13px;
-  }
-  #fieldActions svg {
-    display: none;
-  }
-  #abilities {
-    gap: 3px;
-  }
-  #abilities b,
-  #abilities :is(#dashState, #grenade) {
-    font-size: clamp(11px, 3.4vw, 14px);
-  }
   #fieldActions {
     gap: 3px;
     padding: 3px;
   }
-  #fieldActions #block {
-    width: 20%;
-    white-space: normal;
+  #fieldActions svg {
+    display: none;
+  }
+  #fieldActions button {
+    font-size: 15px;
+    height: 44px;
+  }
+  #defense #block {
+    font-size: 14px;
+    gap: 4px;
+  }
+  #alerts:empty:after {
+    font-size: 9px;
+  }
+  #defense #budget {
+    font-size: 9px;
+    letter-spacing: 0;
+  }
+  #defense #budget span {
+    grid-column: 1/5;
+  }
+  #defense #budget small {
+    grid-row: 2;
+  }
+  #defense #block svg {
+    width: 17px;
+  }
+}
+@media (max-width: 420px) {
+  #defense #block svg {
+    display: none;
+  }
+  #fieldHint {
+    font-size: 13px;
   }
 }
 @media (max-height: 540px) and (orientation: landscape) {
   #fieldTools {
-    width: min(calc(100vw - 210px), 580px);
+    bottom: 3px;
+  }
+  #fieldHint {
+    font-size: 12px;
+    padding: 3px 8px;
+  }
+  #battle #commands {
+    max-width: calc(100vw - 104px);
+  }
+  #defense {
+    padding: 1px 3px;
+  }
+  #bar {
+    padding: 2px;
+  }
+  #bar button {
+    min-width: 44px;
   }
 }
 
-#abilities :is(#dashState, #grenade):not(:disabled) {
-  background: #f9c35d;
-  color: #081c26;
-  border-color: #ffe6a1;
+@media (max-width: 1180px) and (min-height: 541px) {
+  #tutorial {
+    bottom: calc(var(--bot) + 165px);
+  }
+  #battle:has(#draft:not([hidden])) #tutorial {
+    bottom: calc(var(--bot) + 202px);
+  }
 }
-#abilities :is(#dashState, #grenade):not(:disabled):after {
-  display: none;
+@media (max-height: 700px) and (orientation: portrait) {
+  #tutorial {
+    bottom: auto;
+    top: calc(var(--top) + 118px);
+    width: calc(100vw - 24px);
+  }
+  #battle:has(#overview:not([hidden])) #tutorial {
+    display: none;
+  }
 }
 
-#abilities #grenade:not(:disabled) {
-  background: #bd5033;
-  color: white;
-  border-color: #ffb889;
+#modal a {
+  color: #ffda8b;
 }
-#abilities button {
-  touch-action: none;
-}
-#fieldHeader,
-#fieldActions {
-  background: linear-gradient(110deg, #28252af7, #393335f7);
-  border-color: #f6cb905e;
-}
-#fieldHeader {
-  border-top: 3px solid #ffc567;
-}
-@media (max-width: 460px) {
-  #fieldActions button,
-  #abilities :is(#dashState, #grenade) {
-    padding: 0 2px;
-    font-size: clamp(11px, 3.55vw, 14px);
+@media (max-height: 540px) and (orientation: landscape) {
+  #battle:has(#overview:not([hidden])) #tutorial {
+    display: none;
   }
-  #fieldActions #block {
-    width: auto;
+  #fieldTools:has(#defense:not([hidden])) {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1.65fr 1fr 1fr;
+    width: min(97vw, 670px);
+    gap: 4px;
+    background: #101e26cc;
+    padding: 3px;
+  }
+  #fieldTools:has(#defense:not([hidden])) :is(#fieldActions, #defense) {
+    display: contents;
+  }
+  #fieldTools:has(#defense:not([hidden])) #budget {
+    display: none;
+  }
+  #fieldTools:has(#defense:not([hidden])) #fieldHint {
+    grid-column: 1/-1;
+    margin: 0 auto;
+  }
+  #fieldTools:has(#defense:not([hidden])) #leaveField {
+    grid-area: 2/1;
+  }
+  #fieldTools:has(#defense:not([hidden])) #retreat {
+    grid-area: 2/2;
+  }
+  #fieldTools:has(#defense:not([hidden])) #block {
+    grid-area: 2/3;
+  }
+  #fieldTools:has(#defense:not([hidden])) #dashState {
+    grid-area: 2/4;
+  }
+  #fieldTools:has(#defense:not([hidden])) #alerts {
+    grid-area: 2/5;
   }
 }

@@ -89,6 +89,10 @@ export class Geography {
       ? u * 3 + v
       : -1
   }
+  // A water crossing must extend beyond the immediate shoreline.
+  openWater(lon: number, lat: number) {
+    return this.grid[cell(lon, lat)] < 115
+  }
   land(lon: number, lat: number) {
     return this.grid[cell(lon, lat)] >= 128
   }

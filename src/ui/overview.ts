@@ -77,7 +77,8 @@ export class Overview {
       const inView = p.z > 0 && p.x > 0 && p.x < w.w && p.y > 60 && p.y < w.h - 106
       const cls =
         color +
-        (i === 7 ? ' relay' : '') +
+        (i === 7 && (c.selected < 0 || (c.mode !== 'move' && c.mode !== 'air')) ? ' relay' : '') +
+        (i === c.selected ? ' origin' : c.reachable(i) ? ' reachable' : '') +
         (s.hp ? ' base' : '') +
         ([c.selected, c.destination, c.inspect].includes(i) ? ' chosen' : '') +
         (inView ? ' visible' : '') +

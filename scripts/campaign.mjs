@@ -30,12 +30,20 @@ try {
       await p.waitForSelector('#think.active')
       assert.equal(await p.textContent('#timer small'), title)
       const clock = await p.textContent('#timer span')
-      assert.ok(await p.isVisible('#bar #block'))
+      assert.ok(await p.isVisible('#defense #block'))
       await p.screenshot({ path: '/tmp/front-' + width + '-' + n + '.png' })
       if (!(await p.isVisible('#overview'))) await p.click('#overviewToggle')
       const buttons = p.locator('#schematic button')
       assert.equal(await buttons.count(), 15)
       await buttons.nth(1).click()
+      await p.waitForSelector('#schematic .origin')
+      assert.ok(await p.isVisible('#schematic .reachable'))
+      if (n === 2 && width === 1280) {
+        await p.click('#locate')
+        await buttons.nth(4).click()
+        await p.waitForTimeout(1000)
+        await p.screenshot({ path: '/tmp/sky-tibet.png' })
+      }
       if (n === 0) {
         await p.click('#locate')
         await buttons.nth(1).click()
@@ -59,9 +67,13 @@ try {
         await p.click('#fort')
         await p.waitForSelector('#draft')
       }
-      await p.waitForSelector('#budget #block')
-      const block = await p.locator('#budget #block').boundingBox()
-      assert.ok(block.height >= 44 && block.x + block.width <= width + 1)
+      await p.waitForSelector('#defense #block')
+      const block = await p.locator('#defense #block').boundingBox()
+      assert.ok(
+        block.height >= 44 &&
+          Math.abs(block.x + block.width / 2 - width / 2) < 2 &&
+          block.y > height * 0.55,
+      )
       await p.screenshot({ path: '/tmp/draft-' + width + '-' + n + '.png' })
       await p.click('#commit')
       await p.waitForSelector('#draft', { state: 'hidden' })

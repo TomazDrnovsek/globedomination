@@ -140,6 +140,18 @@ export async function makeEarth() {
   vec3 meadow=mix(vec3(.23,.395,.273),vec3(.705,.666,.354),clamp(.65+.37*band+.17*sub,.0,1.));
   land=mix(land,meadow,nearby*(1.-dry)*.54);
   land=mix(land,vec3(.86,.548,.334),nearby*dry*(.2+.15*band));
+  // Local palettes follow continental basins, independent of camera or theater.
+  vec2 geo=local-vec2(180.,90.);
+  float amazon=1.-smoothstep(.62,1.08,length((geo-vec2(-61.,-5.))/vec2(17.,10.))+.16*band);
+  float outback=1.-smoothstep(.55,1.,length((geo-vec2(133.,-25.))/vec2(19.,12.))+.08*band);
+  float prairie=1.-smoothstep(.45,1.12,length((geo-vec2(-100.,42.))/vec2(12.,17.))+.14*band);
+  float taiga=smoothstep(46.,60.,geo.y+band*3.)*(1.-smoothstep(61.,72.,geo.y));
+  float sahel=1.-smoothstep(.5,1.1,length((geo-vec2(13.,13.))/vec2(36.,5.))+.11*band);
+  land=mix(land,vec3(.078,.337,.262)+band*.042,amazon*.92);
+  land=mix(land,vec3(.779,.364,.208)+band*.061,outback*.93);
+  land=mix(land,vec3(.69,.623,.308)+band*.07,prairie*.76);
+  land=mix(land,vec3(.19,.35,.32)+band*.042,taiga*.78);
+  land=mix(land,vec3(.801,.60,.286)+band*.064,sahel*.74);
   float ice=smoothstep(62.,74.,lat+5.*band);
   land=mix(land,vec3(.77,.85,.86),ice);
   // The shoreline follows the signed distance field. Keep the land edge crisp and
@@ -163,12 +175,14 @@ export async function makeEarth() {
   float cartography=texture2D(detail,tc).r-.502;
   albedo=mix(albedo,vec3(.96,.88,.68),regional*.46*edge(-cartography,.22,clamp(fwidth(cartography)*.6,.01,.16)));
   albedo=mix(albedo,vec3(.055,.447,.58),(.57+.43*regional)*edge(cartography,.34,clamp(fwidth(cartography)*.6,.01,.14)));
-  float mountain=smoothstep(.175,.46,rock)*island;
+  float mountain=smoothstep(.155,.41,rock)*island;
   float slope=1.-clamp(dot(normal,n),0.,1.);
-  float snowline=.57-.0018*lat+.18*slope+.055*(tone-.5);
+  float snowline=.542-.0023*lat+.082*slope+.045*(tone-.5);
+  // Tibet sits higher than the basins around it, below the glaciated crest.
+  snowline+=.108*(1.-smoothstep(.5,1.15,length((geo-vec2(87.,33.))/vec2(16.,6.))));
   float snow=smoothstep(snowline-.028,snowline+.025,rock+.032*sub);
-  vec3 stone=mix(vec3(.33,.378,.42),vec3(.57,.565,.52),tone);
-  stone=mix(stone,vec3(.883,.93,.983),snow);
+  vec3 stone=mix(vec3(.31,.345,.406),vec3(.586,.544,.474),.21+.53*tone+.2*band);
+  stone=mix(stone,vec3(.95,.97,1.),snow);
   albedo=mix(albedo,stone,mountain);
   float l=clamp(dot(mix(normal,n,.042+.358*island+.47*mountain),sun),-.45,1.);
   vec3 rgb=albedo*(vec3(.46,.55,.65)+vec3(.72,.58,.44)*l);

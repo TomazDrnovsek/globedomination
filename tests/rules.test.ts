@@ -91,22 +91,22 @@ test('forced march, reinforcement and a route cut in transit', () => {
 test('direct strikes chip structures, scatter, suppress and penalize friendly fire', () => {
   const g = game()
   order(g, 0, { kind: 'fire', from: 0, nuke: false, target: { x: 0, y: 1 } })
-  advance(g, 45)
-  assert.equal(g.sites[1].units, 8)
-  assert.equal(g.sites[0].units, 21)
+  advance(g, 75)
+  assert.equal(g.sites[1].units, 9)
+  assert.equal(g.sites[0].units, 23)
   assert.equal(g.sites[1].hp, 17)
   assert.deepEqual(g.events.at(-1)?.structural, [3, 0])
-  assert.equal(g.sites[1].stun, 101)
+  assert.equal(g.sites[1].stun, 131)
   assert.ok(order(g, 0, { kind: 'move', from: 1, to: 4, count: 4 }))
   advance(g, 10)
-  assert.equal(g.sites[1].units, 8)
+  assert.equal(g.sites[1].units, 9)
 })
 test('a moving formation can be led and hit', () => {
   const g = game()
   move(g, 0, 0, 3, 12)
-  const p = position(g.armies[0], 46)
+  const p = position(g.armies[0], 78)
   assert.equal(order(g, 0, { kind: 'fire', from: 1, target: p, nuke: false }), '')
-  advance(g, 46)
+  advance(g, 78)
   assert.equal(g.armies[0].count, 5)
 })
 test('atomic cost and reflex window apply once', () => {
@@ -116,14 +116,12 @@ test('atomic cost and reflex window apply once', () => {
   const c = { kind: 'fire', from: 0, nuke: true, target: { x: 4, y: 0 } } as const
   assert.equal(order(g, 0, c), '')
   assert.equal(g.sites[0].units, 9)
-  assert.equal(g.shots[0].end, 95)
+  assert.equal(g.shots[0].end, 115)
   const block = { kind: 'block', id: g.shots[0].id } as const
-  advance(g, 70)
-  assert.ok(order(g, 1, block))
-  tick(g)
+  assert.ok(order(g, 0, block))
   assert.equal(order(g, 1, block), '')
-  assert.equal(g.players[1].fire, 136)
-  assert.equal(g.players[1].block, 421)
+  assert.equal(g.players[1].fire, 65)
+  assert.equal(g.players[1].block, 350)
   assert.ok(order(g, 1, block))
   advance(g, 220)
   assert.equal(g.sites[12].hp, 20)
@@ -141,10 +139,10 @@ test('simultaneous mutual destruction and immutable results', () => {
   g.sites[9].owner = 0
   move(g, 0, 9, 12, 4)
   move(g, 1, 3, 0, 4)
-  advance(g, 100)
+  advance(g, 123)
   assert.equal(g.result, -1)
   assert.equal(g.reason, 'Mutual destruction')
-  assert.equal(g.tick, 96)
+  assert.equal(g.tick, 123)
   assert.ok(g.sites[0].ruin)
   assert.ok(order(g, 0, { kind: 'block', id: 1 }))
 })
@@ -166,10 +164,10 @@ test('overrunning a base and reserve musters', () => {
   g.sites[12].units = 0
   g.sites[12].stun = 9999
   move(g, 0, 9, 12, 10)
-  advance(g, 96)
+  advance(g, 123)
   assert.ok(g.sites[12].ruin)
   const n = g.sites[13].units + g.sites[14].units
-  advance(g, 25)
+  advance(g, 26)
   assert.equal(g.sites[13].units + g.sites[14].units, n + 6)
 })
 test('time, draws, scoring and reproducible headless replays', () => {
@@ -204,13 +202,13 @@ test('a rejected close atomic target spends nothing', () => {
 })
 test('arrivals on the last tick resolve before scoring', () => {
   const g = game()
-  g.tick = END - 96
+  g.tick = END - 123
   g.sites[9].owner = 0
   g.sites[9].units = 13
   g.sites[12].units = 0
   g.sites[12].stun = END + 1
   move(g, 0, 9, 12, 4)
-  advance(g, 96)
+  advance(g, 123)
   assert.equal(g.result, 0)
   assert.equal(g.sites[12].hp, 8)
 })
@@ -220,7 +218,7 @@ test('an intact garrison deflects one attacker, suppression removes the bonus', 
     g.sites[3].owner = 1
     g.sites[3].stun = stun
     move(g, 0, 0, 3, 15)
-    advance(g, 96)
+    advance(g, 123)
     return g.sites[3].units
   }
   assert.equal(clash(0), 8)
@@ -274,7 +272,7 @@ test('actual terrain modifies travel, guards, recruitment and blast losses', () 
   const fire = (to: number) => {
     const g = game()
     assert.equal(order(g, 0, { kind: 'fire', from: 0, target: { x: 1, y: to }, nuke: false }), '')
-    advance(g, 50)
+    advance(g, 80)
     return g.sites[3 + to].units
   }
   assert.ok(fire(0) > fire(1))
@@ -316,7 +314,7 @@ test('precision damage cannot replace the last ground breach', () => {
   g.sites[12].hp = 4
   supply(g)
   assert.equal(order(g, 0, { kind: 'fire', from: 0, target: { x: 4, y: 0 }, nuke: true }), '')
-  advance(g, 95)
+  advance(g, 115)
   assert.equal(g.sites[12].hp, 1)
   assert.equal(g.sites[12].owner, 1)
   assert.equal(g.sites[12].ruin, false)

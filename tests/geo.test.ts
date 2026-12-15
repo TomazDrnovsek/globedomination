@@ -73,3 +73,39 @@ test('all fronts have symmetric links, coastline-independent projection and trav
     setFront(0)
   }
 })
+
+test('major ranges are connected sculpted relief, with lowlands on either side of the Alps', () => {
+  const data = gunzipSync(readFileSync('public/earth.bin')),
+    n = data.readUInt32LE(0)
+  const start = 8 + W * H
+  function high(west: number, south: number, east: number, north: number) {
+    let count = 0,
+      max = 0
+    for (let i = 0; i < n; i++) {
+      const lon = (data.readUInt16LE(start + 4 * i) * 360) / 65535 - 180
+      const lat = (data.readUInt16LE(start + 4 * i + 2) * 180) / 65535 - 90
+      if (lon < west || lon > east || lat < south || lat > north) continue
+      const h = data[start + n * 4 + i]
+      max = Math.max(max, h)
+      if (h >= 130) count++
+    }
+    return { max, count }
+  }
+  for (const [x, y] of [
+    [76, 33],
+    [80, 30],
+    [84, 28.5],
+    [87, 28],
+    [90, 28],
+    [94, 29],
+    [7, 45.8],
+    [10, 46.6],
+    [13, 47],
+    [-70, -32],
+    [-78, -1],
+  ]) {
+    assert.ok(high(x - 1, y - 0.8, x + 1, y + 0.8).count >= 3, x + ' ' + y)
+  }
+  assert.ok(high(8, 44.7, 11, 45.3).max < high(8, 46, 11, 47).max)
+  assert.ok(high(8, 50, 11, 52).max < high(8, 46, 11, 47).max)
+})

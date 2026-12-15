@@ -1,3 +1,4 @@
+import { icons, landmark } from './landmarks'
 import * as T from 'three'
 import { Kit, transform } from './models'
 import { unit, type Geography, rad, cell } from './geo'
@@ -166,16 +167,15 @@ export function miniature(name: string, seed: number) {
   return k.finish()
 }
 const landmarks: [string, number, number, number][] = [
-  ['city', 2, 48, 0.065],
   ['city', -4, 56, 0.059],
   ['beacon', -9, 43, 0.038],
-  ['plant', 29, 28, 0.067],
+  ['plant', 20, 29, 0.039],
   ['beacon', 17, -33, 0.033],
   ['beacon', -69, 43, 0.043],
   ['city', 36, 56, 0.063],
   ['city', 79, 28, 0.055],
   ['beacon', 142, 39, 0.047],
-  ['beacon', -47, -24, 0.049],
+
   ['city', 110, 31, 0.05],
   ['palm', 21, 22, 0.036],
   ['palm', -4, 22, 0.035],
@@ -214,6 +214,7 @@ export class Miniatures {
   group = new T.Group()
   weather = new T.Group()
   zoom = { value: 1 }
+  iconScale = { value: 1 }
   fine = { value: 0 }
   local = new T.Group()
   regionalMat = new T.MeshLambertMaterial({ vertexColors: true, flatShading: true })
@@ -244,7 +245,18 @@ export class Miniatures {
       if (type === 'cloudShade' || type === 'shade') matrix.scale(new T.Vector3(1.36, 1, 0.79))
       batches.get(key)!.push(matrix)
     }
-    const avoid = landmarks.map(([, x, y]) => unit(x, y))
+    const avoid = [...landmarks, ...icons].map(([, x, y]) => unit(x, y))
+    const monuments = new T.MeshLambertMaterial({ vertexColors: true, flatShading: true })
+    for (const [type, lon, lat, size, heading, level, tilt] of icons) {
+      const shape = landmark(type)
+      const m = new T.InstancedMesh(shape, monuments, 1)
+      const matrix = transform(unit(lon, lat), level, size, heading, tilt).clone()
+      m.setMatrixAt(0, matrix)
+      m.frustumCulled = false
+      this.packs.push({ mesh: m, items: [matrix], radius: 0.19, near: false })
+      this.group.add(m)
+      put('shade', lon + 0.3, lat - 0.3, size * 0.72, heading, level + 0.003)
+    }
     for (let i = 0; i < peaks.length; i += 4) {
       const x = peaks[i],
         y = peaks[i + 1],
@@ -361,10 +373,21 @@ export class Miniatures {
       this.packs.push({ mesh: m, items, radius: 0.026, near: true })
       this.local.add(m)
     }
-    for (const mat of [this.shade, this.solid, this.foam, this.regionalMat, this.localShade]) {
+    for (const mat of [
+      this.shade,
+      this.solid,
+      this.foam,
+      this.regionalMat,
+      this.localShade,
+      monuments,
+    ]) {
       mat.onBeforeCompile = (shader) => {
         shader.uniforms.scenery =
-          mat === this.regionalMat || mat === this.localShade ? this.fine : this.zoom
+          mat === monuments
+            ? this.iconScale
+            : mat === this.regionalMat || mat === this.localShade
+              ? this.fine
+              : this.zoom
         shader.vertexShader =
           'uniform float scenery;\n' +
           shader.vertexShader.replace('#include <begin_vertex>', 'vec3 transformed = position*scenery;')
@@ -376,6 +399,8 @@ export class Miniatures {
     this.budget += ((this.conserve ? 0.57 : 1) - this.budget) * (1 - Math.exp(-dt * 3))
     this.weather.rotation.y = t * 0.008
     this.relief = T.MathUtils.smoothstep(r, 405, 1640)
+    this.iconScale.value =
+      (playing ? 0.89 : 1.04) - this.relief * 0.28 - T.MathUtils.smoothstep(r, 1550, 4100) * 0.24
     this.zoom.value =
       (playing ? 0.79 : 1) -
       this.relief * (playing ? 0.43 : 0.61) -

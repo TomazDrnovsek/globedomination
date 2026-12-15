@@ -110,11 +110,11 @@ export class World {
     const { w, h, playing, mobile } = this
     this.cx = w * (playing || mobile ? 0.5 : 0.695)
     const compact = h < 540
-    this.cy = playing ? (h - (compact ? 38 : mobile ? 34 : 50)) / 2 : h * (mobile ? 0.459 : 0.495)
+    this.cy = playing ? (h - (compact ? 65 : mobile ? 34 : 60)) / 2 : h * (mobile ? 0.459 : 0.495)
     const base = playing
       ? Math.min(
           (w - (mobile ? 74 : 184)) / this.extent.x,
-          (h - (compact ? 205 : mobile ? 454 : 350)) / this.extent.y,
+          (h - (compact ? 240 : mobile ? 422 : 375)) / this.extent.y,
         )
       : mobile
         ? Math.min(w * 0.43, h * 0.18)
@@ -411,8 +411,13 @@ export class World {
             .copy(p)
             .addScaledVector(vec.set(1, 0, 0).applyQuaternion(this.camera.quaternion), k * 1.68)
             .normalize()
-          const q = ll(troop)
-          const afloat = !earth.geo.land(q.lon, q.lat)
+          // A label offset must never turn an inland garrison into a ship.
+          const afloat = water
+          for (let j = 0; j < 7; j++) {
+            const q = ll(troop)
+            if (earth.geo.land(q.lon, q.lat) !== afloat) break
+            troop.lerp(anchors[i], j === 6 ? 1 : 0.4).normalize()
+          }
           const ground = afloat ? 1.006 : earth.support(troop) + 0.003
           models.put(
             afloat ? 'ship' : s.units === 1 ? 'leader' : s.units === 2 ? 'pair' : 'squad',
@@ -430,7 +435,7 @@ export class World {
       for (const m of g.armies) {
         sphere(position(m, t), v)
         const q = ll(v),
-          ship = !earth.geo.land(q.lon, q.lat)
+          ship = earth.geo.openWater(q.lon, q.lat)
         const next = ll(sphere(position(m, t + 1), dest))
         const heading = Math.atan2(
           (((next.lon - q.lon + 540) % 360) - 180) * Math.cos(q.lat * rad),

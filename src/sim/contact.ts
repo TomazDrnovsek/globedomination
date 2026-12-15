@@ -1,58 +1,50 @@
-// The same simulation ticks drive the board and every active road encounter.
-// x runs along the road from Ivory to Crimson, z is lateral displacement.
-// Positions are analytic between inputs. A lost key-up expires automatically.
+// Shared, clockwise screen-space bearings. Steering changes heading, never position.
+// The server advances both planes before sampling either cone.
 import { clamp, interpolate, other, points, type Army, type Game, type Point, type Side } from './game'
 
-export const CONTACT = 300,
-  PREP = 15,
-  DASH = 32,
-  SPRINT = 3,
-  STEP = 0.69,
-  LEASE = 10,
-  WIDTH = 11,
-  RADIUS = 6,
-  GRENADE = 64,
-  MAG = 8,
-  RELOAD = 14
+export const CONTACT = 220,
+  PREP = 20,
+  DASH = 44,
+  SPRINT = 7,
+  LOCK = 4,
+  REACH = 34,
+  ANGLE = 0.69,
+  EDGE = 44
 export type Spot = { x: number; z: number }
 export type FieldOrder =
   | { kind: 'withdraw'; id: number }
   | { kind: 'run'; id: number; dx: number; dz: number }
   | { kind: 'dash'; id: number; dx: number; dz: number }
-  | { kind: 'burst'; id: number; z: number; h: number }
-  | { kind: 'grenade'; id: number; z: number; h: number }
-export type Round = Spot & {
-  from: Spot
-  side: Side
-  start: number
-  end: number
-  grenade: boolean
-  h: number
-  blocked: boolean
-  damage?: number
+export function pilot(side: Side, t: number) {
+  const heading = side ? Math.PI : 0
+  return {
+    x: side ? 29 : -29,
+    z: side ? -9 : 9,
+    heading,
+    bearing: heading,
+    bank: 0,
+    speed: 0,
+    moved: t,
+    dash: t,
+    score: 0,
+    strain: 0,
+    lock: 0,
+    tagged: -100,
+    turnUntil: 0,
+  }
 }
-type Column = Spot & {
+type Column = ReturnType<typeof pilot> & {
   army: Army
   leg: number
   back: number
   past: number
-  dx: number
-  dz: number
-  sprint: boolean
-  moved: number
-  dash: number
   leave: number
-  score: number
-  ready: number
-  rounds: number
-  grenade: number
 }
 export interface Contact extends Point {
   id: number
   start: number
   end: number
   teams: [Column, Column]
-  shots: Round[]
 }
 export type Report = Point & {
   seq: number
@@ -63,24 +55,62 @@ export type Report = Point & {
   fallen: number[]
   scores: number[]
 }
-// Local scene coordinates are abstract game units. Each runner has an open
-// strip of ground. The two central obstacles are shared by physics and art.
-export const coverZ = [-7.8, 7.8],
-  MID = 18,
-  COVER_RADIUS = 2.3
-export function fieldPos(c: Column, t: number): Spot {
-  const time = clamp(t - c.moved, 0, c.sprint ? SPRINT : LEASE)
-  const d = c.sprint ? 5.7 * (1 - (1 - time / SPRINT) ** 2) : STEP * time
+
+type Plane = ReturnType<typeof pilot>
+export const activeBoost = (c: Plane, t: number) => t >= c.dash - DASH && t < c.dash - DASH + SPRINT
+function delta(a: number, b: number) {
+  return Math.atan2(Math.sin(b - a), Math.cos(b - a))
+}
+function fly(c: Plane, t: number) {
+  const turbo = activeBoost(c, t)
+  const speed = turbo ? 2.85 : 1.55
+  const r = Math.hypot(c.x, c.z)
+  const home = Math.atan2(-c.z, -c.x)
+  if (r > EDGE - 4 && Math.abs(delta(c.heading, home)) > 1.55 && t >= c.turnUntil) {
+    c.turnUntil = t + 6
+    c.bearing = home
+  }
+  // A held hard turn gradually widens the circle. Straight flight or a
+  // boost recovers maneuverability, giving the other pilot a way out.
+  const limit = turbo ? 0.5 : t < c.turnUntil ? 0.38 : 0.42 - 0.245 * c.strain
+  const turn = clamp(delta(c.heading, t < c.turnUntil ? home : c.bearing), -limit, limit)
+  c.strain = turbo ? 0 : clamp(c.strain + (Math.abs(turn) > 0.9 * limit ? 0.084 : -0.16), 0, 1)
+  c.bank = c.bank * 0.52 + turn * 1.1
+  c.heading += turn
+  c.speed = speed
+  c.x += speed * Math.cos(c.heading)
+  c.z += speed * Math.sin(c.heading)
+  const scale = Math.min(1, (EDGE + 2) / Math.hypot(c.x, c.z))
+  c.x *= scale
+  c.z *= scale
+  c.moved = t
+}
+// Predict only the fractional part of a tick on the client.
+export function fieldPos(c: Plane, t: number) {
+  const f = clamp(t - c.moved, 0, 1)
+  if (!f || !c.speed) return c
+  const next = { ...c }
+  fly(next, c.moved + 1)
   return {
-    x: clamp(c.x + d * c.dx, c.army.side ? 24 : 3, c.army.side ? 33 : 12),
-    z: clamp(c.z + d * c.dz, -WIDTH, WIDTH),
+    ...c,
+    x: c.x + (next.x - c.x) * f,
+    z: c.z + (next.z - c.z) * f,
+    heading: c.heading + (next.heading - c.heading) * f,
+    bank: c.bank + (next.bank - c.bank) * f,
   }
 }
-export const activeBoost = (c: Column, t: number) => c.sprint && t < c.moved + SPRINT
-export function obstacle(from: Spot, to: Spot) {
-  const u = (MID - from.x) / (to.x - from.x)
-  const z = from.z + (to.z - from.z) * u
-  return coverZ.some((a) => Math.abs(a - z) < COVER_RADIUS) ? { x: MID, z } : null
+export function tracking(me: Plane, foe: Plane, t: number) {
+  if (activeBoost(foe, t) || t - me.tagged < 12) return false
+  const dx = foe.x - me.x,
+    dz = foe.z - me.z,
+    d = Math.hypot(dx, dz)
+  // Nose-to-nose passes cannot earn a tag. Get on the rival's tail.
+  return (
+    d > 2 &&
+    d <= REACH &&
+    dx * Math.cos(me.heading) + dz * Math.sin(me.heading) >= d * Math.cos(ANGLE) &&
+    dx * Math.cos(foe.heading) + dz * Math.sin(foe.heading) > 0
+  )
 }
 export function fieldOrder(g: Game, side: Side, c: FieldOrder) {
   const b = g.contacts.find((b) => b.id === c.id)
@@ -93,84 +123,40 @@ export function fieldOrder(g: Game, side: Side, c: FieldOrder) {
     team.leave = t + 14
     return ''
   }
-  const pos = fieldPos(team, t)
-  if (c.kind === 'burst' || c.kind === 'grenade') {
-    if (
-      !Number.isFinite(c.z) ||
-      Math.abs(c.z) > WIDTH + 4 ||
-      !Number.isFinite(c.h) ||
-      c.h < 0 ||
-      c.h > 6
-    )
-      return 'Aim inside the scene'
+  if (
+    !Number.isFinite(c.dx) ||
+    !Number.isFinite(c.dz) ||
+    Math.abs(c.dx) > 1 ||
+    Math.abs(c.dz) > 1 ||
+    Math.hypot(c.dx, c.dz) < 0.01
+  )
+    return 'Invalid steering'
+  if (c.kind === 'dash') {
     if (t < b.start + PREP) return 'Get ready'
-    const grenade = c.kind === 'grenade'
-    if (t < (grenade ? team.grenade : team.ready)) return 'Recovering'
-    const foe = fieldPos(b.teams[other(side)], t)
-    const target = { x: foe.x, z: c.z }
-    const hit = grenade ? null : obstacle(pos, target)
-    const end =
-      t + (grenade ? 13 : Math.max(2, Math.round(Math.hypot(target.x - pos.x, c.z - pos.z) * 0.14)))
-    if (end > b.end) return 'Too late to land'
-    b.shots.push({
-      from: pos,
-      side,
-      start: t,
-      end,
-      ...(hit ?? target),
-      h: grenade ? 0 : c.h,
-      blocked: !!hit,
-      grenade,
-    })
-    if (grenade) team.grenade = t + GRENADE
-    else {
-      team.rounds = (team.rounds + 1) % MAG
-      team.ready = t + (team.rounds === 0 ? RELOAD : 3)
-    }
-    return ''
+    if (t < team.dash) return 'Boost recovering'
+    team.dash = t + DASH + 1
+    b.teams[other(side)].lock = 0
   }
-  if (!Number.isFinite(c.dx) || !Number.isFinite(c.dz) || Math.abs(c.dx) > 1 || Math.abs(c.dz) > 1)
-    return 'Invalid movement'
-  if (activeBoost(team, t)) return 'Dodging'
-  const d = Math.hypot(c.dx, c.dz)
-  if (c.kind === 'dash' && (d < 0.01 || t < team.dash)) return 'Dodge recovering'
-  team.x = pos.x
-  team.z = pos.z
-  team.sprint = c.kind === 'dash'
-  team.dx = c.dx / (team.sprint ? d : Math.max(1, d))
-  team.dz = c.dz / (team.sprint ? d : Math.max(1, d))
-  team.moved = t
-  if (team.sprint) team.dash = t + DASH
+  team.bearing = Math.atan2(c.dz, c.dx)
   return ''
 }
 
 function contest(b: Contact, t: number) {
-  for (const s of b.shots) {
-    if (t !== s.end) continue
-    const target = fieldPos(b.teams[other(s.side)], t)
-    // Swept volume along the forward axis. Strafing and height set accuracy,
-    // movement in depth changes travel time and escapes a delayed grenade.
-    const d = Math.hypot(s.z - target.z, Math.max(0, Math.abs(s.h - 1.6) - 0.95))
-    s.damage = s.blocked
-      ? 0
-      : s.grenade
-        ? Math.round(
-            18 * clamp((RADIUS - Math.hypot(s.x - target.x, s.z - target.z)) / (RADIUS - 1.6), 0, 1),
-          )
-        : d < 0.46
-          ? 6
-          : d < 1.04
-            ? 4
-            : 0
-    b.teams[s.side].score += s.damage
+  if (t < b.start + PREP) return
+  for (const team of b.teams) fly(team, t)
+  for (const me of b.teams) {
+    const foe = b.teams[other(me.army.side)]
+    me.lock = !me.leave && tracking(me, foe, t) ? me.lock + 1 : 0
+    if (me.lock >= LOCK) {
+      me.lock = 0
+      me.tagged = t
+      me.score++
+    }
   }
-  while (b.shots.length && b.shots[0].end < t - 15) b.shots.shift()
 }
 
-// Compare total damage only after the exchange. A decisive round cannot
-// erase the strategic value of sending a bigger column.
 export function penalty(n: number, lead: number) {
-  return Math.min(Math.floor(n / 4), Math.round(n * clamp(lead / 48, 0, 1) * 0.25))
+  return Math.min(Math.floor(n / 4), Math.round(n * clamp(lead / 4, 0, 1) * 0.25))
 }
 
 function legAt(m: Army, t: number) {
@@ -179,24 +165,13 @@ function legAt(m: Army, t: number) {
   return i
 }
 function column(m: Army, leg: number, fraction: number, t: number): Column {
-  const x = m.side ? 27 : 9
   const duration = m.arrivals[leg] - (leg ? m.arrivals[leg - 1] : m.start)
   return {
     army: m,
     leg,
     back: m.route[leg],
     past: clamp(Math.round(fraction * duration), 1, duration - 1),
-    x,
-    z: 0,
-    dx: 0,
-    dz: 0,
-    sprint: false,
-    moved: t,
-    score: 0,
-    ready: t,
-    rounds: 0,
-    grenade: t,
-    dash: t,
+    ...pilot(m.side, t),
     leave: 0,
   }
 }
@@ -207,7 +182,6 @@ function begin(g: Game, a: Army, i: number, b: Army, j: number, fraction: number
     ...interpolate(points[u.back], points[v.back], fraction),
     id: ++g.id,
     start: g.tick,
-    shots: [],
     end: Math.min(g.limit, g.tick + CONTACT),
     teams: a.side === 0 ? [u, v] : [v, u],
   })

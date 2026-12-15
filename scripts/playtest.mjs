@@ -49,7 +49,8 @@ try {
     await sites.nth(to).click()
     await page.click('#commit')
   }
-  await send(A, 1, 4)
+  const crimson = a.frames[0].side === 1
+  await send(A, crimson ? 13 : 1, crimson ? 10 : 4)
   await A.waitForTimeout(500)
   assert.equal(a.frames.at(-1).seq, 1)
   await B.screenshot({ path: '/tmp/online-phone.png' })

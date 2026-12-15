@@ -1,11 +1,10 @@
-import { fieldPos, activeBoost, PREP, WIDTH, obstacle } from './contact'
+import { PREP, tracking } from './contact'
 import { fronts } from './fronts'
 import {
   type Game,
   type Side,
   type Point,
   RANGE,
-  INTERCEPT,
   atomicReady,
   guard as bonus,
   travel,
@@ -51,65 +50,40 @@ export function bot(side: Side, style: Style, seed: number, persona = seed % 3, 
       sites = g.sites
     if (g.result !== null) return
     const delay = () => Math.floor(trait.reaction * (0.7 + rng() * 0.75))
-    // Choose a short burst as a human would. React to grenades on the
-    // next decision, and maintain the last bearing between corrections.
+    // Commit to each predicted course until the pilot reacts again.
     for (const b of g.contacts) {
-      if (t < (decisions.get(b.id) ?? b.start + trait.reaction)) continue
+      if (t < (decisions.get(b.id) ?? b.start + PREP + 2)) continue
       const me = b.teams[side],
         foe = b.teams[1 - side]
       if (me.leave) continue
-      const wait = delay()
-      decisions.set(b.id, t + wait)
-      if (me.army.count * 3 < foe.army.count && sites[me.back].owner === side && rng() < 0.76)
-        return void order(g, side, { kind: 'withdraw', id: b.id })
-      const at = fieldPos(me, t),
-        enemy = fieldPos(foe, t)
-      const blocked = obstacle(at, enemy)
-      const danger = b.shots.find(
-        (s) =>
-          s.grenade &&
-          s.side !== side &&
-          t - s.start >= 4 &&
-          s.end > t &&
-          Math.hypot(at.z - s.z, at.x - s.x) < 6,
+      decisions.set(b.id, t + Math.max(3, Math.floor(delay() * 0.68)))
+      if (
+        !fieldOnly &&
+        me.army.count * 3 < foe.army.count &&
+        sites[me.back].owner === side &&
+        rng() < 0.76
       )
-      const dodge = !!danger && me.dash <= t && rng() < 0.72
-      if (!activeBoost(me, t)) {
-        const dz =
-          at.z > 7
-            ? -1
-            : at.z < -7
-              ? 1
-              : danger
-                ? at.z > danger.z
-                  ? 1
-                  : -1
-                : blocked
-                  ? at.z > 0
-                    ? -1
-                    : 1
-                  : rng() < 0.5
-                    ? 1
-                    : -1
-        const dx = dir * (guard ? -0.28 : raid ? 0.37 : rng() - 0.5)
-        order(g, side, {
-          kind: dodge ? 'dash' : 'run',
-          id: b.id,
-          dx,
-          dz: dz * (dodge || blocked ? 1 : 0.27 + rng() * 0.65),
-        })
-      }
-      if (t < b.start + PREP || dodge) continue
-      const grenade = t >= me.grenade && (blocked || rng() < 0.29)
-      if (t < (grenade ? me.grenade : me.ready)) continue
-      const predicted = fieldPos(foe, t + (grenade ? 9 : 3) * rng())
-      const z = clamp(predicted.z + (rng() - 0.5) * trait.error * (grenade ? 34 : 17), -WIDTH, WIDTH)
-      order(g, side, { kind: grenade ? 'grenade' : 'burst', id: b.id, z, h: 1.55 + (rng() - 0.5) * 1.8 })
+        return void order(g, side, { kind: 'withdraw', id: b.id })
+      const danger = tracking(foe, me, t)
+      const boost = me.dash <= t && (danger ? rng() < 0.65 : rng() < 0.06)
+      // Offset the approach and occasionally fly through a pass. Two pilots
+      // turning constantly toward one another otherwise orbit forever.
+      const close = Math.hypot(me.x - foe.x, me.z - foe.z) < 18
+      const feint = close && !me.lock && rng() < 0.36
+      const lead = raid ? 4 : guard ? -4 : rng() * 6 - 3
+      const dx = foe.x - me.x + Math.cos(foe.heading) * lead,
+        dz = foe.z - me.z + Math.sin(foe.heading) * lead
+      const a = danger
+        ? me.heading + (rng() > 0.5 ? 1 : -1) * 1.6
+        : feint
+          ? me.heading + (rng() - 0.5) * 1.7
+          : Math.atan2(dz, dx) + (rng() - 0.5) * trait.error * 4
+      order(g, side, { kind: boost ? 'dash' : 'run', id: b.id, dx: Math.cos(a), dz: Math.sin(a) })
     }
     if (t < next) return
     next = t + delay()
     const { edges, terrain } = fronts[g.front]
-    const incoming = g.shots.find((s) => s.side !== side && s.end - t <= INTERCEPT && s.id !== last)
+    const incoming = g.shots.find((s) => s.side !== side && s.end - t <= 36 && s.id !== last)
     if (incoming && p.block <= t) {
       last = incoming.id
       if (rng() < trait.block + (incoming.nuke ? 0.3 : 0))

@@ -25,9 +25,9 @@ try {
     await p.addInitScript((n) => localStorage.setItem('front', String(n)), front)
     await p.goto((process.env.URL_GAME || 'http://127.0.0.1:8787/') + '?perf')
     await p.click('#learn')
-    await p.getByText('Try skirmish').click()
+    await p.getByText('Try Sky Duel').click()
     await p.waitForSelector('#fieldHeader')
-    await p.waitForTimeout(1710)
+    await p.waitForTimeout(2200)
     console.log(width, await p.innerText('#fieldHeader'))
     await p.screenshot({ path: '/tmp/field-' + width + '.png' })
     if (width === 1280) {
@@ -36,11 +36,11 @@ try {
       await p.keyboard.press('Space')
       await p.keyboard.up('w')
     } else {
-      const stick = await p.locator('#stick').boundingBox()
+      const stick = { x: 0, y: 0, width, height }
       const dodge = await p.locator('#dashState').boundingBox()
       assert.ok(stick && dodge && dodge.height >= 44)
       const session = await p.context().newCDPSession(p)
-      const steer = { id: 1, x: stick.x + stick.width * 0.5, y: stick.y + stick.height * 0.2 }
+      const steer = { id: 1, x: stick.x + stick.width * 0.5, y: stick.y + stick.height * 0.45 }
       const assist = { id: 2, x: dodge.x + dodge.width * 0.5, y: dodge.y + dodge.height * 0.5 }
       const touch = (type, ...touchPoints) =>
         session.send('Input.dispatchTouchEvent', { type, touchPoints })
@@ -54,13 +54,6 @@ try {
       await touch('touchMove', steer, { ...aim, x: width * 0.72 })
       await p.waitForTimeout(410)
       await touch('touchEnd', steer)
-      const frag = await p.locator('#grenade').boundingBox()
-      assert.ok(frag && frag.height >= 44)
-      await touch('touchStart', steer, {
-        id: 4,
-        x: frag.x + frag.width * 0.5,
-        y: frag.y + frag.height * 0.5,
-      })
       await touch('touchEnd')
     }
     await p.waitForFunction(
@@ -72,7 +65,7 @@ try {
     await p.screenshot({ path: '/tmp/field-dodge-' + width + '.png' })
     if (width === 1280) {
       await p.mouse.move(640, 400)
-      await p.keyboard.press('g')
+
       await p.mouse.down()
       await p.waitForTimeout(1650)
       await p.mouse.move(860, 415, { steps: 10 })
@@ -80,13 +73,13 @@ try {
       await p.mouse.up()
       await p.screenshot({ path: '/tmp/field-chase.png' })
     }
-    assert.ok(await p.isDisabled('#grenade'))
+    assert.ok(await p.isDisabled('#dashState'))
     await p.click('#leaveField')
     await p.waitForSelector('#encounters button')
     await p.screenshot({ path: '/tmp/route-' + width + '.png' })
     await p.click('#encounters button')
     await p.click('#retreat')
-    await p.getByText('Retry skirmish').click()
+    await p.getByText('Retry Sky Duel').click()
     await p.waitForSelector('#fieldHeader')
     await p.click('#pause')
     await p.getByText('End practice').click()

@@ -25,7 +25,7 @@ import {
 import { fronts } from '../sim/fronts'
 import { anchors, sphere, places, ll } from '../render/geo'
 import { arcOffset } from '../render/fx'
-import { World } from '../render/world'
+import { World, reduce } from '../render/world'
 import { sound, unlock } from './audio'
 export type Mode = 'move' | 'fire' | 'nuke' | 'air' | 'fort'
 const ink = '#0b1c25',
@@ -50,6 +50,7 @@ export class Controls {
   }
   change(mode: Mode) {
     this.mode = mode
+    if (this.selected >= 0) this.inspect = -1
     this.destination = -1
     this.pointer = this.hover = undefined
   }
@@ -78,6 +79,31 @@ export class Controls {
       else this.notice('Choose a different site within range')
     } else if (this.selected === i) this.clear()
     else this.march(i)
+  }
+  reachable(i: number) {
+    const g = this.game
+    if (!g || this.selected < 0 || this.selected === i || this.firing || this.mode === 'fort')
+      return false
+    const origin = g.sites[this.selected]
+    if (origin.stun > g.tick || origin.units < 2 || (this.mode === 'air' && !origin.supplied))
+      return false
+    return this.mode === 'air'
+      ? g.sites[i].owner !== other(this.side)
+      : route(g, this.side, this.selected, i).length > 0
+  }
+  moveIssue() {
+    const g = this.game,
+      i = this.selected
+    if (!g || i < 0 || this.mode !== 'move') return ''
+    const site = g.sites[i],
+      name = places[i][0]
+    if (site.stun > g.tick) return name + ' suppressed · ' + Math.ceil((site.stun - g.tick) / 10) + 's'
+    if (site.units < 2) return name + ' needs its last defender · Select another site'
+    if (g.players[this.side].move > g.tick)
+      return name + ' regrouping · ' + ((g.players[this.side].move - g.tick) / 10).toFixed(1) + 's'
+    if (this.inspect >= 0 && !this.reachable(this.inspect))
+      return 'No route to ' + places[this.inspect][0] + ' · Take a linked site first'
+    return ''
   }
   get path() {
     const g = this.game
@@ -153,6 +179,7 @@ export class Controls {
   private pinch = 0
   private dragging = false
   private startNode = -1
+  private retap = false
   game?: Game
   side: Side = 0
   enabled = false
@@ -186,6 +213,7 @@ export class Controls {
       this.last = performance.now()
       this.dragging = false
       const i = (this.startNode = this.pick(p))
+      this.retap = i >= 0 && i === this.selected
       const mine =
         this.game?.sites[i]?.owner === this.side &&
         dist(w.project(anchors[i]), p) < Math.max(28, Math.min(80, w.r * 0.045))
@@ -239,7 +267,8 @@ export class Controls {
               if (this.startNode >= 0 && this.game.sites[this.startNode].owner === this.side)
                 this.select(this.startNode)
               this.march(this.pick(p))
-            } else if (this.startNode !== this.selected) this.march(this.startNode)
+            } else if (this.retap) this.clear()
+            else if (this.startNode !== this.selected) this.march(this.startNode)
           } else if (this.dragging || this.startNode !== this.selected) this.shoot(p)
         } else if (this.task === 'select' && !this.dragging) this.choose(this.startNode)
         else if (this.task === 'orbit' && !this.dragging) this.clear()
@@ -321,7 +350,16 @@ export class Controls {
       this.notice('Fly to a neutral or friendly site')
       return
     }
+    if (this.mode === 'move' && g.sites[this.selected].units < 2) {
+      if (g.sites[to].owner === this.side) this.select(to)
+      else this.notice(this.moveIssue())
+      return
+    }
     if (this.mode === 'move' && !route(g, this.side, this.selected, to).length) {
+      if (g.sites[to].owner === this.side) {
+        this.select(to)
+        return
+      }
       this.inspect = to
       this.notice(
         g.sites[to].owner === other(this.side)
@@ -456,21 +494,39 @@ export class Controls {
         base = site.hp > 0,
         team = site.owner
       const color = team === 0 ? ivory : team === 1 ? red : gray
-      const r = (base ? 17 : 14) - (small ? 2 : 0)
-      if (
-        selected >= 0 &&
-        this.destination < 0 &&
-        i !== selected &&
-        !this.firing &&
-        mode !== 'fort' &&
-        (mode === 'air' ? team !== other(this.side) : route(g, this.side, selected, i).length)
-      ) {
-        circle(p, r + 5)
-        c.strokeStyle = '#ffcd62'
-        c.lineWidth = 2
-        c.setLineDash([3, 5])
+      const r = (base ? 17 : 14) - (small ? 2 : 0) + (selected === i ? 4 : 0)
+      if (this.destination < 0 && this.reachable(i)) {
+        circle(p, r + 6)
+        c.lineWidth = 5
+        c.strokeStyle = '#1f181a99'
+        c.stroke()
+        c.strokeStyle = gold
+        c.lineWidth = 2.8
+        c.setLineDash([9, 4])
         c.stroke()
         c.setLineDash([])
+      }
+      if (i === selected) {
+        const pulse = reduce ? 0.5 : 0.5 + 0.5 * Math.sin(w.clock * 5)
+        circle(p, r + 12 + pulse * 5)
+        c.fillStyle = '#ffb33142'
+        c.fill()
+        c.strokeStyle = '#febb3a'
+        c.lineWidth = 2
+        c.stroke()
+        circle(p, r + 7)
+        c.lineWidth = 8
+        c.strokeStyle = ink
+        c.stroke()
+        c.fillStyle = gold
+        c.beginPath()
+        c.moveTo(x, y - r - 11)
+        c.lineTo(x - 9, y - r - 23)
+        c.lineTo(x + 9, y - r - 23)
+        c.closePath()
+        c.lineWidth = 2
+        c.stroke()
+        c.fill()
       }
       if (i === selected || i === this.destination || i === this.inspect) {
         circle(p, r + 8)
@@ -499,12 +555,12 @@ export class Controls {
       else c.roundRect(-r, -r, r * 2, r * 2, 5)
       c.lineWidth = base ? 2.5 : 1.6
       c.strokeStyle = team === 1 ? '#ffc2ad' : color
-      c.fillStyle = team === 1 ? '#bf1c35' : team === 0 ? ivory : '#11252dcc'
+      c.fillStyle = i === selected ? gold : team === 1 ? '#bf1c35' : team === 0 ? ivory : '#11252dcc'
       c.fill()
       c.stroke()
       c.shadowBlur = 0
       c.shadowOffsetY = 0
-      c.fillStyle = team === 0 ? ink : 'white'
+      c.fillStyle = i === selected || team === 0 ? ink : 'white'
       c.font = '700 ' + (small ? 16 : 19) + 'px "Barlow Condensed"'
       c.fillText(String(site.units), 0, 0)
       if (base) {
@@ -526,7 +582,7 @@ export class Controls {
                 ? site.hp + ' HP'
                 : ''
               : type
-      if (i === 7) {
+      if (i === 7 && (selected < 0 || (mode !== 'move' && mode !== 'air'))) {
         c.strokeStyle = gold
         c.lineWidth = 2
         circle({ x: 0, y: 0 }, r + 5)
@@ -696,7 +752,7 @@ export class Controls {
       const targets = [
         hp ? 'Base −' + hp + ' HP' : sites.length ? 'Garrison' : '',
         troops.length ? 'Squad' : '',
-        contact ? 'Skirmish' : '',
+        contact ? 'Sky Duel' : '',
       ].filter(Boolean)
       for (let i = 0; i < points.length; i++) {
         if (!inside(points[i])) continue

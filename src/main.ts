@@ -138,12 +138,12 @@ const rules = `<h2>Field manual</h2>
 <p>Six defenders repel one extra attacker, twelve repel two and eighteen repel three. Ridges repel four with six defenders. The rest trade evenly. Each attacker past the garrison deals three base damage.</p>
 <h3>04 &nbsp; Spend an order</h3>
 <p>Move, Fortify and Strike each cost one point. Fortify trades two troops for nine armor instantly. Select Strike and drag to aim. The circle estimates blast size. Highlighted sites are in range. Aim at garrisons or lead moving squads, even between sites. Both teams can lose troops. Direct hits take up to 3 base HP, or 7 for Atomic. Send troops to destroy the last point.</p>
-<p>Airlift costs two points and flies up to 16 directly to a friendly or neutral site. Connect the central relay to enable one atomic strike costing two points and nine troops. Your opponent sees 9.5 seconds of warning.</p>
-<p>Tap Intercept in the bottom bar in the last 2.4 seconds. No selection required. It adds 6.5 seconds to strike reload and takes 35 seconds to recover. Tap the incoming alert to see the target.</p>
+<p>Airlift costs two points and flies up to 16 directly to a friendly or neutral site. Connect the central relay to enable one atomic strike costing two points and nine troops. Your opponent sees 11.5 seconds of warning.</p>
+<p>Tap Intercept in the bottom bar as soon as a strike launches. No selection required. It adds 6.5 seconds to strike reload and takes 35 seconds to recover. Tap the alert beside it to see the target. Hostile marches take 28% longer, giving defenders time to react.</p>
 <h3>05 &nbsp; Meet on the road</h3>
-<p>Outdamage your rival in a 30-second firefight. Move with WASD, arrows or the stick. Aim with the mouse and hold to shoot. On touch, drag to aim and fire. Eight shots trigger an automatic reload.</p>
-<p>Rocks and cargo block shots. Press G, right-click or tap Grenade to lob over cover. Dodge with Space or the button. The damage leader can take up to a quarter of the rival squad. The larger surviving force advances, with damage breaking ties. Retreat returns you to the last site if you still own it.</p>
-<p>The match stays live. Tap Map to give orders or Fight to return. Intercept still works here. A strike on a skirmish hits both squads.</p>`
+<p>Sky Duel · Steer behind the rival jet. Hold them in your gold cone for 0.4 seconds to score a tag. Drag anywhere, or steer with WASD or arrows. Boost with Space or the button to break a lock. Long turns widen your circle. Fly straight or boost to take a tighter turn. At the edge your pilot banks back in.</p>
+<p>After two seconds to line up, you have twenty seconds to score. A four-tag lead costs the other squad up to a quarter of its troops. The larger surviving force advances, with tags breaking ties. Retreat returns you to the last site if you still own it.</p>
+<p>The match stays live. Tap Map to give orders or Sky Duel to return. Intercept still works here. A strike on a skirmish hits both squads.</p><p><a href="/terrain.txt" target="_blank" rel="noopener">Terrain credits</a></p>`
 function dialog(html: string, actions: [string, () => void][]) {
   modal.innerHTML = '<div class="scroll">' + html + '</div><footer></footer>'
   for (const [name, fn] of actions) {
@@ -383,7 +383,7 @@ async function start() {
     if (g) dialog(rules, [['Got it', () => {}]])
     else
       dialog(rules, [
-        ['Try skirmish', training],
+        ['Try Sky Duel', training],
         ['Got it', () => {}],
       ])
   }
@@ -423,7 +423,12 @@ async function start() {
   }
   $('move').onclick = () => {
     controls.change('move')
-    notice('Choose your site and a connected destination')
+    notice(
+      controls.moveIssue() ||
+        (controls.selected >= 0
+          ? 'Tap a gold ring to preview the march'
+          : 'Choose your site and a connected destination'),
+    )
   }
   $('air').onclick = () => {
     if (controls.mode === 'air') {
@@ -472,7 +477,7 @@ async function start() {
     }
     if (big) {
       dialog(
-        '<h2>Arm atomic strike?</h2><p>One per duel. Firing spends two orders and nine troops. Blast damage affects both sides. Your opponent has 9.5 seconds of warning.</p>',
+        '<h2>Arm atomic strike?</h2><p>One per duel. Firing spends two orders and nine troops. Blast damage affects both sides. Your opponent has 11.5 seconds of warning.</p>',
         [
           [
             'Arm & aim',
@@ -497,7 +502,7 @@ async function start() {
       return
     }
     if (!s || !g || s.end - g.tick > INTERCEPT) {
-      notice('Intercept in the final 2.4 seconds')
+      notice('Tap when a strike launches · protects any target')
       return
     }
     command({ kind: 'block', id: s.id })
@@ -616,16 +621,7 @@ async function start() {
       .sort((a, b) => a.end - b.end)[0]
     const i = threat?.route.at(-1)
     const p = s ? sphere(s.target) : i !== undefined ? anchors[i] : undefined
-    const at = p && world.project(p)
-    const off =
-      at &&
-      (field.active ||
-        at.z <= 0 ||
-        at.x < 22 ||
-        at.x > world.w - 22 ||
-        at.y < 73 ||
-        at.y > world.h - 109)
-    const key = s ? 's' + s.id : off ? 'm' + threat?.id : ''
+    const key = s ? 's' + s.id : threat ? 'm' + threat.id : ''
     if (alertKey !== key) {
       alertKey = key
       $('alerts').replaceChildren()
@@ -642,8 +638,8 @@ async function start() {
       set(
         $('alerts').firstChild as Element,
         s
-          ? (s.nuke ? '☢ Atomic' : 'Incoming') + ' · ' + ((s.end - g.tick) / 10).toFixed(1) + 's ↗'
-          : 'Attack · ' + places[i!][0] + ' ↗',
+          ? (s.nuke ? 'Atomic' : 'Target') + ' · ' + ((s.end - g.tick) / 10).toFixed(1) + 's ↗'
+          : places[i!][0] + ' · ' + Math.ceil((threat!.end - g.tick) / 10) + 's ↗',
       )
   }
   function tutorial() {
@@ -658,10 +654,10 @@ async function start() {
     const n = Math.max(Math.floor(g.tick / 100), lesson)
     const steps = [
       'Tap a ' + (side ? 'crimson diamond' : 'white circle') + '. Numbers show troops.',
-      'Tap a gray site. Check its defense, then press Send. Move costs one point.',
+      'Tap a ringed site. Choose how many to send, then tap Send.',
       'Bank three orders. One refills every eight seconds. Queue a move while you wait.',
       'Select a site. Fortify adds armor. Airlift skips routes for two points.',
-      'Strike garrisons or moving troops. Tap Intercept to block in the last 2.4s from any view.',
+      'Strike garrisons or moving troops. Tap Intercept to block during flight from any view.',
       'Link the relay to arm one atomic strike. Only troops break bases.',
     ]
     set($('tutorial').querySelector('small')!, 'Field guide  /  ' + Math.ceil((600 - g.tick) / 10) + 's')
@@ -720,33 +716,37 @@ async function start() {
         : link.searching
           ? 'Practice · Searching'
           : drill
-            ? 'Skirmish drill'
+            ? 'Sky Duel drill'
             : 'Practice',
     )
     $('cancel').hidden = !link.searching
     const ready = incoming().some((s) => s.end - t <= INTERCEPT) && cd(p.block) <= 0
     for (const id of ['move', 'air', 'fort', 'fire', 'nuke'])
-      $(id).classList.toggle('active', mode === id)
+      $(id).classList.toggle('active', mode === id && selected >= 0)
     const incomingShot = incoming()[0]
-    const dock = $(field.active ? 'fieldActions' : controls.plan ? 'budget' : 'bar')
-    if ($('block').parentElement !== dock) dock.appendChild($('block'))
+    const dock = $(field.active ? 'fieldTools' : 'commands')
+    if ($('defense').parentElement !== dock)
+      dock.insertBefore($('defense'), $(field.active ? 'fieldActions' : 'bar'))
+    $('defense').hidden = drill
     btn('block').disabled = !controls.enabled
     $('block').classList.toggle('ready', ready)
     $('block').classList.toggle('incoming', !!incomingShot)
-    set($('block').querySelector('small')!, incomingShot ? 'Incoming' : 'HQ · Global')
+    set(
+      $('block').querySelector('small')!,
+      incomingShot
+        ? (incomingShot.nuke ? 'Atomic' : 'Strike') +
+            ' · ' +
+            ((incomingShot.end - t) / 10).toFixed(1) +
+            's'
+        : 'All bases',
+    )
     const atomic = atomicReady(g, side)
     if (!atomic && mode === 'nuke') controls.change('move')
     $('nuke').hidden = !atomic
     label('fire', cd(p.fire) > 0 ? 'Load ' + cd(p.fire) + 's' : 'Strike')
     label(
       'block',
-      cd(p.block) > 0
-        ? 'Refill ' + cd(p.block) + 's'
-        : ready
-          ? 'Block now'
-          : incomingShot
-            ? 'Block in ' + ((incomingShot.end - t - INTERCEPT) / 10).toFixed(1) + 's'
-            : 'Intercept',
+      cd(p.block) > 0 ? 'Refill ' + cd(p.block) + 's' : ready ? 'Intercept now' : 'Intercept',
     )
     const cost = mode === 'air' || mode === 'nuke' ? 2 : 1
     const budget = $('budget')
@@ -825,7 +825,28 @@ async function start() {
                   ? 'Cut off'
                   : benefit[front.terrain[i]]) +
                 (selected >= 0 ? ' · Choose target' : '')
-    set($('selection'), hint)
+    const trouble = controls.moveIssue()
+    const active = selected >= 0 && mode === 'move'
+    const noAir = selected >= 0 && mode === 'air' && (!site.supplied || site.stun > t || site.units < 2)
+    const airIssue = !site?.supplied
+      ? 'Airlift needs a linked base'
+      : site?.stun > t
+        ? 'Suppressed · wait for recovery'
+        : 'Airlift needs at least 2 troops'
+    $('selection').classList.toggle('picked', active)
+    set(
+      $('selection'),
+      noAir
+        ? airIssue
+        : active && trouble
+          ? trouble
+          : active && !controls.plan
+            ? 'From ' + places[selected][0] + ' · ' + (site.units - 1) + ' free · Tap a gold ring'
+            : active
+              ? places[selected][0] + ' → ' + hint
+              : hint,
+    )
+    if (noAir || (active && trouble)) btn('commit').disabled = true
     alerts()
     tutorial()
   }
@@ -934,7 +955,7 @@ async function start() {
         dialog(
           '<h2>' +
             (r.advance === 0 ? 'Route won' : r.advance === 1 ? 'Route lost' : 'Standoff') +
-            '</h2><p>Damage · You ' +
+            '</h2><p>Tags · You ' +
             r.scores[0] +
             ' · Rival ' +
             r.scores[1] +
@@ -942,9 +963,9 @@ async function start() {
             r.left[0] +
             ' · Rival ' +
             r.left[1] +
-            '</p><p>A 48-point damage lead costs your rival up to a quarter of their squad. The larger force advances.</p>',
+            '</p><p>A four-tag lead costs your rival up to a quarter of their squad. The larger force advances.</p>',
           [
-            ['Retry skirmish', training],
+            ['Retry Sky Duel', training],
             ['Practice vs bot', practice],
             ['Main menu', lobby],
           ],
@@ -989,5 +1010,15 @@ start().catch((e) => {
   set($('loading'), 'Could not start · check WebGL 2 and reload')
 })
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-  void navigator.serviceWorker.register('/offline.js').catch(() => notice('Offline cache unavailable'))
+  const upgrading = !!navigator.serviceWorker.controller
+  navigator.serviceWorker.addEventListener(
+    'controllerchange',
+    () => {
+      if (upgrading && !document.body.classList.contains('playing')) location.reload()
+    },
+    { once: true },
+  )
+  void navigator.serviceWorker
+    .register('/offline.js', { updateViaCache: 'none' })
+    .catch(() => notice('Offline cache unavailable'))
 }

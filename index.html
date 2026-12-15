@@ -55,24 +55,18 @@
         <button id="pause" aria-label="Battle menu"><i data-i="menu"></i></button><span id="mode"></span
         ><button id="cancel">Cancel Search</button>
       </div>
-      <div id="defense">
-        <div id="alerts"></div>
-      </div>
       <div id="encounters" hidden></div>
       <div id="fieldUI" hidden>
         <div id="fieldHeader">
           <div id="lane"></div>
           <strong id="contactTime"></strong><small id="climate"></small>
         </div>
-        <div id="stick" role="group" aria-label="Move"><i></i></div>
+
         <div id="fieldTools">
           <div id="fieldHint"></div>
           <div id="fieldActions">
             <button id="leaveField"><i data-i="map"></i><span>Map</span></button>
-            <div id="abilities">
-              <button id="grenade" aria-label="Grenade">Grenade</button
-              ><button id="dashState" aria-label="Dodge">Dodge</button>
-            </div>
+            <button id="dashState" aria-label="Boost">Boost</button>
             <button id="retreat"><i data-i="back"></i><span>Retreat</span></button>
           </div>
         </div>
@@ -105,17 +99,20 @@
           </div>
           <button id="commit"></button>
         </div>
-        <div id="budget"><span></span><i></i><i></i><i></i><small></small></div>
+        <div id="defense">
+          <div id="budget"><span></span><i></i><i></i><i></i><small></small></div>
+          <button id="block">
+            <i data-i="shield"></i>
+            <div><small>HQ · Global</small><span>Intercept</span></div>
+          </button>
+          <div id="alerts"></div>
+        </div>
         <div id="bar">
           <button id="move"><i data-i="move"></i><span>Move</span></button>
           <button id="air"><i data-i="plane"></i><span>Airlift</span></button>
           <button id="fort"><i data-i="wall"></i><span>Fortify</span></button>
           <button id="fire"><i data-i="aim"></i><span></span></button>
           <button id="nuke" hidden><i data-i="atom"></i><span>Atomic</span></button>
-          <button id="block">
-            <i data-i="shield"></i>
-            <div><small>HQ · Global</small><span>Intercept</span></div>
-          </button>
         </div>
       </div>
     </section>

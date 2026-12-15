@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { runner, viewRig, scenery } from '../src/render/outpost'
+import { jet } from '../src/render/jet'
 import { build } from '../src/render/models'
 
 test('land garrisons and sea decks retain distinct silhouettes when fortified', () => {
@@ -27,23 +27,24 @@ test('squads have articulated hips, knees and shoulders on both sides', () => {
   }
 })
 
-test('route environments and actors have finite geometry and fit their gameplay volumes', () => {
-  for (const geo of [
-    scenery(88, true, false, false),
-    scenery(35, false, true, false),
-    scenery(65, false, false, true),
-    runner(0),
-    runner(1),
-    viewRig(0),
-    viewRig(1),
-  ]) {
+test('both jets have finite geometry and fit their flight markers', () => {
+  for (const geo of [jet(0), jet(1)]) {
     for (const a of Object.values(geo.attributes)) assert.ok(a.array.every(Number.isFinite))
-    if (geo.hasAttribute('joint')) {
-      geo.computeBoundingBox()
-      const box = geo.boundingBox!
-      assert.ok(box.min.y >= -0.01 && box.max.y < 3.25 && box.max.y > 3)
-      assert.ok(box.max.x < 1.04 && box.min.x > -1.04)
-    }
+    geo.computeBoundingBox()
+    assert.ok(geo.boundingBox!.max.x < 1.3 && geo.boundingBox!.max.y < 1)
     geo.dispose()
   }
+})
+
+import { icons, landmark } from '../src/render/landmarks'
+test('regional landmarks have distinct geometry and finite coordinates', () => {
+  const footprints = new Set()
+  for (const [name] of icons) {
+    const g = landmark(name)
+    for (const a of Object.values(g.attributes)) assert.ok(a.array.every(Number.isFinite), name)
+    g.computeBoundingBox()
+    footprints.add(g.boundingBox!.max.toArray().join(','))
+    g.dispose()
+  }
+  assert.equal(footprints.size, icons.length)
 })

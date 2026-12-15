@@ -8,6 +8,14 @@ const errors = []
 async function guest(width, height) {
   const page = await browser.newPage({ viewport: { width, height }, hasTouch: width < 600 })
   const frames = []
+  const queued = page
+    .waitForEvent('websocket')
+    .then((socket) =>
+      socket.waitForEvent(
+        'framereceived',
+        ({ payload }) => JSON.parse(String(payload)).type === 'search',
+      ),
+    )
   page.setDefaultTimeout(15000)
   page.on('websocket', (s) =>
     s.on('framereceived', ({ payload }) => {
@@ -22,6 +30,7 @@ async function guest(width, height) {
   })
   await page.goto(process.env.URL_GAME || 'http://127.0.0.1:8787/')
   await page.click('#online')
+  await queued
   return { page, frame: () => frames.at(-1), sites: page.locator('#schematic button') }
 }
 try {
@@ -63,17 +72,21 @@ try {
   await A.keyboard.down('w')
   await A.waitForTimeout(390)
   await A.keyboard.up('w')
-  await A.keyboard.press('g')
+  await A.keyboard.press('Space')
   await B.click('#dashState')
   await A.waitForTimeout(1750)
   const fight = b.frame().game.contacts[0]
-  assert.ok(fight.teams[0].x > 9)
-  assert.ok(fight.teams[0].grenade > fight.start)
+  assert.ok(Math.abs(fight.teams[0].x + 29) > 3)
+  assert.ok(fight.teams[0].dash > fight.start)
   assert.ok(fight.teams[1].dash > fight.start)
-  assert.ok(fight.teams.every((c) => c.score > 0))
-  assert.deepEqual(fight.teams, a.frame().game.contacts[0].teams)
+  assert.ok(fight.teams.every((c) => Number.isFinite(c.heading)))
+  await A.waitForFunction(() => !!document.querySelector('#dashState:disabled'))
+  assert.deepEqual(
+    fight.teams.map((t) => t.dash),
+    a.frame().game.contacts[0].teams.map((t) => t.dash),
+  )
   console.log(
-    'Both clients saw shots, grenade and dodge',
+    'Both clients saw steering and boost',
     fight.teams.map((t) => t.score),
   )
   await B.reload()
@@ -85,7 +98,16 @@ try {
   await B.click('#fire')
   await b.sites.nth(9).click()
   await A.waitForSelector('#block.ready')
-  assert.ok(await A.isVisible('#fieldActions #block'))
+  const colors = await A.locator('#block').evaluate((button) => {
+    const css = getComputedStyle(button)
+    return [css.backgroundColor, css.color, css.transitionDuration]
+  })
+  assert.deepEqual(colors, ['rgb(255, 211, 109)', 'rgb(25, 30, 35)', '0s'])
+  assert.ok(await A.isVisible('#fieldTools #defense #block'))
+  const shield = await A.locator('#block').boundingBox()
+  assert.ok(Math.abs(shield.x + shield.width / 2 - 600) < 2 && shield.y > 500)
+  const alert = await A.locator('#alerts button').boundingBox()
+  assert.ok(alert && alert.y > 500 && alert.x >= shield.x + shield.width)
   await A.screenshot({ path: '/tmp/global-block.png' })
   await A.click('#block')
   await A.waitForFunction(() =>

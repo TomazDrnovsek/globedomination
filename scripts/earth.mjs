@@ -1,7 +1,7 @@
 import { ridges, major } from '../src/sim/ranges.ts'
 import { detail } from './detail.mjs'
 import { readFileSync, writeFileSync } from 'node:fs'
-import { gzipSync } from 'node:zlib'
+import { gzipSync, gunzipSync } from 'node:zlib'
 import { feature } from 'topojson-client'
 import Delaunator from 'delaunator'
 const world = JSON.parse(readFileSync('node_modules/world-atlas/land-50m.json', 'utf8'))
@@ -144,6 +144,34 @@ for (const [width, peak, ...path] of ridges) {
     }
   }
 }
+
+// Elevation samples preserve real cirques, high plains and river cuts. Keep the
+// authored crest as an art-directed spine through the actual mountain mass.
+const regions = JSON.parse(gunzipSync(readFileSync('scripts/relief.gz'))).map((r) => ({
+  ...r,
+  values: Buffer.from(r.data, 'base64'),
+}))
+function sculpt(lon, lat, ridge) {
+  for (const { west, south, w, h, values } of regions) {
+    const x = Math.floor((lon - west) * 10),
+      y = Math.floor((lat - south) * 10)
+    if (x < 0 || x >= w || y < 0 || y >= h) continue
+    const weight = Math.min(1, x / 12, y / 12, (w - 1 - x) / 12, (h - 1 - y) / 12)
+    const k = x + y * w,
+      z = values[k]
+    const shoulder = (values[k - 3] + values[k + 3] + values[k - 3 * w] + values[k + 3 * w]) / 4 || z
+    const scale = west === 4 ? 2.12 : west === 61 ? 1.06 : 1.35
+    const body = Math.max(0, z * 0.83 + shoulder * 0.17 + 0.64 * (z - shoulder)) * scale
+    // Smooth high plateau behind the Himalayan escarpment. Preserve the
+    // extreme highs of the real relief and the Himalayan/Karakoram crest.
+    const tibet = west === 61 && lon >= 73 && lon < 102 && lat < 39 && lat > 24
+    const summit = tibet
+      ? Math.max(body * 0.59 + Math.max(0, body - 175) * 0.87, ridge * 0.72 + body * 0.34)
+      : Math.max(body * 0.78 + ridge * 0.21, ridge * 0.65 + body * 0.39)
+    return ridge + (summit - ridge) * weight
+  }
+  return ridge
+}
 const pts = [],
   elev = []
 function add(x, y, crest = 0) {
@@ -158,7 +186,7 @@ function add(x, y, crest = 0) {
             9 +
               Math.min(10, step[i] / 4) +
               rand() * 7 +
-              Math.max(crest, height[i] * (0.51 + rand() * 0.4)),
+              sculpt(x * 360 - 180, y * 180 - 90, Math.max(crest, height[i] * (0.58 + rand() * 0.23))),
           ),
         ),
   )
@@ -217,6 +245,18 @@ for (const [width, peak, ...path] of major) {
       along += len / n
     }
   }
+}
+// Interlock valley and spur vertices with the surrounding triangulation.
+for (const { west, south, w, h, values } of regions) {
+  const stride = west === 4 ? 2 : west === 61 ? 3 : west === -82 ? 4 : 5
+  for (let y = stride; y < h - stride; y += stride)
+    for (let x = stride; x < w - stride; x += stride) {
+      const k = y * w + x
+      if (values[k] < 18 && values[k + stride] < 25 && values[k + w * stride] < 25) continue
+      const lon = west + (x + 0.5 + stride * (rand() - 0.5) * 0.84) / 10,
+        lat = south + (y + 0.5 + stride * (rand() - 0.5) * 0.84) / 10
+      add((lon + 180) / 360, (lat + 90) / 180)
+    }
 }
 // Separate jagged summits. Leave irregular passes between groups.
 const peaks = []

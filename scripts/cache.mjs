@@ -21,6 +21,7 @@ self.addEventListener('fetch',e=>{
  const url=new URL(e.request.url)
  if(url.origin!==location.origin||e.request.method!=='GET')return
  const path=url.pathname==='/index.html'?'/':url.pathname
+ if(path==='/'||path==='/earth.bin'){e.respondWith(fetch(e.request,{cache:'no-cache'}).then(r=>r.ok?r:Promise.reject()).catch(()=>caches.open(key).then(c=>c.match(path))));return}
  if(assets.includes(path))e.respondWith(caches.open(key).then(async c=>(await c.match(path))||fetch(e.request)))
 })
 `,

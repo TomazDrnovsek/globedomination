@@ -1,4 +1,4 @@
-import { CONTACT } from '../src/sim/contact'
+import { CONTACT, pilot } from '../src/sim/contact'
 import { fronts } from '../src/sim/fronts'
 import { DurableObject } from 'cloudflare:workers'
 import { game, tick, order, other, type Side, type Game } from '../src/sim/game'
@@ -157,20 +157,8 @@ export class Duel extends DurableObject<Env> {
     for (const report of r.g.reports) report.scores ??= [0, 0]
     for (const b of r.g.contacts)
       for (const col of b.teams) {
-        if (!b.shots || col.ready === undefined) {
-          Object.assign(col, {
-            x: col.army.side ? 27 : 9,
-            z: 0,
-            dx: 0,
-            dz: 0,
-            moved: r.g.tick,
-            sprint: false,
-            score: 0,
-            ready: r.g.tick,
-            rounds: 0,
-            grenade: r.g.tick,
-          })
-          b.shots = []
+        if (col.heading === undefined) {
+          Object.assign(col, pilot(col.army.side, r.g.tick))
           b.end = Math.min(b.end, b.start + CONTACT)
         }
       }
@@ -196,7 +184,7 @@ export class Duel extends DurableObject<Env> {
   private run() {
     if (!this.loop && this.state?.start && this.state.g.result === null) {
       // During a skirmish synchronize every physics tick. Orders still
-      // broadcast immediately, including direction and dodge transitions.
+      // broadcast immediately, including steering and boost transitions.
       let next = 0
       this.loop = setInterval(() => {
         const now = Date.now()

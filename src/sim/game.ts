@@ -8,7 +8,7 @@ import { meet, resolveContacts, fieldOrder, type FieldOrder, type Contact, type 
 import { fronts } from './fronts'
 export const RANGE = 2.35,
   REGEN = 80,
-  INTERCEPT = 24,
+  INTERCEPT = 115,
   AIR_CAP = 16
 export const points = fronts[0].places.map((_, i) => ({ x: Math.floor(i / 3), y: i % 3 }))
 export const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
@@ -148,7 +148,9 @@ export function travel(g: Game, path: number[], count: number, air = false) {
       : Math.round(
           ((terrain === 'Ridge' ? 125 : terrain === 'Port' ? 70 : 96) +
             crossing(g.front, path[i], j).ticks) *
-            (g.sites[j].owner === owner && g.sites[j].supplied ? 0.7 : fast ? 0.85 : 1),
+            (g.sites[j].owner === owner && g.sites[j].supplied
+              ? 0.7
+              : (fast ? 0.85 : 1) * (g.sites[j].owner !== -1 && g.sites[j].owner !== owner ? 1.28 : 1)),
         )
     return end
   })
@@ -170,7 +172,7 @@ export function atomicReady(g: Game, side: Side) {
 function event(g: Game, kind: Event['kind'], side: Side, p: Point) {
   g.events.push({ kind, side, x: p.x, y: p.y, id: ++g.id, t: g.tick })
 }
-export const flight = (d: number, nuke: boolean) => (nuke ? 95 : Math.round(35 + 10 * d))
+export const flight = (d: number, nuke: boolean) => (nuke ? 115 : Math.round(65 + 10 * d))
 export const validPoint = (p: Point) =>
   p &&
   Number.isFinite(p.x) &&
@@ -183,18 +185,11 @@ export function order(g: Game, side: Side, c: Order): string {
   if (!c || g.result !== null) return 'Battle closed'
   const p = g.players[side],
     t = g.tick
-  if (
-    c.kind === 'burst' ||
-    c.kind === 'grenade' ||
-    c.kind === 'run' ||
-    c.kind === 'withdraw' ||
-    c.kind === 'dash'
-  )
-    return fieldOrder(g, side, c)
+  if (c.kind === 'run' || c.kind === 'withdraw' || c.kind === 'dash') return fieldOrder(g, side, c)
   if (c.kind === 'block') {
     const i = g.shots.findIndex((s) => s.id === c.id && s.side !== side)
     if (i < 0 || g.shots[i].end - t > INTERCEPT || p.block > t)
-      return 'Intercept in the final 2.4 seconds'
+      return p.block > t ? 'Intercept recharging' : 'No incoming strike'
     event(g, 'block', side, g.shots[i].target)
     g.shots.splice(i, 1)
     p.block = t + 350

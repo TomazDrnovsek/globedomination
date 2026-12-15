@@ -1,0 +1,12 @@
+Globe Domination | Terrain credits
+Natural Earth 1:50m via world-atlas (public domain).
+Mountain landforms sampled, quantized and stylized from Mapzen Terrain Tiles
+hosted on AWS, https://registry.opendata.aws/terrain-tiles/
+Source attribution: https://github.com/tilezen/joerd/blob/master/docs/attribution.md
+
+Austria terrain data © offene Daten Österreichs – Digitales Geländemodell (DGM) Österreich.
+Canada terrain data contains information licensed under the Open Government Licence – Canada.
+Europe terrain data produced using Copernicus data and information funded by the European Union - EU-DEM layers.
+Global ETOPO1 terrain data U.S. National Oceanic and Atmospheric Administration.
+Mexico terrain data source: INEGI, Continental relief, 2016.
+United States 3DEP (formerly NED) and global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey.
