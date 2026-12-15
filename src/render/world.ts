@@ -75,7 +75,7 @@ export class World {
     this.scene.add(earth.earth, this.light, new T.HemisphereLight(0xfff9f1, 0x8292bb, 1.67))
     this.models = new Models(this.scene)
     this.mark = new Wordmark(this.scene, earth.uniforms.grid.value)
-    this.minis = new Miniatures(this.scene, earth.geo, earth.peaks)
+    this.minis = new Miniatures(this.scene, earth.geo)
     this.renderer.setClearColor(0, 0)
     this.resize()
     addEventListener('resize', () => this.resize())
@@ -275,9 +275,28 @@ export class World {
     c.top = (cy + Math.cos(this.clock * 101) * bump) / r
     c.bottom = c.top - h / r
     c.updateProjectionMatrix()
-    this.light.position.set(-0.84, 0.85, 0.77).applyQuaternion(c.quaternion)
+    const hour = this.lon * rad + this.clock * 0.009
+    const latitude = this.lat * rad
+    const u = this.earth.uniforms
+    u.seaClock.value = reduce ? 0 : this.clock
+    u.sunView.value
+      .set(
+        -0.82 + 0.28 * Math.sin(hour * 2),
+        0.77 - 0.51 * Math.sin(latitude) + 0.23 * Math.cos(hour),
+        0.78 + 0.22 * Math.cos(hour + latitude) + 0.21 * u.battle.value,
+      )
+      .normalize()
+    this.light.position.copy(u.sunView.value).applyQuaternion(c.quaternion)
+    const warmth = 0.5 + 0.5 * Math.sin(hour - latitude)
+    this.light.color.setRGB(1, 0.79 + 0.16 * warmth, 0.58 + 0.35 * warmth)
   }
-  update(dt: number, g: Game | undefined, t: number, aim?: { from: number; p: Point; big: boolean }) {
+  update(
+    dt: number,
+    g: Game | undefined,
+    t: number,
+    aim?: { from: number; p: Point; big: boolean },
+    formation?: () => void,
+  ) {
     this.clock += dt
     if (this.opening) {
       const pan = Math.max(0, 1 - this.clock / 1.94) ** 3
@@ -295,14 +314,12 @@ export class World {
     if (this.focus) {
       const f = 1 - Math.exp(-dt * 12),
         p = this.focus
-      this.lon += (((((p.lon - this.lon) % 360) + 540) % 360) - 180) * f
+      const delta = ((((p.lon - this.lon) % 360) + 540) % 360) - 180
+      this.lon += delta * f
       this.lat += (p.lat - this.lat) * f
-      this.zoom += (p.zoom - this.zoom) * f
+      this.zoom += (p.zoom - this.zoom) * (formation ? 1 - Math.exp(-dt * 4.6) : f)
       this.layout()
-      if (
-        Math.abs(this.lat - p.lat) + Math.abs(this.zoom - p.zoom) + Math.abs((this.lon - p.lon) % 360) <
-        0.001
-      )
+      if (Math.abs(this.lat - p.lat) + Math.abs(this.zoom - p.zoom) + Math.abs(delta) < 0.001)
         this.focus = undefined
     } else if (!aim) {
       if (Math.abs(this.vx) + Math.abs(this.vy) > 0.6) {
@@ -369,7 +386,7 @@ export class World {
         0.067 * scale,
         1.4 + f,
       )
-    } else {
+    } else if (!formation) {
       const size = clamp(23 / this.r + 0.011, 0.013, 0.067)
       for (let i = 0; i < g.sites.length; i++) {
         const s = g.sites[i],
@@ -509,6 +526,7 @@ export class World {
       if (aim && Number.isFinite(aim.p.x))
         fx.volley(anchors[aim.from], sphere(aim.p, dest), 1, aim.big, true, this.camera, this.r)
     }
+    formation?.()
     earth.uniforms.flash.value.copy(fx.flash)
     models.end()
     fx.end(this.r * this.renderer.getPixelRatio())

@@ -185,7 +185,8 @@ export function order(g: Game, side: Side, c: Order): string {
   if (!c || g.result !== null) return 'Battle closed'
   const p = g.players[side],
     t = g.tick
-  if (c.kind === 'run' || c.kind === 'withdraw' || c.kind === 'dash') return fieldOrder(g, side, c)
+  if (c.kind === 'barrage' || c.kind === 'withdraw' || c.kind === 'deflect')
+    return fieldOrder(g, side, c)
   if (c.kind === 'block') {
     const i = g.shots.findIndex((s) => s.id === c.id && s.side !== side)
     if (i < 0 || g.shots[i].end - t > INTERCEPT || p.block > t)

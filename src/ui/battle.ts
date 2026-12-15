@@ -752,7 +752,7 @@ export class Controls {
       const targets = [
         hp ? 'Base −' + hp + ' HP' : sites.length ? 'Garrison' : '',
         troops.length ? 'Squad' : '',
-        contact ? 'Sky Duel' : '',
+        contact ? 'Barrage' : '',
       ].filter(Boolean)
       for (let i = 0; i < points.length; i++) {
         if (!inside(points[i])) continue

@@ -1,6 +1,5 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { jet } from '../src/render/jet'
 import { build } from '../src/render/models'
 
 test('land garrisons and sea decks retain distinct silhouettes when fortified', () => {
@@ -24,15 +23,6 @@ test('squads have articulated hips, knees and shoulders on both sides', () => {
     for (let i = 0; i < joint.count; i++) pivots.add(joint.getX(i))
     for (const id of [1, -1, 2, -2, 4, -4]) assert.ok(pivots.has(id), name + ' missing pivot ' + id)
     model.dispose()
-  }
-})
-
-test('both jets have finite geometry and fit their flight markers', () => {
-  for (const geo of [jet(0), jet(1)]) {
-    for (const a of Object.values(geo.attributes)) assert.ok(a.array.every(Number.isFinite))
-    geo.computeBoundingBox()
-    assert.ok(geo.boundingBox!.max.x < 1.3 && geo.boundingBox!.max.y < 1)
-    geo.dispose()
   }
 })
 

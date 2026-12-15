@@ -8,8 +8,7 @@ const iron = '#374350',
   limestone = '#dfc898',
   wood = '#82502d',
   roof = '#a43e2b',
-  slate = '#5f7587',
-  ivory = '#fff4d8'
+  slate = '#5f7587'
 function house(k: Kit, x: number, z: number, r: number, c: string) {
   k.box(limestone, x, 0.27 * r, z, 0.73 * r, 0.61 * r, 0.64 * r)
   for (const i of [-1, 1])
@@ -30,46 +29,6 @@ export function miniature(name: string, seed: number) {
   } else if (name === 'scrub') {
     k.add(new T.OctahedronGeometry(0.42), '#a97e61', -0.2, 0.13, 0)
     k.add(new T.DodecahedronGeometry(0.28), '#85634a', 0.3, 0.04, 0.3)
-  } else if (name === 'peak') {
-    // Asymmetric, chipped stone faces with a separate saw-toothed snow line.
-    const sides = 7,
-      tip = new T.Vector3((r() - 0.5) * 0.49, 1.64, (r() - 0.5) * 0.42)
-    const base = [],
-      middle = [],
-      snow = []
-    for (let i = 0; i < sides; i++) {
-      const a = ((i + r() * 0.33) * tau) / sides
-      const v = new T.Vector3(
-        Math.cos(a) * (0.92 + r() * 0.55),
-        -0.17,
-        Math.sin(a) * (0.66 + r() * 0.48),
-      )
-      base.push(v)
-      middle.push(
-        v
-          .clone()
-          .lerp(tip, 0.29 + r() * 0.18)
-          .multiplyScalar(1.16),
-      )
-      snow.push(
-        middle
-          .at(-1)!
-          .clone()
-          .lerp(tip, 0.27 + r() * 0.34),
-      )
-    }
-    function face(a: T.Vector3, b: T.Vector3, c: T.Vector3, tint: string) {
-      k.add(new T.BufferGeometry().setFromPoints([a, b, c]), tint, 0, 0, 0)
-    }
-    for (let i = 0; i < sides; i++) {
-      const j = (i + 1) % sides
-      const stone = ['#586273', '#606f75', '#7a8281', '#697785'][i % 4]
-      face(base[i], middle[i], base[j], stone)
-      face(base[j], middle[i], middle[j], stone)
-      face(middle[i], snow[i], middle[j], slate)
-      face(middle[j], snow[i], snow[j], slate)
-      face(snow[i], tip, snow[j], i % 2 ? '#f8f6e8' : '#e5f4ff')
-    }
   } else if (name === 'pine' || name === 'grove') {
     for (let i = 0; i < 5; i++) {
       const s = 0.62 + r() * 0.68,
@@ -124,30 +83,6 @@ export function miniature(name: string, seed: number) {
     house(k, 0.3, -0.56, 0.53, wood)
     for (let i = 0; i < 6; i++)
       k.box(i % 2 ? '#9e8041' : '#c6a952', -0.37, 0.03, 0.43 + i * 0.082, 0.68, 0.069, 0.076)
-  } else if (name === 'beacon') {
-    for (let i = 0; i < 5; i++)
-      k.drum(i % 2 ? roof : ivory, 0, 0.15 + i * 0.3, 0, 0.32 - i * 0.026, 0.31, 0.294 - i * 0.026, 8)
-    k.drum(iron, 0, 1.52, 0, 0.31, 0.09)
-    k.drum('#ffba47', 0, 1.71, 0, 0.174, 0.36)
-    k.drum(iron, 0, 1.965, 0, 0.253, 0.22, 0)
-  } else if (name === 'city') {
-    for (let i = 0; i < 9; i++) {
-      const x = 0.5 * ((i % 3) - 1),
-        z = 0.5 * (Math.floor(i / 3) - 1),
-        h = 0.44 + r() * 1.14
-      k.box(i % 2 ? slate : iron, x, h * 0.5, z, 0.42, h, 0.405)
-      k.box('#9bafb4', x, h, z, 0.42, 0.072, 0.414)
-      for (let j = 0.24; j < h - 0.05; j += 0.22)
-        k.box(i % 3 ? '#7fa4ac' : '#f7cf8e', x, j, z, 0.425, 0.052, 0.41)
-    }
-  } else if (name === 'plant') {
-    for (const f of [-1, 1]) {
-      k.drum(slate, f * 0.47, 0.52, 0, 0.433, 1, 0.273, 10)
-      k.drum(iron, f * 0.47, 1.069, 0, 0.28, 0.113, 0.322, 10)
-      k.drum(roof, f * 0.47, 1.154, 0, 0.334, 0.072, 0.344)
-      k.drum(iron, f * 0.47, 1.196, 0, 0.257, 0.012)
-    }
-    for (let i = 0; i < 4; i++) k.box(iron, i * 0.47 - 0.7, 0.15, 0.65, 0.38, 0.28, 0.36)
   } else if (name === 'cloud') {
     for (let i = 0; i < 6; i++) {
       const radius = 0.31 + 0.76 * Math.sin((i / 5) * Math.PI) * (0.38 + r() * 0.62)
@@ -159,24 +94,11 @@ export function miniature(name: string, seed: number) {
         r() * 0.52,
       )
     }
-  } else if (name === 'foam') {
-    k.box('#b6e4dc', 0, 0, 0, 1, 0.031, 0.083)
-    if (seed % 2) k.box('#8cc7c4', 0.37, 0, 0.24, 0.63, 0.03, 0.062)
   } else if (name === 'shade')
     k.add(new T.CircleGeometry(1, 9).rotateX(-Math.PI / 2), '#152a32', 0, 0, 0)
   return k.finish()
 }
 const landmarks: [string, number, number, number][] = [
-  ['city', -4, 56, 0.059],
-  ['beacon', -9, 43, 0.038],
-  ['plant', 20, 29, 0.039],
-  ['beacon', 17, -33, 0.033],
-  ['beacon', -69, 43, 0.043],
-  ['city', 36, 56, 0.063],
-  ['city', 79, 28, 0.055],
-  ['beacon', 142, 39, 0.047],
-
-  ['city', 110, 31, 0.05],
   ['palm', 21, 22, 0.036],
   ['palm', -4, 22, 0.035],
   ['palm', 11, 30, 0.028],
@@ -205,12 +127,6 @@ export class Miniatures {
     transparent: true,
     depthWrite: false,
   })
-  foam = new T.MeshBasicMaterial({
-    vertexColors: true,
-    transparent: true,
-    opacity: 0.52,
-    depthWrite: false,
-  })
   group = new T.Group()
   weather = new T.Group()
   zoom = { value: 1 }
@@ -226,7 +142,7 @@ export class Miniatures {
   readonly bounds = new T.Frustum()
   readonly sphere = new T.Sphere()
   readonly packs: { mesh: T.InstancedMesh; items: T.Matrix4[]; radius: number; near: boolean }[] = []
-  constructor(scene: T.Scene, geo: Geography, peaks: Float32Array) {
+  constructor(scene: T.Scene, geo: Geography) {
     const rng = random(11566)
     const batches = new Map<string, T.Matrix4[]>()
     function put(
@@ -257,40 +173,16 @@ export class Miniatures {
       this.group.add(m)
       put('shade', lon + 0.3, lat - 0.3, size * 0.72, heading, level + 0.003)
     }
-    for (let i = 0; i < peaks.length; i += 4) {
-      const x = peaks[i],
-        y = peaks[i + 1],
-        d = peaks[i + 2],
-        z = unit(x, y)
-      if (avoid.some((p) => z.distanceTo(p) < 0.061)) continue
-      // Authored mountain belts are part of the continuous Earth surface.
-      if (
-        (x > 61 && x < 102 && y > 23 && y < 39) ||
-        (x > 5 && x < 16 && y > 43 && y < 49) ||
-        (x < -60 && x > -83 && y < 13) ||
-        (x < -100 && y > 18)
-      ) {
-        avoid.push(z)
-        continue
-      }
-      const size = 0.042 * d
-      put('peak', x, y, size, peaks[i + 3], 1.008, 0.08, i % 7)
-      put('shade', x + size * 19, y - size * 13, size * 1.15, peaks[i + 3], 1.016)
-      avoid.push(z)
-    }
     for (const [type, x, y, s] of landmarks) {
       put(type, x, y, s, 0.55, 1.011, 0.32)
-      put('shade', x + 0.6, y - 0.4, s * (type === 'plant' ? 1.31 : 0.87), 0, 1.015)
+      put('shade', x + 0.6, y - 0.4, s * 0.87, 0, 1.015)
     }
     for (let i = 0; i < 4600; i++) {
       const x = rng() * 360 - 180,
         y = Math.asin(rng() * 2 - 1) / rad,
         z = unit(x, y)
       if (Math.abs(y) > 69) continue
-      if (!geo.land(x, y)) {
-        if (rng() < 0.21) put('foam', x, y, 0.013 + rng() * 0.024, rng() * 0.16, 1.001, 0, i % 2)
-        continue
-      }
+      if (!geo.land(x, y)) continue
       if (
         (y > 14 && y < 33 && x > -18 && x < 70) ||
         (y < -17 && x > 117 && x < 146) ||
@@ -318,7 +210,7 @@ export class Miniatures {
       const geometry = miniature(shadow ? 'shade' : type, +n)
       const m = new T.InstancedMesh(
         geometry,
-        shadow ? this.shade : type === 'foam' ? this.foam : cloud ? this.cloudMat : this.solid,
+        shadow ? this.shade : cloud ? this.cloudMat : this.solid,
         matrices.length,
       )
       matrices.forEach((v, i) => m.setMatrixAt(i, v))
@@ -373,14 +265,7 @@ export class Miniatures {
       this.packs.push({ mesh: m, items, radius: 0.026, near: true })
       this.local.add(m)
     }
-    for (const mat of [
-      this.shade,
-      this.solid,
-      this.foam,
-      this.regionalMat,
-      this.localShade,
-      monuments,
-    ]) {
+    for (const mat of [this.shade, this.solid, this.regionalMat, this.localShade, monuments]) {
       mat.onBeforeCompile = (shader) => {
         shader.uniforms.scenery =
           mat === monuments
@@ -400,7 +285,7 @@ export class Miniatures {
     this.weather.rotation.y = t * 0.008
     this.relief = T.MathUtils.smoothstep(r, 405, 1640)
     this.iconScale.value =
-      (playing ? 0.89 : 1.04) - this.relief * 0.28 - T.MathUtils.smoothstep(r, 1550, 4100) * 0.24
+      (playing ? 0.89 : 1.04) - this.relief * 0.19 - T.MathUtils.smoothstep(r, 1550, 4100) * 0.18
     this.zoom.value =
       (playing ? 0.79 : 1) -
       this.relief * (playing ? 0.43 : 0.61) -

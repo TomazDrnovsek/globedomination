@@ -1,8 +1,8 @@
-import { Field, layout } from '../render/field'
+import { Field } from '../render/field'
 import { places } from '../render/geo'
-import { reduce, type World } from '../render/world'
-import { clamp, other, type Game, type Order, type Side } from '../sim/game'
-import { DASH, PREP, type Contact } from '../sim/contact'
+import { type World } from '../render/world'
+import { other, type Game, type Order, type Side } from '../sim/game'
+import { duration, penalty, PREP, type Contact } from '../sim/contact'
 import { sound } from './audio'
 import type { Controls } from './battle'
 
@@ -15,7 +15,9 @@ const seconds = (v: number) => (Math.max(0, v) * 0.1).toFixed(1) + 's'
 
 export class Skirmish {
   private screen?: Field
-  private pointer?: { id: number; x: number; y: number }
+  private view?: { lon: number; lat: number; zoom: number }
+  private shots = new Map<number, HTMLButtonElement>()
+  private held = -1
   private open = 0
   private seen = 0
   private lastReport = 0
@@ -34,144 +36,73 @@ export class Skirmish {
     private send: (order: Order) => void,
     private notice: (s: string) => void,
     private resume: () => void,
+    private showMap: () => void,
   ) {
-    btn('leaveField').onclick = () => this.switchTo()
+    btn('leaveField').onclick = () => this.leaveForMap()
     btn('retreat').onclick = () => {
       if (this.open) this.send({ kind: 'withdraw', id: this.open })
     }
-    const canvas = world.hud
-    window.addEventListener('blur', () => this.stop())
-    window.addEventListener('resize', () => this.stop())
-    document.addEventListener('keydown', (e) => {
-      if (
-        !this.active ||
-        !this.controls.enabled ||
-        e.metaKey ||
-        e.ctrlKey ||
-        e.altKey ||
-        ![
-          'KeyW',
-          'KeyS',
-          'KeyA',
-          'KeyD',
-          'ArrowLeft',
-          'ArrowRight',
-          'ArrowUp',
-          'ArrowDown',
-          'Space',
-        ].includes(e.code)
-      )
-        return
-      e.preventDefault()
-      if (e.repeat) return
-      if (e.code === 'Space') this.boost()
-      else this.keys.add(e.code)
-    })
-    document.addEventListener('keyup', (e) => this.keys.delete(e.code))
-    btn('dashState').onpointerdown = (e) => {
-      if (e.button === 0 && !btn('dashState').disabled) this.boost()
+    btn('target').onclick = () => {
+      if (this.open && this.controls.enabled && this.held !== this.game?.tick) {
+        this.held = this.game!.tick
+        this.send({ kind: 'barrage', id: this.open })
+      }
     }
-    btn('dashState').onclick = (e) => {
-      if (e.detail === 0) this.boost()
-    }
-    for (const ev of [
-      'pointerdown',
-      'pointermove',
-      'pointerup',
-      'pointercancel',
-      'lostpointercapture',
-    ] as const) {
-      canvas.addEventListener(
+    for (const ev of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'wheel'] as const) {
+      world.hud.addEventListener(
         ev,
         (e) => {
           if (!this.active) return
+          if (ev === 'wheel') e.preventDefault()
           e.stopImmediatePropagation()
-          if (!this.controls.enabled) return
-          if (ev === 'pointerdown' && e.button === 0 && !this.pointer) {
-            canvas.setPointerCapture(e.pointerId)
-            this.pointer = { id: e.pointerId, x: e.clientX, y: e.clientY }
-            this.drive(this.game!, this.current!)
-          } else if (this.pointer?.id === e.pointerId) {
-            if (ev === 'pointermove') {
-              this.pointer.x = e.clientX
-              this.pointer.y = e.clientY
-            } else this.pointer = undefined
-          }
         },
-        true,
+        { capture: true, passive: false },
       )
     }
-    canvas.addEventListener(
-      'wheel',
-      (e) => {
-        if (this.active) {
-          e.preventDefault()
-          e.stopImmediatePropagation()
-        }
-      },
-      { capture: true, passive: false },
-    )
   }
-  private keys = new Set<string>()
-  private lastRun = -1
-  private lastBearing = Infinity
-  private stop() {
-    this.keys.clear()
-    this.pointer = undefined
-    this.lastRun = -1
-    this.lastBearing = Infinity
-  }
-  private input(b: Contact) {
-    const held = (s: string, key: string) =>
-      Number(this.keys.has('Key' + s) || this.keys.has('Arrow' + key))
-    const dx = held('D', 'Right') - held('A', 'Left')
-    const dz = held('S', 'Down') - held('W', 'Up')
-    if (dx || dz) return { dx, dz }
-    if (this.pointer) {
-      const me = b.teams[this.side]
-      const { x, y, scale } = layout(this.world.w, this.world.h)
-      const u = this.pointer.x - x - me.x * scale,
-        v = this.pointer.y - y - me.z * scale
-      const d = Math.hypot(u, v)
-      if (d > 8) return { dx: u / d, dz: v / d }
+  private shot(id: number) {
+    const button = document.createElement('button')
+    button.setAttribute('aria-label', 'Block incoming shot')
+    button.innerHTML = '<span>Block</span>'
+    const contact = this.open
+    const block = () => {
+      if (contact !== this.open || !this.controls.enabled || button.disabled) return
+      button.disabled = true
+      this.send({ kind: 'deflect', id: contact, shot: id })
     }
-    return null
-  }
-  private boost() {
-    if (!this.current || !this.game || !this.controls.enabled) return
-    const me = this.current.teams[this.side]
-    if (me.leave || this.game.tick < me.dash || this.game.tick < this.current.start + PREP) return
-    const bearing = this.input(this.current) ?? { dx: Math.cos(me.heading), dz: Math.sin(me.heading) }
-    this.send({ kind: 'dash', id: this.open, ...bearing })
-  }
-  private drive(g: Game, b: Contact) {
-    if (!this.controls.enabled) {
-      this.stop()
-      return
+    // Respond on contact. A fast moving target can leave the finger before pointerup.
+    button.onpointerdown = (e) => {
+      if (e.button === 0) {
+        e.preventDefault()
+        block()
+      }
     }
-    if (g.tick === this.lastRun || b.teams[this.side].leave) return
-    const input = this.input(b)
-    if (!input) {
-      this.lastBearing = Infinity
-      return
+    button.onclick = (e) => {
+      if (e.detail === 0) block()
     }
-    const a = Math.atan2(input.dz, input.dx)
-    if (Math.abs(this.lastBearing - a) < 0.026 && g.tick - this.lastRun < 5) return
-    this.lastRun = g.tick
-    this.lastBearing = a
-    this.send({ kind: 'run', id: b.id, ...input })
+    this.shots.set(id, button)
+    el('incoming').appendChild(button)
+    return button
   }
   reset() {
     this.seen = this.lastReport = this.lastBlock = 0
     this.game = undefined
-    if (this.screen) this.screen.id = -1
+    this.view = undefined
     this.switchTo()
     this.ids = ''
     el('encounters').replaceChildren()
     el('encounters').hidden = true
   }
+  leaveForMap() {
+    this.switchTo()
+    this.showMap()
+  }
   switchTo(id = 0) {
-    this.stop()
+    this.held = -1
+    this.shots.clear()
+    el('incoming').replaceChildren()
+    const w = this.world
+    if (!this.open && id) this.view = w.focus ?? { lon: w.lon, lat: w.lat, zoom: w.zoom }
     this.open = id
     this.current = this.game?.contacts.find((b) => b.id === id)
     this.controls.clear()
@@ -181,7 +112,11 @@ export class Skirmish {
     if (id) {
       this.resume()
       this.screen ??= new Field(this.world)
+      this.screen.focus(this.current!)
       sound('move')
+    } else if (this.view) {
+      w.seek(this.view)
+      this.view = undefined
     }
     document.body.classList.toggle('engaged', !!id)
     el('fieldUI').hidden = !id
@@ -218,7 +153,6 @@ export class Skirmish {
       )
         this.switchTo(b.id)
     }
-    if (this.current) this.drive(g, this.current)
     for (const r of g.reports) {
       if (r.seq <= this.lastReport) continue
       this.lastReport = r.seq
@@ -226,7 +160,7 @@ export class Skirmish {
         const outcome = r.advance === side ? 'Route won' : r.advance < 0 ? 'Standoff' : 'Route lost'
         this.notice(
           outcome +
-            ' · Tags ' +
+            ' · Hits ' +
             r.scores[side] +
             '–' +
             r.scores[other(side)] +
@@ -257,7 +191,7 @@ export class Skirmish {
     keys.forEach((id, i) => {
       const b = list.find((b) => b.id === id)!,
         label =
-          'Sky Duel · ' + places[b.teams[side].back][0] + ' · ' + Math.ceil((b.end - g.tick) / 10) + 's'
+          'Barrage · ' + places[b.teams[side].back][0] + ' · ' + Math.ceil((b.end - g.tick) / 10) + 's'
       const item = panel.children[i]
       if (item.textContent !== label) item.textContent = label
     })
@@ -265,35 +199,79 @@ export class Skirmish {
   draw(t: number, dt: number) {
     const g = this.game,
       b = this.current,
-      F = this.screen,
-      w = this.world
+      F = this.screen
     if (!b || !F || !g) return
-    t = Math.min(t, b.end)
-    w.clock += dt
-    F.render(b, t, reduce, this.side, this.input(b))
+    const { ally, enemy, incoming, size } = F.render(g, b, Math.min(t, b.end), dt, this.side)
     const me = b.teams[this.side],
       foe = b.teams[other(this.side)]
-    const pre = g.tick < b.start + PREP,
-      dash = me.dash - g.tick
-    const touch = navigator.maxTouchPoints > 0
-    set('lane', 'Sky Duel')
-    set('climate', places[b.teams[0].back][0] + ' / ' + places[b.teams[1].back][0])
+    const position = (node: HTMLElement, p: { x: number; y: number }) => {
+      node.style.transform = 'translate3d(' + p.x + 'px,' + p.y + 'px,0) translate(-50%,-50%)'
+    }
+    const rival = btn('target')
+    const prep = b.start + PREP - g.tick
+    const wait = Math.max(me.ready, me.ammo ? 0 : me.reload) - g.tick
+    const late = g.tick + duration(b.terrain) > b.end
+    const guard = me.guard - g.tick
+    rival.disabled = wait > 0 || !!me.leave || late || !this.controls.enabled
+    const width = Math.max(102, size * 4.28)
+    rival.style.width = width + 'px'
+    rival.style.height = Math.max(76, size * 3.39) + 'px'
+    position(rival, { x: enemy.x + size * 0.16, y: enemy.y - size * 0.13 })
+    position(el('friendly'), { x: ally.x, y: ally.y + size * 1.52 + 18 })
+    const count = (us: typeof me, them: typeof foe) =>
+      us.army.count - penalty(us.army.count, them.score - us.score)
+    const label = me.leave
+      ? 'Leaving'
+      : prep > 0
+        ? 'Ready in ' + seconds(prep)
+        : late
+          ? 'Final volley'
+          : wait > 0
+            ? 'Reload ' + seconds(wait)
+            : 'Tap to fire · ' + me.ammo + '/2'
+    const tag = rival.querySelector('span')!
+    const title = 'Rival ' + count(foe, me) + '\n' + label
+    if (tag.textContent !== title) tag.textContent = title
+    set(
+      'friendly',
+      'You ' + count(me, foe) + ' · ' + (guard > 0 ? 'Shield ' + seconds(guard) : 'Shield ready'),
+    )
+    for (const [id, button] of this.shots)
+      if (!incoming.has(id)) {
+        button.remove()
+        this.shots.delete(id)
+      }
+    for (const [id, point] of incoming) {
+      const button = this.shots.get(id) ?? this.shot(id)
+      position(button, point)
+      button.disabled = guard > 0 || !!me.leave || !this.controls.enabled
+      const msg = guard > 0 ? seconds(guard) : 'Block'
+      if (button.firstChild!.textContent !== msg) button.firstChild!.textContent = msg
+    }
+    set('lane', 'Barrage')
+    set('climate', places[me.back][0] + ' / ' + places[foe.back][0])
     set('contactTime', seconds(b.end - g.tick))
-    set('dashState', dash > 0 ? 'Boost ' + seconds(dash) : touch ? 'Boost' : 'Boost · Space')
-    el('dashState').style.setProperty('--ready', clamp(1 - dash / DASH, 0, 1) * 100 + '%')
-    btn('dashState').disabled = pre || !!me.leave || dash > 0 || !this.controls.enabled
+    set('clashScore', 'Hits · You ' + me.score + ' / Rival ' + foe.score)
     const trapped = g.sites[me.back].owner !== this.side
     btn('retreat').disabled = !!me.leave || trapped || !this.controls.enabled
     const retreat = btn('retreat').querySelector('span')!
-    const label = me.leave ? 'Leaving' : trapped ? 'Cut off' : 'Retreat'
-    if (retreat.textContent !== label) retreat.textContent = label
-    const hint = me.leave
-      ? 'Withdrawing to ' + places[me.back][0]
-      : foe.leave
-        ? 'Rival withdrawing'
-        : g.tick - b.start < 90
-          ? (touch ? 'Drag to steer' : 'Drag or WASD') + ' · Keep their tail in your cone'
-          : '0.4s to tag · Boost breaks a lock'
-    set('fieldHint', hint)
+    const exit = me.leave ? 'Leaving' : trapped ? 'Cut off' : 'Retreat'
+    if (retreat.textContent !== exit) retreat.textContent = exit
+    const terrain =
+      b.terrain === 'ridge'
+        ? 'Ridge · Higher arcs'
+        : b.terrain === 'coast'
+          ? 'Water · Slower shots'
+          : 'Open ground'
+    set(
+      'fieldHint',
+      me.leave
+        ? 'Withdrawing to ' + places[me.back][0]
+        : foe.leave
+          ? 'Rival withdrawing'
+          : prep > 0
+            ? terrain + ' · More survivors advance'
+            : 'Tap rival to fire · Tap red shots to block',
+    )
   }
 }

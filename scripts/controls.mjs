@@ -59,7 +59,7 @@ try {
       await p.mouse.up()
     }
     await p.waitForFunction(() =>
-      document.querySelector('#fire').innerText.toLowerCase().includes('load'),
+      document.querySelector('#fire').innerText.toLowerCase().includes('ready in'),
     )
     await tap(x, y)
     await tap(a, b)

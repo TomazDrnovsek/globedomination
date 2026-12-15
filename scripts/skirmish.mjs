@@ -25,61 +25,32 @@ try {
     await p.addInitScript((n) => localStorage.setItem('front', String(n)), front)
     await p.goto((process.env.URL_GAME || 'http://127.0.0.1:8787/') + '?perf')
     await p.click('#learn')
-    await p.getByText('Try Sky Duel').click()
+    await p.getByText('Try Barrage').click()
     await p.waitForSelector('#fieldHeader')
-    await p.waitForTimeout(2200)
+    await p.waitForSelector('#target:enabled')
     console.log(width, await p.innerText('#fieldHeader'))
+    await p.screenshot({ path: '/tmp/ready-' + width + '.png' })
+    const target = await p.locator('#target').boundingBox()
+    assert.ok(target && target.width >= 44 && target.x > width * 0.5 && target.x + target.width < width)
+    await (width === 1280 ? p.click('#target') : p.tap('#target'))
+    await p.waitForSelector('#target:disabled')
+    await p.waitForSelector('#incoming button')
+    await p.waitForTimeout(760)
     await p.screenshot({ path: '/tmp/field-' + width + '.png' })
-    if (width === 1280) {
-      await p.keyboard.down('w')
-      await p.waitForTimeout(415)
-      await p.keyboard.press('Space')
-      await p.keyboard.up('w')
-    } else {
-      const stick = { x: 0, y: 0, width, height }
-      const dodge = await p.locator('#dashState').boundingBox()
-      assert.ok(stick && dodge && dodge.height >= 44)
-      const session = await p.context().newCDPSession(p)
-      const steer = { id: 1, x: stick.x + stick.width * 0.5, y: stick.y + stick.height * 0.45 }
-      const assist = { id: 2, x: dodge.x + dodge.width * 0.5, y: dodge.y + dodge.height * 0.5 }
-      const touch = (type, ...touchPoints) =>
-        session.send('Input.dispatchTouchEvent', { type, touchPoints })
-      await touch('touchStart', steer)
-      await p.waitForTimeout(400)
-      await p.screenshot({ path: '/tmp/stick-' + width + '.png' })
-      await touch('touchStart', steer, assist)
-      await touch('touchEnd', steer)
-      const aim = { id: 3, x: width * 0.76, y: height * 0.51 }
-      await touch('touchStart', steer, aim)
-      await touch('touchMove', steer, { ...aim, x: width * 0.72 })
-      await p.waitForTimeout(410)
-      await touch('touchEnd', steer)
-      await touch('touchEnd')
-    }
-    await p.waitForFunction(
-      () => document.querySelector('#dashState').textContent.match(/\d/) !== null,
-      null,
-      { timeout: 1600 },
-    )
-    await p.waitForTimeout(320)
-    await p.screenshot({ path: '/tmp/field-dodge-' + width + '.png' })
-    if (width === 1280) {
-      await p.mouse.move(640, 400)
-
-      await p.mouse.down()
-      await p.waitForTimeout(1650)
-      await p.mouse.move(860, 415, { steps: 10 })
-      await p.waitForTimeout(1100)
-      await p.mouse.up()
-      await p.screenshot({ path: '/tmp/field-chase.png' })
-    }
-    assert.ok(await p.isDisabled('#dashState'))
+    const incoming = await p.locator('#incoming button').first().boundingBox()
+    assert.ok(incoming && incoming.height >= 44)
+    const x = incoming.x + incoming.width / 2,
+      y = incoming.y + incoming.height / 2
+    await (width === 1280 ? p.mouse.click(x, y) : p.touchscreen.tap(x, y))
+    await p.waitForFunction(() => document.querySelector('#friendly').textContent.includes('Shield 1.'))
+    await p.waitForTimeout(235)
+    await p.screenshot({ path: '/tmp/blocked-' + width + '.png' })
     await p.click('#leaveField')
     await p.waitForSelector('#encounters button')
     await p.screenshot({ path: '/tmp/route-' + width + '.png' })
     await p.click('#encounters button')
     await p.click('#retreat')
-    await p.getByText('Retry Sky Duel').click()
+    await p.getByText('Retry Barrage').click()
     await p.waitForSelector('#fieldHeader')
     await p.click('#pause')
     await p.getByText('End practice').click()

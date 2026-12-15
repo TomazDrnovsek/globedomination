@@ -58,42 +58,31 @@ try {
   const id = a.frame().game.contacts[0].id
   assert.equal(b.frame().game.contacts[0].id, id)
   console.log('Same contact', id, await A.innerText('#lane'))
-  await A.waitForTimeout(1700)
-  const touch = await B.context().newCDPSession(B)
-  await A.mouse.move(600, 400)
-  await A.mouse.down()
-  await touch.send('Input.dispatchTouchEvent', {
-    type: 'touchStart',
-    touchPoints: [{ id: 1, x: 277, y: 426 }],
-  })
-  await A.waitForTimeout(1520)
-  await A.mouse.up()
-  await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
-  await A.keyboard.down('w')
+  await Promise.all([A.waitForSelector('#target:enabled'), B.waitForSelector('#target:enabled')])
+  await Promise.all([A.click('#target'), B.tap('#target')])
+  await Promise.all([A.waitForSelector('#incoming button'), B.waitForSelector('#incoming button')])
+  await A.waitForTimeout(795)
+  const [pc, phone] = await Promise.all([
+    A.locator('#incoming button').boundingBox(),
+    B.locator('#incoming button').boundingBox(),
+  ])
+  await Promise.all([
+    A.mouse.click(pc.x + pc.width / 2, pc.y + pc.height / 2),
+    B.touchscreen.tap(phone.x + phone.width / 2, phone.y + phone.height / 2),
+  ])
   await A.waitForTimeout(390)
-  await A.keyboard.up('w')
-  await A.keyboard.press('Space')
-  await B.click('#dashState')
-  await A.waitForTimeout(1750)
   const fight = b.frame().game.contacts[0]
-  assert.ok(Math.abs(fight.teams[0].x + 29) > 3)
-  assert.ok(fight.teams[0].dash > fight.start)
-  assert.ok(fight.teams[1].dash > fight.start)
-  assert.ok(fight.teams.every((c) => Number.isFinite(c.heading)))
-  await A.waitForFunction(() => !!document.querySelector('#dashState:disabled'))
-  assert.deepEqual(
-    fight.teams.map((t) => t.dash),
-    a.frame().game.contacts[0].teams.map((t) => t.dash),
-  )
-  console.log(
-    'Both clients saw steering and boost',
-    fight.teams.map((t) => t.score),
-  )
+  assert.equal(fight.rounds.length, 2)
+  assert.ok(fight.rounds.every((r) => r.blocked > 0))
+  assert.deepEqual(fight.rounds, a.frame().game.contacts[0].rounds)
+  console.log('Both sides attacked and blocked on the same road', fight.terrain)
   await B.reload()
   await B.waitForSelector('#fieldHeader')
   assert.equal(b.frame().game.contacts[0].id, id)
   await B.click('#leaveField')
-  if (!(await B.isVisible('#overview'))) await B.click('#overviewToggle')
+  await B.waitForSelector('#overview')
+  await B.waitForTimeout(650)
+  assert.ok(await B.isVisible('#overview'))
   await b.sites.nth(12).click()
   await B.click('#fire')
   await b.sites.nth(9).click()
@@ -111,7 +100,7 @@ try {
   await A.screenshot({ path: '/tmp/global-block.png' })
   await A.click('#block')
   await A.waitForFunction(() =>
-    document.querySelector('#block').innerText.toLowerCase().includes('refill'),
+    document.querySelector('#block').innerText.toLowerCase().includes('ready in'),
   )
   assert.equal(a.frame().game.shots.length, 0)
   await B.click('#encounters button')

@@ -1,9 +1,12 @@
+import { createHash } from 'node:crypto'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { gunzipSync } from 'node:zlib'
 import { readFileSync } from 'node:fs'
 import { Geography, cell, board, geo, H, W, unit, ll } from '../src/render/geo'
-import { points, dist } from '../src/sim/game'
+import { points, dist, interpolate } from '../src/sim/game'
+import { surface } from '../src/sim/contact'
+import profiles from '../src/sim/profiles.json'
 test('seam and polar classification, including real coastlines at the date line', () => {
   const data = gunzipSync(readFileSync('public/earth.bin'))
   const atlas = new Geography(data.subarray(8, 8 + H * W))
@@ -31,17 +34,17 @@ test('continuous ballistics projection round trips at sites and along routes', (
       assert.ok(dist(board(q.lon, q.lat), p) < 0.00001)
     }
 })
-test('packed ridge records begin at the exact end of the triangle view', () => {
+test('coast field stays byte-identical and no separate peak props remain', () => {
   const bin = gunzipSync(readFileSync('public/earth.bin'))
   const start = 8 + W * H + 5 * bin.readUInt32LE(0) + 4 * bin.readUInt32LE(4)
   const bytes = bin.length - start - 4096 * 2048
-  assert.equal(bytes % 16, 0)
-  assert.ok(bytes > 100 * 16)
-  for (let offset = start; offset < start + bytes; offset += 16) {
-    assert.ok(Math.abs(bin.readFloatLE(offset)) <= 180)
-    assert.ok(Math.abs(bin.readFloatLE(offset + 4)) <= 90)
-    assert.ok(bin.readFloatLE(offset + 8) > 0 && bin.readFloatLE(offset + 8) < 1.3)
-  }
+  assert.equal(bytes, 0)
+  assert.equal(
+    createHash('sha256')
+      .update(bin.subarray(8, 8 + W * H))
+      .digest('hex'),
+    'f9cce6e8a4158895ceb97806e48e785c017fa7c7599db4efeac42a25ef6a7048',
+  )
 })
 import { fronts } from '../src/sim/fronts'
 import { setFront } from '../src/render/geo'
@@ -104,8 +107,39 @@ test('major ranges are connected sculpted relief, with lowlands on either side o
     [-70, -32],
     [-78, -1],
   ]) {
-    assert.ok(high(x - 1, y - 0.8, x + 1, y + 0.8).count >= 3, x + ' ' + y)
+    assert.ok(high(x - 1, y - 0.8, x + 1, y + 0.8).max >= 130, x + ' ' + y)
   }
+  assert.ok(high(74, 26, 97, 37).count < 350, 'Keep the Himalayan highlands sparse')
   assert.ok(high(8, 44.7, 11, 45.3).max < high(8, 46, 11, 47).max)
   assert.ok(high(8, 50, 11, 52).max < high(8, 46, 11, 47).max)
+})
+
+test('every crossing uses the same water classification on the globe and server in both directions', () => {
+  const data = gunzipSync(readFileSync('public/earth.bin'))
+  const atlas = new Geography(data.subarray(8, 8 + H * W))
+  try {
+    fronts.forEach((f, index) => {
+      setFront(index)
+      const sections: Record<string, string | undefined> = profiles[index]
+      f.edges.forEach((links, a) => {
+        for (const b of links) {
+          if (a >= b) continue
+          assert.equal(sections[a + '-' + b]?.length, 257)
+          for (let i = 0; i <= 256; i++) {
+            const t = i / 256
+            const { lon, lat } = geo(interpolate(points[a], points[b], t))
+            const kind = surface(index, a, b, t)
+            assert.equal(kind, surface(index, b, a, 1 - t))
+            assert.equal(
+              kind === 'coast',
+              atlas.openWater(lon, lat),
+              f.name + ' ' + a + '-' + b + ' at ' + t,
+            )
+          }
+        }
+      })
+    })
+  } finally {
+    setFront(0)
+  }
 })

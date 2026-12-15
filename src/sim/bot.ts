@@ -1,4 +1,4 @@
-import { PREP, tracking } from './contact'
+import { PREP, duration } from './contact'
 import { fronts } from './fronts'
 import {
   type Game,
@@ -40,6 +40,7 @@ export function bot(side: Side, style: Style, seed: number, persona = seed % 3, 
     art = style === 'artillery',
     all = style === 'all-in'
   const decisions = new Map<number, number>()
+  const considered = new Set<number>()
   let next = 32 + Math.floor(rng() * 31),
     last = -1
   // Mirror the iteration order, including tie breaks and the association of noise with sites.
@@ -50,7 +51,7 @@ export function bot(side: Side, style: Style, seed: number, persona = seed % 3, 
       sites = g.sites
     if (g.result !== null) return
     const delay = () => Math.floor(trait.reaction * (0.7 + rng() * 0.75))
-    // Commit to each predicted course until the pilot reacts again.
+    // Each incoming round gets just one reaction roll, even across many ticks.
     for (const b of g.contacts) {
       if (t < (decisions.get(b.id) ?? b.start + PREP + 2)) continue
       const me = b.teams[side],
@@ -64,21 +65,22 @@ export function bot(side: Side, style: Style, seed: number, persona = seed % 3, 
         rng() < 0.76
       )
         return void order(g, side, { kind: 'withdraw', id: b.id })
-      const danger = tracking(foe, me, t)
-      const boost = me.dash <= t && (danger ? rng() < 0.65 : rng() < 0.06)
-      // Offset the approach and occasionally fly through a pass. Two pilots
-      // turning constantly toward one another otherwise orbit forever.
-      const close = Math.hypot(me.x - foe.x, me.z - foe.z) < 18
-      const feint = close && !me.lock && rng() < 0.36
-      const lead = raid ? 4 : guard ? -4 : rng() * 6 - 3
-      const dx = foe.x - me.x + Math.cos(foe.heading) * lead,
-        dz = foe.z - me.z + Math.sin(foe.heading) * lead
-      const a = danger
-        ? me.heading + (rng() > 0.5 ? 1 : -1) * 1.6
-        : feint
-          ? me.heading + (rng() - 0.5) * 1.7
-          : Math.atan2(dz, dx) + (rng() - 0.5) * trait.error * 4
-      order(g, side, { kind: boost ? 'dash' : 'run', id: b.id, dx: Math.cos(a), dz: Math.sin(a) })
+      for (const r of b.rounds) {
+        if (
+          r.side === side ||
+          r.blocked ||
+          t >= r.end ||
+          considered.has(r.id) ||
+          t - r.start < trait.reaction
+        )
+          continue
+        considered.add(r.id)
+        if (t >= me.guard && rng() < trait.block + 0.08)
+          order(g, side, { kind: 'deflect', id: b.id, shot: r.id })
+      }
+      if (me.ammo && me.ready <= t && t + duration(b.terrain) <= b.end && rng() > trait.error + 0.13) {
+        order(g, side, { kind: 'barrage', id: b.id })
+      }
     }
     if (t < next) return
     next = t + delay()

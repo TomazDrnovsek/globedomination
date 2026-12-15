@@ -57,6 +57,11 @@
       </div>
       <div id="encounters" hidden></div>
       <div id="fieldUI" hidden>
+        <div id="rivalZone">
+          <button id="target" aria-label="Fire at rival formation"><span></span></button>
+        </div>
+        <div id="incoming"></div>
+        <div id="friendly"></div>
         <div id="fieldHeader">
           <div id="lane"></div>
           <strong id="contactTime"></strong><small id="climate"></small>
@@ -66,7 +71,7 @@
           <div id="fieldHint"></div>
           <div id="fieldActions">
             <button id="leaveField"><i data-i="map"></i><span>Map</span></button>
-            <button id="dashState" aria-label="Boost">Boost</button>
+            <div id="clashScore"></div>
             <button id="retreat"><i data-i="back"></i><span>Retreat</span></button>
           </div>
         </div>
@@ -92,27 +97,32 @@
       </div>
       <div id="commands">
         <div id="selection"></div>
-        <div id="draft" hidden>
-          <button id="dismiss" aria-label="Cancel order"><i data-i="close"></i></button>
-          <div id="fraction" role="group" aria-label="Troops to send">
-            <button>25%</button><button>50%</button><button>75%</button><button>100%</button>
+        <div id="operations">
+          <div id="budget"><span></span><i></i><i></i><i></i><small></small></div>
+          <div id="draft" hidden>
+            <button id="dismiss" aria-label="Cancel order"><i data-i="close"></i></button>
+            <div id="fraction" role="group" aria-label="Troops to send">
+              <button>25%</button><button>50%</button><button>75%</button><button>100%</button>
+            </div>
+            <button id="commit"></button>
           </div>
-          <button id="commit"></button>
+          <div id="bar">
+            <button id="move"><i data-i="move"></i><span>Move</span><small>1 order</small></button>
+            <button id="air"><i data-i="plane"></i><span>Airlift</span><small>2 orders</small></button>
+            <button id="fort"><i data-i="wall"></i><span>Fortify</span><small>1 order</small></button>
+            <button id="fire"><i data-i="aim"></i><span></span><small>1 order</small></button>
+            <button id="nuke" hidden>
+              <i data-i="atom"></i><span>Atomic</span><small>2 orders</small>
+            </button>
+          </div>
         </div>
         <div id="defense">
-          <div id="budget"><span></span><i></i><i></i><i></i><small></small></div>
+          <div id="hq"><strong>Mission control</strong><small>Missile defense</small></div>
           <button id="block">
             <i data-i="shield"></i>
             <div><small>HQ · Global</small><span>Intercept</span></div>
           </button>
           <div id="alerts"></div>
-        </div>
-        <div id="bar">
-          <button id="move"><i data-i="move"></i><span>Move</span></button>
-          <button id="air"><i data-i="plane"></i><span>Airlift</span></button>
-          <button id="fort"><i data-i="wall"></i><span>Fortify</span></button>
-          <button id="fire"><i data-i="aim"></i><span></span></button>
-          <button id="nuke" hidden><i data-i="atom"></i><span>Atomic</span></button>
         </div>
       </div>
     </section>

@@ -1,8 +1,7 @@
 import { game, order, tick } from '../src/sim/game'
 import { bot } from '../src/sim/bot'
-// Small repeatable probe for circular stalemates and control exploits.
-// Each side gets a fresh 20-second flight on the same road, with no map orders.
-for (const style of ['both', 'idle', 'chase', 'lead']) {
+// Compare idle, attack-only and active defense on the same road.
+for (const style of ['both', 'idle', 'attack', 'defend']) {
   let wins = 0,
     ties = 0,
     dry = 0
@@ -15,17 +14,15 @@ for (const style of ['both', 'idle', 'chase', 'lead']) {
       order(g, i, { kind: 'move', from: i ? 3 : 0, to: i ? 0 : 3, count: 14 })
     const a = bot(0, 'flank', n, n % 3, true),
       b = bot(1, 'flank', n * 71 + 3, (n + 1) % 3, true)
-    while (g.tick < 300 && !g.reports.length) {
+    while (g.tick < 400 && !g.reports.length) {
       const c = g.contacts[0]
       if (style === 'both') a(g)
-      if ((style === 'lead' || style === 'chase') && c) {
-        const [me, foe] = c.teams
-        const p = style === 'lead' ? 5 : 0
-        const th = Math.atan2(
-          foe.z + p * Math.sin(foe.heading) - me.z,
-          foe.x + p * Math.cos(foe.heading) - me.x,
-        )
-        order(g, 0, { kind: 'run', id: c.id, dx: Math.cos(th), dz: Math.sin(th) })
+      if (c && (style === 'attack' || style === 'defend')) {
+        if (c.teams[0].ammo && c.teams[0].ready <= g.tick) order(g, 0, { kind: 'barrage', id: c.id })
+        if (style === 'defend')
+          for (const r of c.rounds)
+            if (r.side === 1 && !r.blocked && g.tick === r.start + 8)
+              order(g, 0, { kind: 'deflect', id: c.id, shot: r.id })
       }
       b(g)
       tick(g)

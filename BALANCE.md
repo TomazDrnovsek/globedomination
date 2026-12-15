@@ -2,42 +2,42 @@
 
 Run `npm run balance -- 126 47221`. Each unordered matchup plays 126 seed pairs, twice per pair, swapping sides while preserving each bot's seed and temperament. No accelerated rules or simplified combat. In zero-based table order, seed A = 47221 + 113 × pair + 713 × A index + 241 × B index, B = A + 17. Personalities cycle by pair (B offset by one). Each pair cycles through the six fronts in campaign order. First command priority alternates by tick and seed parity.
 
-2520 duels, 2496 decisions, 24 draws, 1169 by base extinction. Median 300.0 s. Range 116.9–300 s. 1351 reached the cap.
+2520 duels, 2506 decisions, 14 draws, 1164 by base extinction. Median 300.0 s. Range 116.9–300 s. 1356 reached the cap.
 
-There were 2331 route encounters in 1261 games (50.0%), with at most 3 active at once.
+There were 2181 route encounters in 1261 games (50.0%), with at most 2 active at once.
 
-Using the deadline ranking at 120 s (base HP then connected sites), the trailing side won 782 of 2408 contests with a deficit (32.5%), 31.0% of all games.
+Using the deadline ranking at 120 s (base HP then connected sites), the trailing side won 750 of 2416 contests with a deficit (31.0%), 29.8% of all games.
 
-For comparison with the earlier rules, a stricter comeback requires strictly lower combined surviving base HP at 120 s, then victory. 175 of 573 contests with a deficit (30.5%), 6.9% of all games. A tied checkpoint or earlier finish cannot count.
+For comparison with the earlier rules, a stricter comeback requires strictly lower combined surviving base HP at 120 s, then victory. 165 of 560 contests with a deficit (29.5%), 6.5% of all games. A tied checkpoint or earlier finish cannot count.
 
 | A | B | A wins | B wins | Draws | Median s |
 |---|---|---:|---:|---:|---:|
-| rush | turtle | 147 | 102 | 3 | 300.0 |
+| rush | turtle | 147 | 104 | 1 | 300.0 |
 | rush | artillery | 138 | 109 | 5 | 300.0 |
-| rush | flank | 159 | 91 | 2 | 283.6 |
-| rush | all-in | 136 | 115 | 1 | 253.0 |
-| turtle | artillery | 115 | 136 | 1 | 300.0 |
-| turtle | flank | 125 | 124 | 3 | 300.0 |
-| turtle | all-in | 91 | 161 | 0 | 299.9 |
-| artillery | flank | 146 | 103 | 3 | 300.0 |
-| artillery | all-in | 123 | 123 | 6 | 280.9 |
-| flank | all-in | 142 | 110 | 0 | 215.1 |
+| rush | flank | 151 | 100 | 1 | 281.6 |
+| rush | all-in | 132 | 119 | 1 | 258.6 |
+| turtle | artillery | 119 | 131 | 2 | 300.0 |
+| turtle | flank | 120 | 132 | 0 | 300.0 |
+| turtle | all-in | 83 | 168 | 1 | 300.0 |
+| artillery | flank | 142 | 109 | 1 | 300.0 |
+| artillery | all-in | 128 | 122 | 2 | 284.4 |
+| flank | all-in | 146 | 106 | 0 | 218.2 |
 
 | Style | Wins | Losses | Draws | Wins / played | Wins / decided |
 |---|---:|---:|---:|---:|---:|
-| rush | 580 | 417 | 11 | 57.5% | 58.2% |
-| turtle | 433 | 568 | 7 | 43.0% | 43.3% |
-| artillery | 514 | 479 | 15 | 51.0% | 51.8% |
-| flank | 460 | 540 | 8 | 45.6% | 46.0% |
-| all-in | 509 | 492 | 7 | 50.5% | 50.8% |
+| rush | 568 | 432 | 8 | 56.3% | 56.8% |
+| turtle | 426 | 578 | 4 | 42.3% | 42.4% |
+| artillery | 510 | 488 | 10 | 50.6% | 51.1% |
+| flank | 487 | 519 | 2 | 48.3% | 48.4% |
+| all-in | 515 | 489 | 4 | 51.1% | 51.3% |
 
 | Front | Ivory wins | Crimson wins | Draws | Ivory / decided |
 |---|---:|---:|---:|---:|
-| Crossroads | 195 | 222 | 3 | 46.8% |
-| Divide | 244 | 168 | 8 | 59.2% |
-| Monsoon | 207 | 210 | 3 | 49.6% |
-| Meridian | 210 | 204 | 6 | 50.7% |
-| Southern Arc | 219 | 198 | 3 | 52.5% |
-| Dateline | 201 | 218 | 1 | 48.0% |
+| Crossroads | 197 | 221 | 2 | 47.1% |
+| Divide | 244 | 173 | 3 | 58.5% |
+| Monsoon | 190 | 228 | 2 | 45.5% |
+| Meridian | 208 | 210 | 2 | 49.8% |
+| Southern Arc | 227 | 189 | 4 | 54.6% |
+| Dateline | 207 | 212 | 1 | 49.4% |
 
 Rush favors early pressure through the middle and keeps a small reserve. Turtle holds larger reserves and rescues threatened sites. Artillery prioritizes moving targets and attacks into suppression. Flank favors one outside route. All-in leaves one defender on ground dispatches. All use the same economy, combat, personality pool and information. Bot results do not establish human balance.

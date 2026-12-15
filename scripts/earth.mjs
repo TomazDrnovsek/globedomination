@@ -1,6 +1,7 @@
-import { ridges, major } from '../src/sim/ranges.ts'
+import { fronts } from '../src/sim/fronts.ts'
+import { ridges, ranges } from '../src/sim/ranges.ts'
 import { detail } from './detail.mjs'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { gzipSync, gunzipSync } from 'node:zlib'
 import { feature } from 'topojson-client'
 import Delaunator from 'delaunator'
@@ -117,65 +118,201 @@ for (let i = 0; i < sz; i++) {
   const value = Math.min(127, Math.floor(4 * distance))
   grid[i] = grid[i] ? 128 + value : 127 - value
 }
-for (const [width, peak, ...path] of ridges) {
-  for (let j = 2; j < path.length; j += 2) {
-    const [a, b, c, d] = path.slice(j - 2, j + 2),
-      cos = Math.cos(((b + d) * rad) / 2)
-    const dx = (c - a) * cos,
-      dy = d - b
+// Pin long folds and occasional signature summits into the same triangulation.
+// Each fold has one continuous profile on both sides, including at path bends.
+// Anchor values are relative prominence at vertices of the authored ridge.
+const crowns = new Map([
+  [
+    ranges.Himalayas[0],
+    [
+      [0, 0.89],
+      [2, 0.54],
+      [5, 0.88],
+      [7, 0.53],
+      [9, 0.91],
+      [11, 0.61],
+      [12, 1],
+      [13, 0.71],
+      [14, 0.89],
+      [16, 0.5],
+      [19, 0.85],
+      [21, 0.32],
+    ],
+  ],
+  [
+    ranges.Himalayas[1],
+    [
+      [0, 0.48],
+      [2, 0.83],
+      [3, 0.61],
+      [4, 1],
+      [6, 0.55],
+      [8, 0.38],
+    ],
+  ],
+  [
+    ranges.Alps[0],
+    [
+      [0, 0.33],
+      [2, 0.52],
+      [3, 1],
+      [4, 0.75],
+      [6, 0.46],
+      [8, 0.94],
+      [9, 0.58],
+      [10, 0.86],
+      [12, 0.28],
+    ],
+  ],
+  [
+    ranges.Andes[0],
+    [
+      [0, 0.36],
+      [2, 0.74],
+      [3, 0.48],
+      [6, 0.95],
+      [7, 0.49],
+      [9, 0.97],
+      [11, 0.51],
+      [13, 0.88],
+      [16, 0.5],
+      [17, 0.83],
+      [18, 0.52],
+      [20, 1],
+      [22, 0.45],
+      [24, 0.79],
+      [25, 0.39],
+      [27, 0.95],
+      [29, 0.6],
+      [31, 0.19],
+    ],
+  ],
+  [
+    ranges.Rockies[0],
+    [
+      [0, 0.32],
+      [2, 0.49],
+      [3, 0.87],
+      [4, 0.55],
+      [6, 0.74],
+      [7, 1],
+      [9, 0.52],
+      [10, 0.85],
+      [11, 1],
+      [12, 0.31],
+    ],
+  ],
+])
+const ribs = []
+for (const [index, path] of ridges.entries()) {
+  const [width, peak, ...line] = path
+  const alpine = ranges.Alps.includes(path)
+  const principal = crowns.has(path)
+  const w0 = width * (principal ? 1.01 : 0.87)
+  const strength = peak * (principal ? 1 : 0.79)
+  const spine = []
+  let length = 0
+  for (let i = 0; i < line.length; i += 2) {
+    const lon = line[i],
+      lat = line[i + 1]
+    if (i) length += Math.hypot((lon - line[i - 2]) * Math.cos(rad * lat), lat - line[i - 1])
+    spine.push({ lon, lat, s: length })
+  }
+  const knots = crowns.get(path)?.map(([i, v]) => [spine[Math.min(spine.length - 1, i)].s, v])
+  const profile = (s) => {
+    if (!knots)
+      return (
+        (0.73 +
+          0.19 * Math.sin((1.48 * s) / w0 + index * 2) +
+          0.08 * Math.sin((2.94 * s) / w0 + index)) *
+        (0.53 + 0.47 * Math.min(1, s / w0, (length - s) / w0))
+      )
+    const i = knots.findIndex(([d]) => s <= d)
+    if (i < 0) return knots.at(-1)[1]
+    if (!i) return knots[0][1]
+    const [a, u] = knots[i - 1],
+      [b, v] = knots[i]
+    return u + ((v - u) * (s - a)) / (b - a)
+  }
+  for (let j = 1; j < spine.length; j++) {
+    const { lon: a, lat: b, s: start } = spine[j - 1],
+      { lon: c, lat: d, s: end } = spine[j]
+    const cos = Math.cos((b + d) * rad * 0.5),
+      dx = (c - a) * cos,
+      dy = d - b,
+      len = Math.hypot(dx, dy)
+    const n = Math.max(1, Math.ceil(len / (alpine ? 0.59 : principal ? 1.27 : 1.72)))
+    for (let i = 0; i < n + Number(j === spine.length - 1); i++) {
+      const u = i / n,
+        lon = a + u * (c - a),
+        lat = b + u * dy
+      for (const row of principal ? [0, -0.54, 0.54, -1.15, 1.15] : [0, -0.9, 0.9]) {
+        const shift = w0 * row * (0.83 + 0.34 * rand()),
+          skew = row ? w0 * (rand() - 0.5) * 0.49 : 0
+        ribs.push([
+          lon + (skew * dx - shift * dy) / len / cos,
+          lat + (skew * dy + shift * dx) / len,
+          row === 0,
+        ])
+      }
+    }
+    const pad = w0 * 1.65
     for (
-      let y = Math.max(0, Math.floor(((90 + Math.min(b, d) - width * 2) * w) / 360));
-      y < Math.min(h, ((90 + Math.max(b, d) + width * 2) * w) / 360);
+      let y = Math.max(0, Math.floor(((90 + Math.min(b, d) - pad) * h) / 180));
+      y < Math.min(h, ((90 + Math.max(b, d) + pad) * h) / 180);
       y++
-    ) {
+    )
       for (
-        let x = Math.floor(((180 + Math.min(a, c) - (width * 2) / cos) * w) / 360);
-        x < ((180 + Math.max(a, c) + (width * 2) / cos) * w) / 360;
+        let x = Math.floor(((180 + Math.min(a, c) - pad / cos) * w) / 360);
+        x < ((180 + Math.max(a, c) + pad / cos) * w) / 360;
         x++
       ) {
         const X = (((x + 0.5) * 360) / w - 180 - a) * cos,
-          Y = ((y + 0.5) * 360) / w - 90 - b
-        const f = Math.max(0, Math.min(1, (X * dx + Y * dy) / (dx * dx + dy * dy)))
-        const distance = Math.hypot(X - f * dx, Y - f * dy) / width
+          Y = ((y + 0.5) * 180) / h - 90 - b
+        const f = Math.max(0, Math.min(1, (X * dx + Y * dy) / (len * len)))
+        const s = start + f * (end - start)
+        const span = w0 * (1 + 0.18 * Math.sin((s * 1.34) / w0 + index))
+        const cross = Math.hypot(X - f * dx, Y - f * dy) / span
         const k = y * w + ((x + w) % w)
-        if (grid[k] >= 128)
-          height[k] = Math.max(height[k], Math.round(255 * peak * Math.exp(-distance * 1.6)))
+        const z = profile(s) * Math.max(0, 1 - cross * 0.82)
+        if (grid[k] >= 128) height[k] = Math.max(height[k], Math.round(245 * strength * z))
       }
-    }
   }
 }
-
-// Elevation samples preserve real cirques, high plains and river cuts. Keep the
-// authored crest as an art-directed spine through the actual mountain mass.
+// A low-pass elevation envelope shapes foothills and the plateau without
+// imprinting individual noisy DEM samples onto the silhouette.
 const regions = JSON.parse(gunzipSync(readFileSync('scripts/relief.gz'))).map((r) => ({
   ...r,
   values: Buffer.from(r.data, 'base64'),
 }))
 function sculpt(lon, lat, ridge) {
+  let base = 0
   for (const { west, south, w, h, values } of regions) {
     const x = Math.floor((lon - west) * 10),
       y = Math.floor((lat - south) * 10)
     if (x < 0 || x >= w || y < 0 || y >= h) continue
-    const weight = Math.min(1, x / 12, y / 12, (w - 1 - x) / 12, (h - 1 - y) / 12)
-    const k = x + y * w,
-      z = values[k]
-    const shoulder = (values[k - 3] + values[k + 3] + values[k - 3 * w] + values[k + 3 * w]) / 4 || z
-    const scale = west === 4 ? 2.12 : west === 61 ? 1.06 : 1.35
-    const body = Math.max(0, z * 0.83 + shoulder * 0.17 + 0.64 * (z - shoulder)) * scale
-    // Smooth high plateau behind the Himalayan escarpment. Preserve the
-    // extreme highs of the real relief and the Himalayan/Karakoram crest.
-    const tibet = west === 61 && lon >= 73 && lon < 102 && lat < 39 && lat > 24
-    const summit = tibet
-      ? Math.max(body * 0.59 + Math.max(0, body - 175) * 0.87, ridge * 0.72 + body * 0.34)
-      : Math.max(body * 0.78 + ridge * 0.21, ridge * 0.65 + body * 0.39)
-    return ridge + (summit - ridge) * weight
+    const radius = west === 4 ? 4 : 10
+    let sum = 0,
+      weight = 0
+    for (let v = -radius; v <= radius; v += 2)
+      for (let u = -radius; u <= radius; u += 2) {
+        if (x + u < 0 || x + u >= w || y + v < 0 || y + v >= h) continue
+        const factor = (radius + 1 - Math.abs(u)) * (radius + 1 - Math.abs(v))
+        sum += values[(y + v) * w + x + u] * factor
+        weight += factor
+      }
+    base =
+      (sum / Math.max(1, weight)) *
+      (west === 4 ? 0.94 : west === 61 ? 0.42 : 0.57) *
+      Math.min(1, x / 15, y / 15, (w - 1 - x) / 15, (h - 1 - y) / 15)
   }
-  return ridge
+  return base + ridge * (1 - base / 260)
 }
 const pts = [],
   elev = []
-function add(x, y, crest = 0) {
+function add(x, y, ridgePoint = false) {
   const i = Math.min(h - 1, Math.floor(y * h)) * w + (Math.floor(x * w) % w)
+  if (!ridgePoint && height[i] > 19) return
   pts.push([x, y])
   elev.push(
     grid[i] < 128
@@ -183,10 +320,7 @@ function add(x, y, crest = 0) {
       : Math.min(
           255,
           Math.round(
-            9 +
-              Math.min(10, step[i] / 4) +
-              rand() * 7 +
-              sculpt(x * 360 - 180, y * 180 - 90, Math.max(crest, height[i] * (0.58 + rand() * 0.23))),
+            9 + Math.min(10, step[i] / 4) + rand() * 3 + sculpt(x * 360 - 180, y * 180 - 90, height[i]),
           ),
         ),
   )
@@ -213,71 +347,107 @@ for (let level = 0; level < 3; level++) {
     }
   }
 }
-// Pin the actual backbone into the Delaunay mesh, interleaving broken
-// buttresses, saddle vertices and both feet of each range. The old summit
-// props shrank below the globe at close zoom and left bare green terrain.
-for (const [width, peak, ...path] of major) {
-  let along = 0
-  for (let i = 2; i < path.length; i += 2) {
-    const [a, b, c, d] = path.slice(i - 2, i + 2),
-      cos = Math.cos((b + d) * 0.5 * rad)
-    const dx = (c - a) * cos,
-      dy = d - b,
-      len = Math.hypot(dx, dy)
-    const n = Math.ceil(len / (width * 0.32))
-    for (let j = 0; j < n; j++) {
-      const f = j / n,
-        swell = 0.84 + 0.16 * Math.cos(along * 4.2)
-      const lon = a + (c - a) * f,
-        lat = b + (d - b) * f
-      const peakHeight = peak * (0.68 + rand() * 0.32) * swell
-      for (const row of [0, -0.24, 0.24, -0.58, 0.58, -1, 1, -1.45, 1.45]) {
-        const shift = width * (row + (rand() - 0.5) * (row === 0 ? 0.105 : 0.21))
-        const skew = width * (rand() - 0.5) * 0.24
-        const x = lon + (skew * dx - shift * dy) / len / cos,
-          y = lat + (skew * dy + shift * dx) / len
-        const high =
-          row === 0
-            ? peakHeight
-            : peakHeight * Math.max(0.05, 1 - Math.abs(row) * (0.56 + rand() * 0.58))
-        add((x + 180) / 360, (y + 90) / 180, 234 * high)
+// Give summits priority where branches overlap. Keep the flanks broad.
+const occupied = new Set()
+for (const [x, y] of ribs.sort((a, b) => Number(b[2]) - Number(a[2]))) {
+  const u = (x + 180) / 360,
+    v = (y + 90) / 180
+  if (u <= 0 || v <= 0 || u >= 1 || v >= 1) continue
+  const k = Math.floor(v * h) * w + Math.floor(u * w)
+  if (grid[k] < 128) continue
+  const cell = Math.round(x * 2.35) + Math.round(y * 2.35) * 1000
+  if (occupied.has(cell)) continue
+  occupied.add(cell)
+  add(u, v, true)
+}
+// Shared one-dimensional sections keep terrain decisions server-authoritative
+// without including a 4096x2048 map in the Worker.
+const profiles = fronts.map(({ places, edges }) => {
+  const result = {}
+  edges.forEach((list, a) =>
+    list.forEach((b) => {
+      if (b <= a) return
+      let section = ''
+      for (let i = 0; i <= 256; i++) {
+        const t = i / 256
+        const x = Math.floor(a / 3) * (1 - t) + Math.floor(b / 3) * t,
+          y = (a % 3) * (1 - t) + (b % 3) * t
+        const l = Math.min(3, Math.floor(x)),
+          m = Math.min(1, Math.floor(y)),
+          k = l * 3 + m
+        const mix = (c) =>
+          (1 - x + l) * ((1 - y + m) * places[k][c] + (y - m) * places[k + 1][c]) +
+          (x - l) * ((1 - y + m) * places[k + 3][c] + (y - m) * places[k + 4][c])
+        const ix = Math.floor(((mix(1) + 180) * w) / 360) % w,
+          iy = Math.floor(((mix(2) + 90) * h) / 180)
+        const idx = iy * w + ((ix + w) % w)
+        section += grid[idx] < 115 ? '~' : height[idx] > 62 ? '^' : '.'
       }
-      along += len / n
+      result[a + '-' + b] = section
+    }),
+  )
+  return result
+})
+const profileFile = 'src/sim/profiles.json',
+  json = JSON.stringify(profiles, null, 2) + '\n'
+if (!existsSync(profileFile) || readFileSync(profileFile, 'utf8') !== json)
+  writeFileSync(profileFile, json)
+// Cut buttresses into the most prominent massifs only. The shoulders join
+// the same continuous triangulation as the foothills and the valleys.
+const summits = [
+  [76.51, 35.88, 1.55, 252],
+  [79.97, 30.38, 1.65, 233],
+  [83.82, 28.51, 1.42, 226],
+  [86.93, 27.99, 1.77, 255],
+  [89.3, 27.84, 1.04, 221],
+  [95.06, 29.63, 1.38, 226],
+  [6.89, 45.83, 0.87, 233],
+  [10.66, 46.83, 0.88, 219],
+  [12.69, 47.07, 0.71, 211],
+  [-74.2, 5, 1.25, 218],
+  [-78.62, -1.47, 1.24, 222],
+  [-77.6, -9.12, 1.55, 237],
+  [-69.84, -17.8, 1.44, 224],
+  [-68.27, -24.76, 1.59, 212],
+  [-70.01, -32.65, 1.73, 247],
+  [-71.84, -42.25, 1.36, 220],
+  [-73.07, -49.27, 1.37, 226],
+  [-106, 40, 1.78, 215],
+  [-115, 50, 1.75, 224],
+  [-119.5, 53.1, 1.71, 215],
+  [-149, 63, 1.98, 237],
+]
+for (const [x, y, r, top] of summits) {
+  const cos = Math.cos(y * rad)
+  for (let i = pts.length - 1; i >= 0; i--) {
+    const dist = Math.hypot((pts[i][0] * 360 - 180 - x) * cos, pts[i][1] * 180 - 90 - y)
+    if (dist < r * 0.61) {
+      pts.splice(i, 1)
+      elev.splice(i, 1)
     }
   }
-}
-// Interlock valley and spur vertices with the surrounding triangulation.
-for (const { west, south, w, h, values } of regions) {
-  const stride = west === 4 ? 2 : west === 61 ? 3 : west === -82 ? 4 : 5
-  for (let y = stride; y < h - stride; y += stride)
-    for (let x = stride; x < w - stride; x += stride) {
-      const k = y * w + x
-      if (values[k] < 18 && values[k + stride] < 25 && values[k + w * stride] < 25) continue
-      const lon = west + (x + 0.5 + stride * (rand() - 0.5) * 0.84) / 10,
-        lat = south + (y + 0.5 + stride * (rand() - 0.5) * 0.84) / 10
-      add((lon + 180) / 360, (lat + 90) / 180)
+  pts.push([(x + 180) / 360, (y + 90) / 180])
+  elev.push(top)
+  const phi = rand() * 0.65,
+    cant = 0.12 * r * (rand() - 0.5)
+  for (let j = 0; j < 9; j++) {
+    const a = phi + (j * 2 * Math.PI) / 9
+    const radius = r * (0.58 + rand() * 0.25)
+    const u = (180 + x + (radius * Math.cos(a)) / cos) / 360,
+      v = (90 + y + radius * Math.sin(a)) / 180
+    const idx = Math.floor(u * w) + w * Math.floor(v * h)
+    if (grid[idx] < 128) continue
+    pts.push([u, v])
+    elev.push(Math.round(top * (j % 2 ? 0.49 + rand() * 0.13 : 0.65 + rand() * 0.11)))
+    // Offset a few hard shoulders to break the rotational symmetry of a cone.
+    if (j % 2 === 0) {
+      const offset = radius * (0.29 + rand() * 0.33)
+      pts.push([
+        (180 + x + (cant + Math.cos(a + 0.12) * offset) / cos) / 360,
+        (90 + y + Math.sin(a + 0.12) * offset) / 180,
+      ])
+      elev.push(Math.round(top * (0.773 + 0.162 * rand())))
     }
-}
-// Separate jagged summits. Leave irregular passes between groups.
-const peaks = []
-for (const [width, peak, ...path] of ridges) {
-  let along = rand() * 2
-  for (let j = 2; j < path.length; j += 2) {
-    const [a, b, c, d] = path.slice(j - 2, j + 2),
-      cos = Math.cos(((b + d) * rad) / 2)
-    const len = Math.hypot((c - a) * cos, d - b)
-    while (along < len) {
-      const f = along / len
-      const x = a + (c - a) * f + (rand() - 0.5) * width,
-        y = b + (d - b) * f + (rand() - 0.5) * width
-      const index = Math.floor(((y + 90) * w) / 360) * w + Math.floor(((x + 180) * w) / 360)
-      if (grid[index] >= 128) {
-        const size = peak * (0.59 + rand() * 0.65)
-        peaks.push(x, y, size, Math.atan2(b - d, (c - a) * cos))
-      }
-      along += 1.9 + rand() * 2.9 + (rand() < 0.2 ? 4 : 0)
-    }
-    along -= len
   }
 }
 const mesh = Delaunator.from(pts).triangles
@@ -288,7 +458,6 @@ const raw = Buffer.concat([
   Buffer.from(coords.buffer),
   new Uint8Array(elev),
   Buffer.from(mesh.slice().buffer),
-  Buffer.from(new Float32Array(peaks).buffer),
   detail(),
 ])
 const data = gzipSync(raw, { level: 8 })

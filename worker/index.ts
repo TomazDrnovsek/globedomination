@@ -1,7 +1,7 @@
-import { CONTACT, pilot } from '../src/sim/contact'
+import { CONTACT, battery, surface } from '../src/sim/contact'
 import { fronts } from '../src/sim/fronts'
 import { DurableObject } from 'cloudflare:workers'
-import { game, tick, order, other, type Side, type Game } from '../src/sim/game'
+import { game, tick, order, points, other, type Side, type Game } from '../src/sim/game'
 interface Env {
   QUEUE: DurableObjectNamespace<Matchmaker>
   ROOMS: DurableObjectNamespace<Duel>
@@ -155,13 +155,18 @@ export class Duel extends DurableObject<Env> {
     r.g.contacts ??= []
     r.g.reports ??= []
     for (const report of r.g.reports) report.scores ??= [0, 0]
-    for (const b of r.g.contacts)
-      for (const col of b.teams) {
-        if (col.heading === undefined) {
-          Object.assign(col, pilot(col.army.side, r.g.tick))
-          b.end = Math.min(b.end, b.start + CONTACT)
-        }
-      }
+    for (const b of r.g.contacts) {
+      if (b.rounds) continue
+      const [a, d] = b.teams
+      const from = points[a.back],
+        to = points[d.back]
+      const f = from.x !== to.x ? (b.x - from.x) / (to.x - from.x) : (b.y - from.y) / (to.y - from.y)
+      b.terrain = surface(r.g.front, a.back, d.back, f)
+      b.rounds = []
+      b.start = r.g.tick
+      b.end = Math.min(r.g.limit, b.start + CONTACT)
+      for (const col of b.teams) Object.assign(col, battery(b.start))
+    }
     if (r.g.result !== null) return
     const now = Date.now(),
       to = Math.floor((now - r.start) / 100)
@@ -184,7 +189,7 @@ export class Duel extends DurableObject<Env> {
   private run() {
     if (!this.loop && this.state?.start && this.state.g.result === null) {
       // During a skirmish synchronize every physics tick. Orders still
-      // broadcast immediately, including steering and boost transitions.
+      // broadcast immediately, including local attacks and blocks.
       let next = 0
       this.loop = setInterval(() => {
         const now = Date.now()

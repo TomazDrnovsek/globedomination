@@ -52,11 +52,13 @@ export class Overview {
       w = c.w
     const on =
       this.open ??
-      (w.zoom > 1.17 ||
-        anchors.some((a) => {
-          const p = w.project(a)
-          return p.z <= 0 || p.x < 14 || p.x > w.w - 14 || p.y < 45 || p.y > w.h - 65
-        }))
+      (w.focus
+        ? !this.panel.hidden
+        : w.zoom > 1.17 ||
+          anchors.some((a) => {
+            const p = w.project(a)
+            return p.z <= 0 || p.x < 14 || p.x > w.w - 14 || p.y < 45 || p.y > w.h - 65
+          }))
     this.panel.hidden = !on
     this.toggle.classList.toggle('active', on)
     if (!on) return

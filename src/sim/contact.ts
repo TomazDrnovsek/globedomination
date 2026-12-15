@@ -1,39 +1,35 @@
-// Shared, clockwise screen-space bearings. Steering changes heading, never position.
-// The server advances both planes before sampling either cone.
 import { clamp, interpolate, other, points, type Army, type Game, type Point, type Side } from './game'
 
-export const CONTACT = 220,
+import profiles from './profiles.json'
+
+export const CONTACT = 300,
   PREP = 20,
-  DASH = 44,
-  SPRINT = 7,
-  LOCK = 4,
-  REACH = 34,
-  ANGLE = 0.69,
-  EDGE = 44
-export type Spot = { x: number; z: number }
+  RELOAD = 26,
+  GUARD = 16
+type Surface = 'coast' | 'ridge' | 'land'
+export function surface(front: number, a: number, b: number, f: number): Surface {
+  const sections: Record<string, string | undefined> = profiles[front]
+  const section = sections[Math.min(a, b) + '-' + Math.max(a, b)]
+  const sample = section?.[Math.round((a < b ? f : 1 - f) * 256)]
+  return sample === '~' ? 'coast' : sample === '^' ? 'ridge' : 'land'
+}
+export const duration = (s: Surface) => (s === 'coast' ? 34 : s === 'ridge' ? 30 : 23)
 export type FieldOrder =
   | { kind: 'withdraw'; id: number }
-  | { kind: 'run'; id: number; dx: number; dz: number }
-  | { kind: 'dash'; id: number; dx: number; dz: number }
-export function pilot(side: Side, t: number) {
-  const heading = side ? Math.PI : 0
-  return {
-    x: side ? 29 : -29,
-    z: side ? -9 : 9,
-    heading,
-    bearing: heading,
-    bank: 0,
-    speed: 0,
-    moved: t,
-    dash: t,
-    score: 0,
-    strain: 0,
-    lock: 0,
-    tagged: -100,
-    turnUntil: 0,
-  }
+  | { kind: 'barrage'; id: number }
+  | { kind: 'deflect'; id: number; shot: number }
+
+export interface Round {
+  id: number
+  side: Side
+  start: number
+  end: number
+  blocked: number
 }
-type Column = ReturnType<typeof pilot> & {
+export function battery(t: number) {
+  return { ready: t + PREP, guard: 0, ammo: 2, reload: 0, score: 0 }
+}
+type Column = ReturnType<typeof battery> & {
   army: Army
   leg: number
   back: number
@@ -44,6 +40,8 @@ export interface Contact extends Point {
   id: number
   start: number
   end: number
+  terrain: Surface
+  rounds: Round[]
   teams: [Column, Column]
 }
 export type Report = Point & {
@@ -56,62 +54,6 @@ export type Report = Point & {
   scores: number[]
 }
 
-type Plane = ReturnType<typeof pilot>
-export const activeBoost = (c: Plane, t: number) => t >= c.dash - DASH && t < c.dash - DASH + SPRINT
-function delta(a: number, b: number) {
-  return Math.atan2(Math.sin(b - a), Math.cos(b - a))
-}
-function fly(c: Plane, t: number) {
-  const turbo = activeBoost(c, t)
-  const speed = turbo ? 2.85 : 1.55
-  const r = Math.hypot(c.x, c.z)
-  const home = Math.atan2(-c.z, -c.x)
-  if (r > EDGE - 4 && Math.abs(delta(c.heading, home)) > 1.55 && t >= c.turnUntil) {
-    c.turnUntil = t + 6
-    c.bearing = home
-  }
-  // A held hard turn gradually widens the circle. Straight flight or a
-  // boost recovers maneuverability, giving the other pilot a way out.
-  const limit = turbo ? 0.5 : t < c.turnUntil ? 0.38 : 0.42 - 0.245 * c.strain
-  const turn = clamp(delta(c.heading, t < c.turnUntil ? home : c.bearing), -limit, limit)
-  c.strain = turbo ? 0 : clamp(c.strain + (Math.abs(turn) > 0.9 * limit ? 0.084 : -0.16), 0, 1)
-  c.bank = c.bank * 0.52 + turn * 1.1
-  c.heading += turn
-  c.speed = speed
-  c.x += speed * Math.cos(c.heading)
-  c.z += speed * Math.sin(c.heading)
-  const scale = Math.min(1, (EDGE + 2) / Math.hypot(c.x, c.z))
-  c.x *= scale
-  c.z *= scale
-  c.moved = t
-}
-// Predict only the fractional part of a tick on the client.
-export function fieldPos(c: Plane, t: number) {
-  const f = clamp(t - c.moved, 0, 1)
-  if (!f || !c.speed) return c
-  const next = { ...c }
-  fly(next, c.moved + 1)
-  return {
-    ...c,
-    x: c.x + (next.x - c.x) * f,
-    z: c.z + (next.z - c.z) * f,
-    heading: c.heading + (next.heading - c.heading) * f,
-    bank: c.bank + (next.bank - c.bank) * f,
-  }
-}
-export function tracking(me: Plane, foe: Plane, t: number) {
-  if (activeBoost(foe, t) || t - me.tagged < 12) return false
-  const dx = foe.x - me.x,
-    dz = foe.z - me.z,
-    d = Math.hypot(dx, dz)
-  // Nose-to-nose passes cannot earn a tag. Get on the rival's tail.
-  return (
-    d > 2 &&
-    d <= REACH &&
-    dx * Math.cos(me.heading) + dz * Math.sin(me.heading) >= d * Math.cos(ANGLE) &&
-    dx * Math.cos(foe.heading) + dz * Math.sin(foe.heading) > 0
-  )
-}
 export function fieldOrder(g: Game, side: Side, c: FieldOrder) {
   const b = g.contacts.find((b) => b.id === c.id)
   if (!b) return 'Contact ended'
@@ -123,36 +65,36 @@ export function fieldOrder(g: Game, side: Side, c: FieldOrder) {
     team.leave = t + 14
     return ''
   }
-  if (
-    !Number.isFinite(c.dx) ||
-    !Number.isFinite(c.dz) ||
-    Math.abs(c.dx) > 1 ||
-    Math.abs(c.dz) > 1 ||
-    Math.hypot(c.dx, c.dz) < 0.01
-  )
-    return 'Invalid steering'
-  if (c.kind === 'dash') {
-    if (t < b.start + PREP) return 'Get ready'
-    if (t < team.dash) return 'Boost recovering'
-    team.dash = t + DASH + 1
-    b.teams[other(side)].lock = 0
+
+  if (t < b.start + PREP) return 'Get ready'
+  if (c.kind === 'barrage') {
+    if (t < team.ready || !team.ammo) return 'Reloading'
+    const end = t + duration(b.terrain)
+    if (end > b.end) return 'Too late to reach them'
+    if (team.ammo === 2) team.reload = t + RELOAD
+    team.ammo--
+    team.ready = t + 8
+    b.rounds.push({ id: ++g.id, side, start: t, end, blocked: 0 })
+    return ''
   }
-  team.bearing = Math.atan2(c.dz, c.dx)
+  if (c.kind !== 'deflect') return 'Unknown action'
+  const r = b.rounds.find((r) => r.id === c.shot && r.side !== side)
+  if (!r || r.blocked || t >= r.end) return 'Already gone'
+  if (team.guard > t) return 'Shield recharging'
+  r.blocked = t
+  team.guard = t + GUARD
   return ''
 }
 
 function contest(b: Contact, t: number) {
-  if (t < b.start + PREP) return
-  for (const team of b.teams) fly(team, t)
-  for (const me of b.teams) {
-    const foe = b.teams[other(me.army.side)]
-    me.lock = !me.leave && tracking(me, foe, t) ? me.lock + 1 : 0
-    if (me.lock >= LOCK) {
-      me.lock = 0
-      me.tagged = t
-      me.score++
+  for (const c of b.teams)
+    if (c.reload && t >= c.reload) {
+      c.ammo++
+      c.reload = c.ammo === 2 ? 0 : t + RELOAD
     }
-  }
+  for (const r of b.rounds) if (!r.blocked && t === r.end) b.teams[r.side].score++
+  // Retain impacts briefly so a snapshot may skip a tick without losing the FX.
+  while (b.rounds.length && t - (b.rounds[0].blocked || b.rounds[0].end) > 13) b.rounds.shift()
 }
 
 export function penalty(n: number, lead: number) {
@@ -171,7 +113,7 @@ function column(m: Army, leg: number, fraction: number, t: number): Column {
     leg,
     back: m.route[leg],
     past: clamp(Math.round(fraction * duration), 1, duration - 1),
-    ...pilot(m.side, t),
+    ...battery(t),
     leave: 0,
   }
 }
@@ -183,6 +125,8 @@ function begin(g: Game, a: Army, i: number, b: Army, j: number, fraction: number
     id: ++g.id,
     start: g.tick,
     end: Math.min(g.limit, g.tick + CONTACT),
+    terrain: surface(g.front, u.back, v.back, fraction),
+    rounds: [],
     teams: a.side === 0 ? [u, v] : [v, u],
   })
 }
