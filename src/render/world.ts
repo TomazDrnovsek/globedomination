@@ -453,7 +453,9 @@ export class World {
       if (formation) for (const c of this.clearing.value) c.setScalar(0)
     }
     earth.uniforms.relief.value = relief
-    this.minis.update(this.clock, battle, this.r, this.camera, dt)
+    // Fade the Action overview out by regional zoom, independent of screen size.
+    const orbit = formation ? 1 - T.MathUtils.smoothstep(this.zoom, 1.38, 2) : 0
+    this.minis.update(this.clock, battle, this.r, this.camera, dt, orbit)
     earth.uniforms.regional.value = this.minis.relief
     earth.uniforms.nearby.value = T.MathUtils.smoothstep(this.r, 1450, 3800)
     fx.begin(this.clock)

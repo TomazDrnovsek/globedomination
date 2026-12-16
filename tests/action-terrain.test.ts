@@ -5,7 +5,7 @@ import { gunzipSync } from 'node:zlib'
 import { makeEarth } from '../src/render/earth'
 import { highlands, paintFaces } from '../src/action/landscape'
 import { Canopy } from '../src/action/canopy'
-import { Scene, Vector3 } from 'three'
+import { OrthographicCamera, Scene, Vector3 } from 'three'
 import { Surface } from '../src/action/surface'
 import { formations, GroundPlan } from '../src/action/formations'
 import { Miniatures } from '../src/render/miniatures'
@@ -330,6 +330,23 @@ test('Relief and ground contacts survive zoom and keep named formations on the t
         assert(Math.abs(root - surface.elevation(v.normalize())) < 1e-6)
       }
   }
+
+  // Hold the camera still to check the return to normal detail and the instance cache.
+  const camera = new OrthographicCamera(-1.2, 1.2, 1.2, -1.2, 0.1, 6)
+  camera.position.z = 3
+  camera.updateMatrixWorld()
+  function counts(orbit: number) {
+    minis.update(0, true, 350, camera, 0, orbit)
+    const count = (...names: string[]) =>
+      minis.packs.reduce((n, p) => n + (!p.near && names.includes(p.mesh.name) ? p.mesh.count : 0), 0)
+    return { trees: count('pine', 'grove'), shadows: count('shade'), houses: count('cottage') }
+  }
+  const normal = counts(0)
+  const far = counts(1)
+  assert(far.trees > normal.trees * 0.7 && far.trees < normal.trees * 0.9)
+  assert.equal(normal.trees - far.trees, normal.shadows - far.shadows)
+  assert.equal(normal.houses, far.houses)
+  assert.deepEqual(counts(0), normal)
 })
 
 test('Small scenery and large landmarks reserve shared space across longitude wrap', () => {
