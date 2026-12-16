@@ -49,6 +49,7 @@ export class Miniatures {
   local = new T.Group()
   regionalMat = new T.MeshLambertMaterial({ vertexColors: true, flatShading: true })
   conserve = false
+  cutaway = false
   budget = 1
   relief = 0
   readonly viewProjection = new T.Matrix4()
@@ -137,11 +138,26 @@ export class Miniatures {
       this.lastOrbit = orbit
       this.bounds.setFromProjectionMatrix(this.viewProjection)
       this.lastCamera.copy(this.viewProjection)
-      const horizon = camera instanceof T.PerspectiveCamera ? 0.59 : -0.93
+      const field = camera instanceof T.PerspectiveCamera
+      const distance = camera.position.length()
       for (const { mesh, items, radius, near } of this.packs) {
         if (near && !this.local.visible) continue
         let count = 0
-        this.sphere.radius = radius
+        let horizon = field ? 0.59 : -0.93
+        let bound = radius
+        if (field && mesh.material !== this.monuments) {
+          // All stands lie below 1.028. Include their entire scaled bounding
+          // sphere when checking both the frustum and the far side of the globe.
+          bound *= near ? this.fine.value : this.zoom.value
+          if (!this.cutaway) {
+            // A ray between two points just grazing the solid core has this
+            // dot product. Pad by the object's radius and retain tunnel views.
+            const core = 0.99 ** 2
+            const tangent = Math.sqrt(Math.max(0, distance ** 2 - core) * ((1.028 + bound) ** 2 - core))
+            horizon = Math.max(horizon, core - tangent - distance * bound)
+          }
+        }
+        this.sphere.radius = bound
         for (let i = 0; i < items.length; i++) {
           const matrix = items[i]
           const center = this.sphere.center.setFromMatrixPosition(matrix)

@@ -1,5 +1,5 @@
 import { dry } from './climate'
-import { add, angle, inside, norm, scale, towards, type V, type Pit } from './rules'
+import { add, angle, bearingTo, inside, norm, scale, towards, type V, type Pit } from './rules'
 import { pace, terrain } from './terrain'
 
 export type March = {
@@ -9,6 +9,11 @@ export type March = {
   times: number[]
   ms: number
   bridge: boolean
+}
+
+// Local north changes along a great circle. Reverse the last leg at the destination.
+export function arrivalHeading({ path }: March) {
+  return (bearingTo(path.at(-1)!, path.at(-2)!) + 180) % 360
 }
 
 export function timedRoute(path: V[], ferry = false, bridge = false): March {

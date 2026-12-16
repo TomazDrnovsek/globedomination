@@ -272,8 +272,11 @@ test('India start can take all four cardinal steps and fire on the same turn', (
   const m = match(7, 0)
   assert(angle(m.crew[2].at, place(77, 21)) < 1e-6)
   for (const heading of [0, 270, 180, 90]) {
-    const at = shot(m.crew[2].at, 0, heading, 45, 0.025 / reach(0))
+    const from = m.crew[2].at
+    const at = shot(from, 0, heading, 45, 0.025 / reach(0))
     assert(apply(m, 0, { kind: 'hop', turn: 0, unit: 2, at }, m.begins))
+    const expected = (bearingTo(at, from) + 180) % 360
+    assert(Math.abs(((m.crew[2].heading! - expected + 540) % 360) - 180) < 1e-6)
   }
   const command = {
     kind: 'fire' as const,

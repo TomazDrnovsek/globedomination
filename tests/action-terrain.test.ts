@@ -18,6 +18,7 @@ import { positionAt } from '../src/action/march'
 import { terrain } from '../src/action/terrain'
 import {
   angle,
+  bearingTo,
   carve,
   apply,
   hopRange,
@@ -113,6 +114,9 @@ test('A detour stays on land, follows the rim and charges for the full path', ()
   const route = game.last!.march!
   assert.deepEqual(route, copy.last!.march)
   assert(!route.bridge)
+  const approach = (bearingTo(at, route.path.at(-2)!) + 180) % 360
+  assert(Math.abs(game.crew[1].heading! - approach) < 1e-8)
+  assert(Math.abs(approach - bearingTo(from, at)) > 1)
   assert(route.length > angle(from, at))
   assert.equal(game.spent, route.length)
   assert.equal(game.begins, route.ms)
@@ -306,6 +310,19 @@ test('Relief and ground contacts survive zoom and keep named formations on the t
   assert(at(37.36, -3.07) > 1.04, 'Kibo')
   const minis = new Miniatures(new Scene())
   formations(minis, surface, canopy, geo, uniforms.detail.value)
+  // Horizon culling needs to contain every vertex, including contact shadows.
+  const point = new Vector3()
+  for (const { mesh, radius, items } of minis.packs) {
+    if (mesh.material === minis.monuments) continue
+    const vertices = mesh.geometry.getAttribute('position')
+    let extent = 0
+    for (let i = 0; i < vertices.count; i++)
+      extent = Math.max(extent, point.fromBufferAttribute(vertices, i).length())
+    for (const matrix of items) {
+      assert(point.setFromMatrixPosition(matrix).length() < 1.028)
+      assert(matrix.getMaxScaleOnAxis() * extent <= radius, mesh.name + ' exceeds its bound')
+    }
+  }
   const natural = [
     'rock',
     'mittens',

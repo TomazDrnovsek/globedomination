@@ -7,7 +7,8 @@ import * as T from 'three'
 import { Wordmark } from './wordmark'
 import { makeEarth } from './earth'
 import { Miniatures } from './miniatures'
-import { Models } from './models'
+import { garrison, sitePlan } from './sites'
+import { headquarters, Models } from './models'
 import { drawTraffic } from './traffic'
 import { anchors, ll, rad, unit, sphere, board, places } from './geo'
 import { Effects } from './fx'
@@ -78,6 +79,8 @@ export class World {
   lastEvent = 0
   scars: Event[] = []
   focus?: { lon: number; lat: number; zoom: number }
+  private siteFront = -1
+  private sites: ReturnType<typeof sitePlan>[] = []
   surface: Surface
   protected plume = new Plume(this.scene)
   protected clearing = { value: Array.from({ length: 15 }, () => new T.Vector4()) }
@@ -399,8 +402,8 @@ export class World {
   clearField(side: number, p: T.Vector3, radius: number) {
     this.clearing.value[side].set(p.x, p.y, p.z, radius)
   }
-  ground(p: T.Vector3, size: number) {
-    return 1 + (this.surface.elevation(p) - 1) * this.earth.uniforms.relief.value + size * 0.16
+  ground(p: T.Vector3, size: number, clearance = 0.16) {
+    return 1 + (this.surface.elevation(p) - 1) * this.earth.uniforms.relief.value + size * clearance
   }
   update(
     dt: number,
@@ -479,64 +482,55 @@ export class World {
       }
       drawTraffic(models, fx, this.clock, scale, reduce)
     } else if (g && !formation) {
+      if (this.siteFront !== g.front) {
+        this.siteFront = g.front
+        this.sites = anchors.map((a) =>
+          sitePlan(a, earth.geo, earth.uniforms.detail.value, this.surface),
+        )
+      }
       const size = clamp(23 / this.r + 0.011, 0.013, 0.067)
       for (let i = 0; i < g.sites.length; i++) {
         const s = g.sites[i],
           k = s.hp ? size : size * 0.71
+        const { water, direction, reach, yaw } = this.sites[i]
         const p = v
           .copy(anchors[i])
-          .addScaledVector(
-            vec.set(0, 1, 0).applyQuaternion(this.camera.quaternion),
-            Math.min(0.091, (19 + k * this.r * 0.64) / this.r),
-          )
+          .addScaledVector(direction, Math.min(reach, 22 / this.r + k * 0.88))
           .normalize()
-        const water = !earth.geo.land(places[i][1], places[i][2])
-        const coast = ll(p)
-        if (earth.geo.land(coast.lon, coast.lat) === water) {
-          // Keep the site on its own side of a shoreline as the label scales.
-          // Slide the model toward its anchor, keeping the anchor itself fixed.
-          for (let n = 0; n < 6; n++) {
-            p.lerp(anchors[i], 0.28).normalize()
-            const q = ll(p)
-            if (earth.geo.land(q.lon, q.lat) !== water) break
-          }
-        }
+        // Stay on the pin's side even at a narrow inlet between samples.
+        const q = ll(p)
+        if (earth.geo.land(q.lon, q.lat) === water) p.copy(anchors[i])
         this.clearing.value[i].set(p.x, p.y, p.z, k * 1.91)
-        const level = water ? 1.009 : this.ground(p, k)
+        const level = water ? 1.009 : this.ground(p, k, 0.09)
         const deck = water ? 'sea' + (s.hp ? 'Base' : 'Post') + (s.fort ? 'Fort' : '') : ''
-        fx.stamp(p, k * 1.38, level - 0.007)
+        fx.stamp(p, k * 1.38, level - k * 0.055)
         if (s.ruin) models.put('ruin', 2, p, level - 0.007, size)
         models.put(
-          deck || (s.fort ? 'fort' : s.hp ? 'base' : fronts[g.front].terrain[i]),
+          deck || (s.fort ? 'fort' : s.hp ? headquarters[i % 3] : fronts[g.front].terrain[i]),
           s.owner < 0 ? 2 : s.owner,
           p,
           level,
           k,
-          0,
-          0.52,
+          yaw,
+          water ? 0.12 : 0.16,
         )
         const detail = T.MathUtils.smoothstep(this.r, 450, 1040)
-        if (s.owner >= 0 && s.units > 0 && detail > 0) {
-          const troop = dest
-            .copy(p)
-            .addScaledVector(vec.set(1, 0, 0).applyQuaternion(this.camera.quaternion), k * 1.68)
-            .normalize()
-          // A label offset must never turn an inland garrison into a ship.
-          const afloat = water
-          for (let j = 0; j < 7; j++) {
-            const q = ll(troop)
-            if (earth.geo.land(q.lon, q.lat) !== afloat) break
-            troop.lerp(anchors[i], j === 6 ? 1 : 0.4).normalize()
-          }
-          const ground = afloat ? 1.006 : this.ground(troop, k * 0.72)
+        const troop = dest
+        if (
+          s.owner >= 0 &&
+          s.units > 0 &&
+          detail > 0 &&
+          garrison(troop, p, anchors[i], k, earth.geo, water)
+        ) {
+          const ground = water ? 1.006 : this.ground(troop, k * 0.72)
           models.put(
-            afloat ? 'ship' : s.units === 1 ? 'leader' : s.units === 2 ? 'pair' : 'squad',
+            water ? 'ship' : s.units === 1 ? 'leader' : s.units === 2 ? 'pair' : 'squad',
             s.owner,
             troop,
             ground,
-            k * (afloat ? 0.71 : 0.79) * detail,
+            k * (water ? 0.71 : 0.79) * detail,
             s.owner === 0 ? 0.55 : -0.55,
-            afloat ? 0.13 : 0.66,
+            water ? 0.13 : 0.66,
           )
           fx.stamp(troop, k * 0.74 * detail, ground - 0.005)
         }

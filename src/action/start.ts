@@ -1,3 +1,4 @@
+import { resultsScreen } from '../ui/results'
 import { multiplayer } from '../ui/multiplayer'
 import { setPlaying } from '../ui/presence'
 import { chooser } from '../ui/modes'
@@ -9,7 +10,7 @@ import { launchAudio } from './sound'
 import { continent } from './land'
 import { compass, pointNorth } from './compass'
 import { terrain } from './terrain'
-import { positionAt } from './march'
+import { arrivalHeading, positionAt } from './march'
 import {
   createIcons,
   Map as MapIcon,
@@ -201,6 +202,7 @@ export async function start(action: boolean) {
   const sheet = el('sheet') as HTMLDialogElement
   sheet.oncancel = (e) => e.preventDefault()
   function show(title: string, body: string, actions: [string, () => void][]) {
+    if (sheet.querySelector('.finale')) sheet.innerHTML = '<h2></h2><p></p><footer></footer>'
     sheet.querySelector('h2')!.textContent = title
     sheet.querySelector('p')!.textContent = body
     sheet.querySelector('footer')!.replaceChildren(
@@ -272,7 +274,11 @@ export async function start(action: boolean) {
         if (!world.menu) tell(text)
         return
       }
-      if (end && done) return
+      if (done && sheet.querySelector('.finale')) {
+        sheet.querySelector('#reply')!.textContent = text
+        if (end) sheet.querySelector('button')!.disabled = true
+        return
+      }
       if (end || world.menu || done) show(text, '', [['Back', home]])
       else tell(text)
     },
@@ -294,11 +300,18 @@ export async function start(action: boolean) {
     tool = -1
     transport = undefined
     loft = 32
-    bearing = m.crew[unit].heading ?? 90
+    bearing = facing(unit)
     if (!available(m, m.turn % 2, equipped) || !m.ammo[m.turn % 2][equipped]) equipped = 0
     expanded = false
     charging = undefined
     world.centerOn(soldier(unit), first ? 1.38 : world.zoom)
+  }
+  function facing(id: number) {
+    // Older saved rooms may only carry the heading from the previous shot.
+    const a = m.last
+    return a?.unit === id && a.kind === 'hop' && a.march && !a.ferry && !a.airlift
+      ? arrivalHeading(a.march)
+      : (m.crew[id].heading ?? 90)
   }
   let unlockEnd = 0
   const strip = el('compass').firstElementChild as HTMLElement
@@ -354,6 +367,7 @@ export async function start(action: boolean) {
       stopFlight = launchAudio(a, clock() - a.at)
     }
     if (a.kind === 'hop') {
+      if (!a.ferry && !a.airlift) bearing = facing(unit)
       if (a.pickup) world.collect(a)
       if (a.bonus) tell(a.bonus)
       if (a.ferry) world.centerOn(a.to, 1.15)
@@ -491,23 +505,42 @@ export async function start(action: boolean) {
     done = true
     setPlaying(false)
     paused = 0
-    const win = m.result === -1 ? 'Draw!' : squad[m.result] + ' wins!'
-    sound(mode === 'pass' || m.result === (online() ? link.seat : 0) ? 'win' : 'lose')
-    show(
-      win,
-      m.turn +
-        ' turns · ' +
-        m.holes.length +
-        ' craters · ' +
-        m.holes.filter((h) => h.through).length / 2 +
-        ' tunnels',
+    const draw = m.result === -1
+    const viewer = mode === 'pass' ? -1 : online() ? link.seat : 0
+    const won = mode === 'pass' || m.result === viewer
+    sound(draw ? 'bell' : won ? 'win' : 'lose')
+    resultsScreen(
+      sheet,
+      {
+        outcome: draw ? 'Draw' : won ? 'Victory' : 'Defeat',
+        title: draw ? 'Even match' : squad[m.result] + ' wins!',
+        summary:
+          m.turn +
+          ' turns · ' +
+          m.holes.length +
+          ' craters · ' +
+          m.holes.filter((h) => h.through).length / 2 +
+          ' tunnels',
+        teams: squad.map((name, i) => {
+          const crew = m.crew.filter((_, j) => side(j) === i)
+          return {
+            name: name + (i === viewer ? ' · You' : ''),
+            hp: crew.reduce((sum, u) => sum + u.hp, 0),
+            count: crew.filter((u) => u.hp).length,
+          }
+        }),
+        hpLabel: 'Team HP',
+        countLabel: 'Squads left',
+      },
       [
         [
           online() ? 'Rematch' : 'Play again',
           () => {
             if (online()) {
+              sheet.querySelector('#reply')!.textContent = 'Waiting for rival…'
               link.send(undefined, true)
-              show('Rematch?', 'Waiting for rival…', [['Leave', home]])
+              sheet.querySelector('button')!.disabled = link.waiting
+              sheet.showModal()
             } else local(mode)
           },
         ],

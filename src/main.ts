@@ -1,3 +1,4 @@
+import { resultsScreen } from './ui/results'
 import { multiplayer } from './ui/multiplayer'
 import { setPlaying } from './ui/presence'
 import { orderArt } from './render/orderArt'
@@ -601,39 +602,27 @@ async function start() {
     sound(draw ? 'bell' : won ? 'win' : 'lose')
     const next = fronts.map((_, i) => (chosen + 1 + i) % fronts.length).find((i) => !wonFronts.has(i))
     const advance = won && next !== undefined
-    const detail =
-      '<p>' +
-      fronts[g.front].name +
-      ' · ' +
-      g.reason +
-      ' · ' +
-      format(g.tick / 10) +
-      '</p><p>Base health &nbsp; ○ ' +
-      strength(g, 0).hp +
-      ' &nbsp; ◆ ' +
-      strength(g, 1).hp +
-      '</p><p>Linked sites &nbsp; ○ ' +
-      g.sites.filter((s) => s.owner === 0 && s.supplied).length +
-      ' &nbsp; ◆ ' +
-      g.sites.filter((s) => s.owner === 1 && s.supplied).length +
-      '</p>' +
-      (screen === 'practice'
-        ? '<p>' +
-          (won ? (advance ? 'Front secured' : 'Campaign complete') : 'Front unchanged') +
-          ' · ' +
-          wonFronts.size +
-          ' of ' +
-          fronts.length +
-          ' fronts won' +
-          '</p>'
-        : '')
-    dialog(
-      '<h2>' +
-        (draw ? 'Draw' : won ? 'Victory' : 'Defeat') +
-        '</h2>' +
-        detail +
-        record(g, side) +
-        '<p id="reply"></p>',
+    const game = g
+    const progress = won ? (advance ? 'Front secured' : 'Campaign complete') : 'Front unchanged'
+    resultsScreen(
+      modal,
+      {
+        outcome: draw ? 'Draw' : won ? 'Victory' : 'Defeat',
+        title: fronts[game.front].name,
+        summary: game.reason + ' · ' + format(game.tick / 10),
+        teams: ([0, 1] as const).map((id) => ({
+          name: (id ? 'Crimson' : 'Ivory') + (id === side ? ' · You' : ''),
+          hp: strength(game, id).hp,
+          count: game.sites.filter((s) => s.owner === id && s.supplied).length,
+        })),
+        hpLabel: 'Base HP',
+        countLabel: 'Linked sites',
+        campaign:
+          screen === 'practice'
+            ? progress + ' · ' + wonFronts.size + ' of ' + fronts.length + ' fronts won'
+            : undefined,
+        medals: record(game, side),
+      },
       [
         [
           screen === 'practice'
