@@ -45,6 +45,12 @@ try {
   await p.keyboard.up('Shift')
   await p.waitForFunction(() => document.querySelector('#walkInfo').textContent.startsWith('99%'))
   await ready()
+  await p.click('#shoot')
+  await p.waitForSelector('#arena.field')
+  assert.match((await state())[1], /^(44|45|46)°$/)
+  await p.click('#moveA')
+  await p.waitForSelector('#arena:not(.field)')
+  await delay(700)
   let distance = 99
   for (const k of ['w', 'a', 's', 'd']) {
     await p.keyboard.down(k)

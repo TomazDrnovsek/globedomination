@@ -227,6 +227,7 @@ export class Planet extends World {
     })
     this.pits.geometry.dispose()
     this.pits.visible = m.holes.length > 0
+    this.minis.cutaway = this.pits.visible
     if (this.pits.visible) this.pits.geometry = excavation(m.holes, (v) => this.surface.elevation(v))
     // The display and the command hit test use the very same spherical openings.
     const tmp = new T.Vector3()

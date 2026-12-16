@@ -16,8 +16,11 @@ export class Field {
   private clearance = 0
   private gradient?: CanvasGradient
   private height = 0
+  private probes: { point: T.Vector3; height: number }[] = []
   private sky(world: Planet) {
     const c = world.sky.getContext('2d')!
+    // Resizing the canvas or painting the globe backdrop resets fillStyle.
+    if (this.elapsed && c.fillStyle === this.gradient) return
     if (!this.gradient || this.height !== world.h) {
       this.height = world.h
       this.gradient = c.createLinearGradient(0, 0, 0, world.h * 0.52)
@@ -52,7 +55,17 @@ export class Field {
     c.up.copy(up)
     const u = w.earth.uniforms
     u.relief.value = 1
-    const ground = (v: T.Vector3) => w.surface.elevation(v) + 0.0003
+    // The displaced terrain mesh is immutable. Reuse exact ray hits while the
+    // camera and feet are stationary, including while changing loft or power.
+    let probe = 0
+    const ground = (v: T.Vector3) => {
+      const hit = (this.probes[probe++] ??= { point: new T.Vector3(), height: 0 })
+      if (!hit.point.equals(v)) {
+        hit.point.copy(v)
+        hit.height = w.surface.elevation(v) + 0.0003
+      }
+      return hit.height
+    }
     const level = Math.max(ground(up), w.earth.support(up) - 0.02)
     const back = 0.174 + (1 - f) * 0.12
     const rise = 0.116 + (1 - f) * 0.44

@@ -2,7 +2,7 @@ import { available, redeem, earn, earlyCard, cardPlayed } from './honors'
 import { dry, flooded, gust, tide } from './climate'
 import { rim } from './craters'
 export { rim } from './craters'
-import { detour, timedRoute, type March } from './march'
+import { arrivalHeading, detour, timedRoute, type March } from './march'
 import { continent } from './land'
 // The same compact, serializable match runs locally and in a Workers room.
 // Positions are outward unit vectors. Distances are arcs on a unit planet.
@@ -859,7 +859,10 @@ export function apply(m: Match, team: number, c: Command, now: number) {
       m.boats[team]--
       play.ferry = true
       m.spent = moveRange(m, i)
-    } else m.spent += march.length
+    } else {
+      u.heading = arrivalHeading(march)
+      m.spent += march.length
+    }
     m.begins = Math.min(m.until, now + march.ms)
     m.drops = m.drops.filter((d) => {
       if (angle(d.at, u.at) > (i % 3 === 1 ? 0.32 : 0.185)) return true

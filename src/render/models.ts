@@ -725,10 +725,122 @@ function ship(k: Kit, c: string) {
   k.box(c, 0, 0.244, -0.73, 0.134, 0.008, 0.026)
 }
 const iron = '#465860'
+// Terraced foundations extend below the tangent plane on sloping terrain.
+function foundation(k: Kit, surface?: string) {
+  k.loft(
+    '#665c4d',
+    0,
+    0,
+    [
+      [-0.38, 0.99, 0.84],
+      [-0.04, 0.91, 0.76],
+      [0.04, 0.84, 0.69],
+    ],
+    12,
+    0.44,
+  )
+  if (!surface) return
+  k.loft(
+    surface,
+    0,
+    0,
+    [
+      [0.035, 0.85, 0.7],
+      [0.08, 0.82, 0.67],
+    ],
+    12,
+    0.44,
+  )
+}
+
+export const headquarters = ['station', 'command', 'hangars']
+function headquartersModel(k: Kit, type: string, c: string) {
+  foundation(k, '#788883')
+  const glass = '#17394c',
+    light = '#9bfbfa'
+  // Paired approach lights and runway markings tie all three HQs together.
+  for (const f of [-1, 1]) {
+    k.box(coal, f * 0.72, 0.113, 0, 0.074, 0.11, 0.93)
+    k.box(c, f * 0.72, 0.18, 0, 0.076, 0.035, 0.92)
+    k.drum('#ffbe50', f * 0.72, 0.2, 0.44, 0.047, 0.07)
+    for (let i = 0; i < 3; i++) k.box('#ffdc80', f * (0.19 + 0.15 * i), 0.084, 0.56, 0.091, 0.012, 0.045)
+  }
+  if (type === 'station') {
+    // Faceted observatory and two banks of photovoltaic panels.
+    k.drum(iron, -0.2, 0.23, -0.08, 0.46, 0.3, 0.4, 12)
+    k.drum(glass, -0.2, 0.41, -0.08, 0.41, 0.13, 0.41, 12)
+    k.drum(c, -0.2, 0.51, -0.08, 0.46, 0.09, 0.46, 12)
+    k.add(new T.IcosahedronGeometry(0.389, 1), '#d0edf3', -0.2, 0.524, -0.08)
+    for (let j = 0; j < 3; j++) {
+      const z = j * 0.32 - 0.36
+      k.box(coal, 0.47, 0.165, z, 0.27, 0.15, 0.13)
+      k.box(light, 0.47, 0.26, z, 0.345, 0.056, 0.274, 0.25)
+      for (const f of [-1, 1]) k.box('#204473', 0.47 + f * 0.08, 0.289, z, 0.146, 0.029, 0.245, 0.25)
+    }
+    k.box(iron, -0.2, 0.16, 0.385, 0.31, 0.16, 0.18)
+    k.box(c, -0.2, 0.26, 0.385, 0.33, 0.06, 0.19)
+  } else if (type === 'command') {
+    // Stepped control tower with wraparound glazing and an illuminated mast.
+    k.loft(
+      iron,
+      0,
+      -0.17,
+      [
+        [0.07, 0.59, 0.36],
+        [0.35, 0.49, 0.33],
+        [0.57, 0.32, 0.28],
+      ],
+      8,
+      0.3,
+    )
+    k.loft(
+      glass,
+      0,
+      -0.17,
+      [
+        [0.56, 0.36, 0.29],
+        [0.76, 0.49, 0.35],
+      ],
+      8,
+      0.32,
+    )
+    k.box(c, 0, 0.79, -0.17, 0.95, 0.083, 0.67)
+    // The landing mark remains legible from straight overhead.
+    k.drum(coal, -0.11, 0.85, -0.17, 0.27, 0.055, 0.27, 12)
+    for (const f of [-1, 1]) k.box(c, -0.11 + f * 0.08, 0.883, -0.17, 0.05, 0.014, 0.27)
+    k.box(c, -0.11, 0.884, -0.17, 0.17, 0.014, 0.05)
+    for (const x of [-0.26, 0, 0.26]) k.box(light, x, 0.688, 0.14, 0.181, 0.079, 0.031, 0.32)
+    k.drum(coal, 0.19, 1.08, -0.2, 0.032, 0.47, 0.021)
+    k.drum('#ff8c43', 0.19, 1.32, -0.2, 0.044, 0.085)
+    for (const f of [-1, 1]) {
+      k.box(steel, f * 0.432, 0.2, 0.296, 0.389, 0.262, 0.376)
+      k.box(c, f * 0.432, 0.345, 0.296, 0.42, 0.055, 0.4)
+      k.box(glass, f * 0.432, 0.192, 0.49, 0.272, 0.17, 0.025)
+      for (let vent = 0; vent < 3; vent++)
+        k.box(steel, f * 0.432, 0.375, 0.21 + vent * 0.075, 0.23, 0.024, 0.044)
+    }
+    for (let i = 0; i < 4; i++)
+      k.box('#b5b39a', 0, 0.104 + i * 0.036, 0.45 - i * 0.084, 0.31, 0.055, 0.091)
+  } else {
+    for (const f of [-1, 1]) {
+      const x = f * 0.337
+      k.box(iron, x, 0.221, -0.13, 0.592, 0.31, 0.764)
+      k.drum(c, x, 0.37, -0.13, 0.312, 0.8, 0.312, 12, Math.PI / 2)
+      k.drum(steel, x, 0.37, -0.13, 0.32, 0.17, 0.32, 12, Math.PI / 2)
+      k.box(coal, x, 0.26, 0.278, 0.51, 0.35, 0.035)
+      for (let j = 0; j < 4; j++) k.box('#627b81', x, 0.154 + j * 0.07, 0.301, 0.453, 0.051, 0.019)
+      k.box(light, x, 0.415, 0.307, 0.36, 0.031, 0.023)
+      k.box(coal, x, 0.086, 0.422, 0.53, 0.013, 0.236)
+      k.box('#ffcb58', x, 0.095, 0.422, 0.038, 0.009, 0.202)
+    }
+  }
+}
+
 export function build(type: string, side: number) {
   const k = new Kit(),
     c = trim[side]
   if (type.startsWith('sea')) offshore(k, c, type.includes('Base'), type.endsWith('Fort'))
+  else if (headquarters.includes(type)) headquartersModel(k, type, c)
   else if (type === 'plane') {
     k.drum('#8c9ea4', 0, 0, 0.108, 0.166, 1.51, 0.118, 12, Math.PI / 2)
     k.drum(steel, 0, 0, 0.997, 0.118, 0.275, 0.008, 12, Math.PI / 2)
@@ -789,6 +901,7 @@ export function build(type: string, side: number) {
     }
   } else {
     const base = type === 'base' || type === 'fort'
+    if (type !== 'base') foundation(k)
     k.box(iron, 0, -0.025, 0, 1.65, 0.145, 1.35)
     k.box('#879088', 0, 0.046, 0, 1.611, 0.037, 1.32)
     for (const f of [-1, 1]) {
@@ -830,7 +943,14 @@ export function build(type: string, side: number) {
         k.box('#674537', x, 0.185, 0.498, 0.065, 0.016, 0.12)
       }
     }
-    if (type === 'Depot' || type === 'Port') {
+    if (type === 'Depot') {
+      for (const x of [0.17, 0.52]) {
+        k.drum('#cabb91', x, 0.31, 0.315, 0.162, 0.46, 0.162, 10)
+        k.drum('#bf622d', x, 0.475, 0.315, 0.168, 0.072, 0.168, 10)
+        k.drum('#ffce72', x, 0.584, 0.315, 0.17, 0.098, 0.048, 10)
+      }
+    }
+    if (type === 'Port') {
       for (let j = 0; j < 3; j++) {
         const x = 0.14 + j * 0.235
         k.box(j === 1 ? '#bd6744' : '#687675', x, 0.175, 0.321, 0.205, 0.211, 0.43)
@@ -844,7 +964,13 @@ export function build(type: string, side: number) {
       k.drum('#ff7047', -0.37, 1.61, -0.161, 0.066, 0.132)
       k.drum('#ffc86a', 0, 0.073, 0, 0.91, 0.028, 0.93, 12)
     }
-    if (type === 'Ridge' || type === 'Forest') {
+    if (type === 'Forest') {
+      for (const f of [-1, 1])
+        k.box('#325743', -0.312 + f * 0.175, 0.57, -0.112, 0.44, 0.064, 1.01, 0, 0, -f * 0.48)
+      for (const z of [0.16, 0.34, 0.52])
+        k.drum('#ad7642', 0.37, 0.172, z, 0.089, 0.51, 0.089, 7, 0, Math.PI / 2)
+    }
+    if (type === 'Ridge') {
       for (const x of [0.18, 0.51]) k.drum(iron, x, 0.204, 0.31, 0.14, 0.278, 0.14, 10)
     }
     if (type === 'fort') {
@@ -890,7 +1016,11 @@ export class Models {
   constructor(public scene: T.Scene) {}
   animated(type: string) {
     const field = ['leader', 'guard', 'scout', 'squad', 'pair'].includes(type)
-    if (type.startsWith('sea') || ['ship', 'plane', 'ruin', 'carrier'].includes(type))
+    if (
+      headquarters.includes(type) ||
+      type.startsWith('sea') ||
+      ['ship', 'plane', 'ruin', 'carrier'].includes(type)
+    )
       return this.material
     if (!this.moving.has(type)) {
       const mat = this.material.clone()

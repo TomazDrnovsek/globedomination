@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 230" fill="none">
+  <defs>
+    <linearGradient id="gold" x2="0" y2="1">
+      <stop stop-color="#fffed9"/><stop offset=".25" stop-color="#ffdf73"/>
+      <stop offset=".6" stop-color="#ffb134"/><stop offset="1" stop-color="#ad4e15"/>
+    </linearGradient>
+    <radialGradient id="blue" cx=".35" cy=".2" r=".75">
+      <stop stop-color="#59dae0"/><stop offset=".48" stop-color="#0e82a1"/>
+      <stop offset="1" stop-color="#062242"/>
+    </radialGradient>
+    <g id="wing">
+      <path d="M288 78 8 42l27 34 31 5 24 31 28 3 26 29 120 22z" fill="#081f30" stroke="#092230" stroke-width="9"/>
+      <path d="M280 83 8 42l28 30 217 33zM245 110 64 83l25 27 161 25zM249 141l-132-22 26 26 118 19z" fill="url(#gold)"/>
+      <path d="M8 42l239 33 8 8L17 51zm56 41 181 27 4 5L72 91zm53 36 132 22 3 5-128-20z" fill="#fff3b0"/>
+      <path d="M36 72l208 27 4 7zm53 38 160 19v6zm54 35 108 12 4 7z" fill="#a54c16"/>
+      <path d="m210 73 12 25-11-2-14-25zm-19-3 13 25-10-2-15-25z" fill="#a55a1c"/>
+    </g>
+    <path id="leaf" d="M0 0Q-25-3-31-27Q-7-25 0 0" fill="url(#gold)" stroke="#62361e" stroke-width="1"/>
+    <g id="sprig">
+      <path d="M311 213Q209 199 204 90" stroke="#e59732" stroke-width="4"/>
+      <use href="#leaf" transform="translate(207 114) rotate(34)"/>
+      <use href="#leaf" transform="translate(213 137) rotate(9)"/>
+      <use href="#leaf" transform="translate(227 162) rotate(-8)"/>
+      <use href="#leaf" transform="translate(247 183) rotate(-21)"/>
+      <use href="#leaf" transform="translate(270 199) rotate(-37)"/>
+      <use href="#leaf" transform="translate(296 209) rotate(-48)"/>
+      <use href="#leaf" transform="translate(219 144) rotate(61) scale(.8)"/>
+      <use href="#leaf" transform="translate(236 170) rotate(47) scale(.8)"/>
+      <use href="#leaf" transform="translate(262 192) rotate(29) scale(.8)"/>
+      <use href="#leaf" transform="translate(289 204) rotate(20) scale(.8)"/>
+    </g>
+    <g id="point">
+      <path d="M0 0-19-26 0-81z" fill="#fff6ac"/>
+      <path d="M0 0 19-26 0-81z" fill="#ffb637"/>
+    </g>
+  </defs>
+  <use href="#wing"/><use href="#wing" transform="translate(640 0) scale(-1 1)"/>
+  <circle cx="320" cy="111" r="95" fill="#092131" stroke="#112c39" stroke-width="6"/>
+  <circle cx="320" cy="111" r="89" fill="url(#blue)" stroke="url(#gold)" stroke-width="10"/>
+  <g stroke="#b6ffff" opacity=".52" stroke-width="2">
+    <ellipse cx="320" cy="111" rx="50" ry="83"/><ellipse cx="320" cy="111" rx="83" ry="43"/>
+    <path d="M237 111h166M320 28v166"/>
+  </g>
+  <circle cx="320" cy="111" r="83" stroke="#0a3147" stroke-width="4"/>
+  <circle cx="320" cy="111" r="96" stroke="#ffed96" stroke-width="2"/>
+  <use href="#sprig"/><use href="#sprig" transform="translate(640 0) scale(-1 1)"/>
+  <g transform="translate(320 117)">
+    <path d="m0-81 19 55 58 1-46 35 17 56L0 33l-48 33 17-56-46-35 58-1z" fill="#cd6b1a" stroke="#0a2b3c" stroke-width="9" stroke-linejoin="round"/>
+    <use href="#point"/><use href="#point" transform="rotate(72)"/><use href="#point" transform="rotate(144)"/>
+    <use href="#point" transform="rotate(216)"/><use href="#point" transform="rotate(288)"/>
+    <path d="M0 0 31 10 48 66zM0 0-19-26-77-25z" fill="#e4771b"/>
+    <path d="m0-81 19 55 58 1-46 35 17 56L0 33l-48 33 17-56-46-35 58-1z" stroke="#ffeb90" stroke-width="3"/>
+  </g>
+  <path d="m320 202 12 11-12 12-12-12z" fill="url(#gold)"/>
+  <path d="m262 20 3 17 18 3-18 3-3 17-3-17-18-3 18-3z" fill="white"/>
+</svg>

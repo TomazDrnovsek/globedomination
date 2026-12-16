@@ -1,3 +1,7 @@
+import { garrison, sitePlan } from '../src/render/sites'
+import { makeEarth } from '../src/render/earth'
+import { Surface } from '../src/action/surface'
+import { highlands } from '../src/action/landscape'
 import { createHash } from 'node:crypto'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -141,5 +145,35 @@ test('every crossing uses the same water classification on the globe and server 
     })
   } finally {
     setFront(0)
+  }
+})
+
+test('Strategy buildings stay on the correct side of the coast at every front', async (t) => {
+  t.mock.method(globalThis, 'fetch', async (path: string) => new Response(readFileSync('public' + path)))
+  const { earth, geo, uniforms } = await makeEarth()
+  const terrain = new Surface(highlands(earth.geometry, geo))
+  for (const front of fronts) {
+    for (const [name, lon, lat] of front.places) {
+      const pin = unit(lon, lat)
+      const { direction, reach, water } = sitePlan(pin, geo, uniforms.detail.value, terrain)
+      assert.equal(water, !geo.land(lon, lat), name)
+      assert(reach <= 0.091)
+      const troop = pin.clone()
+      const building = pin.clone().addScaledVector(direction, Math.min(0.034, reach)).normalize()
+      if (garrison(troop, building, pin, 0.022, geo, water)) {
+        const q = ll(troop)
+        assert.equal(geo.land(q.lon, q.lat), !water, name)
+        assert(troop.distanceTo(building) > 0.032)
+      }
+      for (let i = 0; i <= 100; i++) {
+        const q = ll(
+          pin
+            .clone()
+            .addScaledVector(direction, (reach * i) / 100)
+            .normalize(),
+        )
+        assert.equal(geo.land(q.lon, q.lat), !water, name)
+      }
+    }
   }
 })
