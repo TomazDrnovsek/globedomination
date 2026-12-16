@@ -200,3 +200,64 @@ Open the printed HTTPS address in two independent sessions. Test an invite in ea
 ## Data and credits
 
 The game generates models, sound and effects locally. See [terrain sources and credits](public/terrain.txt) and [third-party notices](public/NOTICE.txt). The [project guide](PROJECT_STATUS.md) describes how to refresh the bundled terrain and forest data.
+
+## Original starting prompt
+
+The game changed substantially after this first brief. It originally combined territory control and manual aiming in a single real-time duel. Today, Strategy and Action are separate modes. To recreate the current game, use the [updated build prompt](#build-from-a-prompt) and [setup instructions](#tools-and-dependencies) above.
+
+<details>
+<summary>Read the original prompt (personal repository URL removed)</summary>
+
+```text
+Build and push **Globe Domination**, a complete, polished online 1v1 war game in this workspace, in one pass.
+
+Prioritize correct rules, netcode, controls, feel and performance before terrain fidelity. Reduce distant scenery detail before cutting gameplay or juice. Adapt proven conventions from comparable games and established engineering patterns for unspecified systems.
+
+## Skills
+
+Read and apply game-studio:web-game-foundations for systems/input; game-studio:three-webgl-game for environment/lighting/performance; game-studio:game-ui-frontend for HUD/touch. Use threejs-aaa-vfx-builder, if available, for procedural combat effects; otherwise implement equivalent layered VFX. This brief takes precedence.
+
+## Earth and art direction
+
+Build a fully interactive Three.js Earth. Compile Natural Earth 1:50m from world-atlas at build time into compact bundled assets; no external runtime map requests. Triangulate one faceted sphere with adaptive detail around coastlines, mountain ranges and major landforms. Use a shared rasterized geography grid for land/sea classification and territory picking; handle the date line and poles. Sculpt mountains from authored ridge paths with pronounced crests and snowlines; add layered coastlines and subtle biome variation. Use seeded, spatially batched, instanced scenery. No terrain LOD swaps: ease relief and fade scenery smoothly in shaders with zoom. Support inertial rotation, cursor-centered zoom and pinch.
+
+Use ultra-detailed low-poly geometry throughout: fine, crisp terrain facets and richly modeled troops, buildings, ships and weapons with recognizable silhouettes and convincing components. Combine angular, material-specific destruction fragments with layered particle and shader effects: soft billowing smoke, turbulent exhaust, fire, sparks, dust, shockwaves and transient lighting. Give effects anticipation, impact and aftermath.
+
+Give the planet a distinctive wartime atmosphere and visible history. Across eras, preserve earlier foundations, ruins, scorched ground, craters and fading smoke. Wrap weather fronts and cloud shadows around the globe; carry smoke and embers with a consistent wind. Pale directional light grazes sculpted terrain; selective firelight contrasts with mineral greens, petrol seas and slate shadows. Ground objects with readable shadows. Keep weather, debris and terrain scars cosmetic; preserve tactical readability.
+
+## Warfare
+
+Destroy all enemy bases; real-time battles last at most five minutes. Risk-like warfare: connected territories, visible troop counts, alternate routes, chokepoints and reinforcement along friendly-connected paths. Make commitment versus keeping a garrison consequential; allow earned comebacks.
+
+Use Worms-like manual ballistics: drag direction/power, visible arcs, travel time and leading moving targets. Artillery suppresses and scatters concentrations, opening gaps for essential ground troops. Interception is a costly, limited reflex defense. Reward strategy, speed, precision, reflexes, prediction and risk-taking; easy to learn in one match, hard to master.
+
+Design the complete ruleset yourself so every era, unit, number and interaction forms one coherent, balanced, fun system; invent whatever is missing.
+
+## Shared evolution
+
+Shared eras from Stone Age to AI change weapons, reach and intensity, preserving controls and roles. Nukes are deliberate, telegraphed decisions. Define fair time-limit outcomes, simultaneous destruction and rematches.
+
+## Presentation
+
+Open on the live globe; frame the battlefield. Evolve settlements visibly. Ivory circles versus crimson diamonds. Keep state readable, HUD at edges, 44px targets and tappable offscreen alerts. Separate rotation from orders; aiming locks camera rotation on mouse and touch. Provide input feedback, screen shake, cosmetic hit-stop and spatial sound for every action. Keep effects and cosmetic hit-stop independent of simulation timing. Synthesize audio with Web Audio. Include a nonblocking 60-second interactive first-play tutorial. No dead UI, placeholder art/text or console errors. Sustain 60 fps on a mid-range phone.
+
+## Never wait idle
+
+Play Online auto-pairs guests FIFO without invites or accounts. While searching, offer Play Bot Now. Keep matchmaking active across practice rounds. Show “Practice · Searching” and Cancel Search. When both human clients confirm readiness automatically, discard practice state and start a fresh, equal Stone Age duel after a synchronized 3-2-1 countdown. If pairing fails, keep practice running and requeue. Also offer standalone offline practice. The bot uses identical rules, imperfect reactions and varied strategies.
+
+Use explicit state machines: clients own UI, tutorial and practice; the server owns matchmaking and human duels. Searching coexists with practice. Make handoffs, cancellations, rematches and reconnects safe to retry; identify sessions and ignore stale events.
+
+## Build and publish
+
+Use Vite, TypeScript and Cloudflare Workers Free for static assets and WebSockets. Use SQLite-backed Durable Objects for matchmaking and one authoritative room per duel. Validate commands, synchronize clocks and support reconnects. Include Wrangler config, lockfile and deployment instructions.
+
+Use a pure, deterministic rules engine shared by server, client and bot. Run seeded, side-swapped headless simulations at accelerated time across rush, turtle, artillery-heavy, flanking and all-in strategies. Tune until median duel duration is 3–5 minutes, no strategy wins >60% against the field, and a meaningful share of matches are won by the side behind at 2:00. Keep strategies distinct and competitive; fix rules instead of handicapping opponents to meet targets. Give bots three named personalities with human-like reaction delays and aim error. Write RULES.md with final rules and numbers; save seeds, sample sizes, matchup results, draws, durations and a defined comeback measure in BALANCE.md. Report measured results and unmet targets honestly.
+
+Keep tests in code and fast (seconds). Run them and the production build; fix failures before pushing.
+
+Commit and push to [repository URL removed] on main. Preserve existing work. Never force-push or commit secrets. Verify the remote commit. Report tests, limitations, commit link and exact Cloudflare setup steps. Leave deployment and any later Vercel connection to me.
+
+You have free rein over everything else within these requirements.
+```
+
+</details>
