@@ -125,6 +125,12 @@ export function formations(
     const center = v.clone().multiplyScalar(height + 0.00013)
     shadow.premultiply(new T.Matrix4().makeRotationFromQuaternion(q)).setPosition(center)
     shadow.scale(new T.Vector3(building ? 0.88 : 0.63, 1, building ? 0.68 : 0.49))
+    if (forest && !near) {
+      // Omit the smallest fifth from orbit. Keep each shadow paired with its tree.
+      const scale = size < 0.0107 ? 0 : 1.1
+      minis.orbitScale.set(m, scale)
+      minis.orbitScale.set(shadow, scale)
+    }
     batch('shade', 0, near).push(shadow)
     return true
   }

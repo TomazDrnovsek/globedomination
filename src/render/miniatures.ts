@@ -53,6 +53,10 @@ export class Miniatures {
   relief = 0
   readonly viewProjection = new T.Matrix4()
   readonly lastCamera = new T.Matrix4()
+  readonly orbitScale = new WeakMap<T.Matrix4, number>()
+  private lastOrbit = 0
+  private scaled = new T.Matrix4()
+  private scale = new T.Vector3()
   readonly bounds = new T.Frustum()
   readonly sphere = new T.Sphere()
   readonly packs: { mesh: T.InstancedMesh; items: T.Matrix4[]; radius: number; near: boolean }[] = []
@@ -111,7 +115,7 @@ export class Miniatures {
     }
     scene.add(this.group, this.weather, this.local)
   }
-  update(t: number, playing: boolean, r: number, camera: T.Camera, dt: number) {
+  update(t: number, playing: boolean, r: number, camera: T.Camera, dt: number, orbit = 0) {
     this.budget += ((this.conserve ? 0.57 : 1) - this.budget) * (1 - Math.exp(-dt * 3))
     this.weather.rotation.y = t * 0.008
     this.relief = T.MathUtils.smoothstep(r, 405, 1640)
@@ -129,7 +133,8 @@ export class Miniatures {
     this.local.visible = this.fine.value > 0.01
     // Cull individual geographic cells before uploading compact visible instance batches.
     this.viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
-    if (entering || !this.lastCamera.equals(this.viewProjection)) {
+    if (entering || orbit !== this.lastOrbit || !this.lastCamera.equals(this.viewProjection)) {
+      this.lastOrbit = orbit
       this.bounds.setFromProjectionMatrix(this.viewProjection)
       this.lastCamera.copy(this.viewProjection)
       const horizon = camera instanceof T.PerspectiveCamera ? 0.59 : -0.93
@@ -142,7 +147,13 @@ export class Miniatures {
           const center = this.sphere.center.setFromMatrixPosition(matrix)
           if (center.dot(camera.position) < horizon || !this.bounds.intersectsSphere(this.sphere))
             continue
-          mesh.setMatrixAt(count++, matrix)
+          const target = orbit ? this.orbitScale.get(matrix) : undefined
+          if (target === undefined) mesh.setMatrixAt(count++, matrix)
+          else {
+            const size = T.MathUtils.lerp(1, target, orbit)
+            if (!size) continue
+            mesh.setMatrixAt(count++, this.scaled.copy(matrix).scale(this.scale.setScalar(size)))
+          }
         }
         mesh.count = count
         mesh.visible = !!count

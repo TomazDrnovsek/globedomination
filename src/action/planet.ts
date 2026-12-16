@@ -653,8 +653,9 @@ export class Planet extends World {
                 ? 195
                 : 165
         const yaw = Math.PI - (facing * Math.PI) / 180
+        const elevation = this.surface.elevation(v)
+        const level = 1 + (elevation - 1) * this.earth.uniforms.relief.value
         if (dropping) {
-          const level = 1 + (this.surface.elevation(v) - 1) * this.earth.uniforms.relief.value
           this.chute.deploy(v, level + rise, s, yaw, side(i), fall, reduce)
           if (fall < 0.39 && !reduce) {
             const plane = vec(towards(p, play.from, (0.185 - fall) * 3.9))
@@ -671,60 +672,52 @@ export class Planet extends World {
           this.ring(p, s * 1.14, '#97ffc6', 2)
         }
         if (afloat)
-          this.models.put(
-            'ship',
-            side(i),
-            v,
-            Math.max(1.006, this.surface.elevation(v) + 0.001),
-            s,
-            yaw,
-            0.18,
-            walking,
-          )
+          this.models.put('ship', side(i), v, Math.max(1.006, elevation + 0.001), s, yaw, 0.18, walking)
         else {
           const base = transform(v, 1, s, yaw).clone()
           const place = squadFooting(v, data, this.earth.geo, this.earth.uniforms.detail.value)
           for (const [j, rank] of ranks.entries()) {
-            const foot = new T.Vector3([0.22, -0.06, 0.59][j], 0, [0.55, -0.43, -0.21][j])
+            const foot = new T.Vector3([0.18, 0.15, 0.53][j], 0, [0.46, -0.45, -0.08][j])
               .applyMatrix4(base)
               .normalize()
             if (!crossing) place(foot, 0.22 * s)
             const z = dropping
-              ? 1 + (this.surface.elevation(v) - 1) * this.earth.uniforms.relief.value
+              ? level
               : crossing
-                ? this.surface.elevation(v)
+                ? elevation
                 : 1 + (this.surface.elevation(foot) - 1) * this.earth.uniforms.relief.value
             this.models.put(
               rank,
               side(i),
               foot,
               z + rise + 0.002,
-              s * 0.72,
+              s * 0.76,
               yaw + [0, 0.24, -0.24][j],
               0.48,
               walking,
             )
           }
-          const axle = new T.Vector3(-0.57, 0, 0.055).applyMatrix4(base).normalize()
+          const axle = new T.Vector3(-0.48, 0, 0).applyMatrix4(base).normalize()
           if (!crossing) place(axle, 0.43 * s)
           const floor = dropping
-            ? 1 + (this.surface.elevation(v) - 1) * this.earth.uniforms.relief.value
+            ? level
             : crossing
-              ? this.surface.elevation(v)
+              ? elevation
               : 1 + (this.surface.elevation(axle) - 1) * this.earth.uniforms.relief.value
-          this.models.vehicle(i, axle, floor + rise + 0.001, s * 0.63, yaw, walking)
+          this.models.vehicle(i, axle, floor + rise + 0.001, s * 0.6, yaw, walking)
         }
         this.fx.stamp(v, s * 1.1, ground - 0.003, side(i) ? 0x96281d : 0x225d72)
+        // Anchor the glow just above the terrain so it doesn't wash out the crew.
         this.fx.light.add(
-          v.clone().multiplyScalar(ground),
+          v.clone().multiplyScalar(afloat ? ground : level + 0.005),
           s * 2.7,
           i === selected ? 0xffbe47 : side(i) ? 0xff4430 : 0x55ccff,
-          0.65,
+          afloat ? 0.65 : 0.45,
         )
         if (dropping || (flying && boom < 0)) continue
         this.ring(
           p,
-          s * 1.01,
+          s * (afloat ? 1.01 : 0.98),
           g.guard ? '#71d4f5' : i === selected ? '#ffce70' : side(i) ? '#ff695d' : '#4cede0',
           i === selected ? 3 : 1.5,
         )
