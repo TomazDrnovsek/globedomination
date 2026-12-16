@@ -1,4 +1,4 @@
-import { garrison, sitePlan } from '../src/render/sites'
+import { garrison, separateBadges, siteBadge, sitePlan } from '../src/render/sites'
 import { makeEarth } from '../src/render/earth'
 import { Surface } from '../src/action/surface'
 import { highlands } from '../src/action/landscape'
@@ -148,32 +148,49 @@ test('every crossing uses the same water classification on the globe and server 
   }
 })
 
-test('Strategy buildings stay on the correct side of the coast at every front', async (t) => {
+test('Strategy buildings keep their map coordinates on every front', async (t) => {
   t.mock.method(globalThis, 'fetch', async (path: string) => new Response(readFileSync('public' + path)))
-  const { earth, geo, uniforms } = await makeEarth()
+  const { earth, geo } = await makeEarth()
   const terrain = new Surface(highlands(earth.geometry, geo))
   for (const front of fronts) {
     for (const [name, lon, lat] of front.places) {
       const pin = unit(lon, lat)
-      const { direction, reach, water } = sitePlan(pin, geo, uniforms.detail.value, terrain)
+      const { anchor, lift, water } = sitePlan(pin, geo, terrain)
       assert.equal(water, !geo.land(lon, lat), name)
-      assert(reach <= 0.091)
+      assert.deepEqual(anchor, unit(lon, lat), name)
+      assert.equal(lift, water ? 0 : terrain.elevation(pin) - 1, name)
       const troop = pin.clone()
-      const building = pin.clone().addScaledVector(direction, Math.min(0.034, reach)).normalize()
-      if (garrison(troop, building, pin, 0.022, geo, water)) {
-        const q = ll(troop)
-        assert.equal(geo.land(q.lon, q.lat), !water, name)
-        assert(troop.distanceTo(building) > 0.032)
-      }
-      for (let i = 0; i <= 100; i++) {
-        const q = ll(
-          pin
-            .clone()
-            .addScaledVector(direction, (reach * i) / 100)
-            .normalize(),
-        )
-        assert.equal(geo.land(q.lon, q.lat), !water, name)
+      for (const size of [0.013, 0.022, 0.067]) {
+        if (garrison(troop, anchor, size, geo, water)) {
+          const q = ll(troop)
+          assert.equal(geo.land(q.lon, q.lat), !water, name)
+          assert(troop.distanceTo(anchor) > size * 1.5, name)
+        }
       }
     }
   }
+})
+
+test('Strategy badges clear the model at close zoom and slide beside it near the dock', () => {
+  for (const base of [false, true]) {
+    const site = { x: 195, y: 380, z: 4, base, size: base ? 68 : 48 }
+    const below = siteBadge(site, 4100, 670, 390)
+    assert.equal(below.x, site.x)
+    assert(below.y > site.y + site.size * 0.8 + 14)
+    for (const x of [30, 360]) {
+      const edge = { ...site, x, y: 640 }
+      const beside = siteBadge(edge, 4100, 670, 390)
+      assert(beside.x >= 24 && beside.x <= 366)
+      assert(beside.y <= 670 - (base ? 30 : 18))
+      assert(Math.abs(dist(beside, edge) - dist(below, site)) < 1e-6)
+    }
+  }
+})
+
+test('neighbouring headquarters have distinct badge targets on a short screen', () => {
+  const sites = [400, 420, 444].map((x) => ({ x, y: 233, z: 4, base: true, size: 12 }))
+  const badges = sites.map((site) => siteBadge(site, 180, 250, 844))
+  separateBadges(sites, badges, 844, 250)
+  assert(badges[1].x - badges[0].x > 42)
+  assert(badges[2].x - badges[1].x > 42)
 })

@@ -24,6 +24,7 @@ import {
 } from '../sim/game'
 import { fronts } from '../sim/fronts'
 import { anchors, sphere, places, ll } from '../render/geo'
+import { siteBadge, separateBadges } from '../render/sites'
 import { arcOffset } from '../render/fx'
 import { World, reduce } from '../render/world'
 import { sound, unlock } from './audio'
@@ -219,11 +220,10 @@ export class Controls {
       this.start = p
       this.last = performance.now()
       this.dragging = false
-      const i = (this.startNode = this.pick(p))
+      const hit = this.siteHit(p)
+      const i = (this.startNode = hit >= 0 ? hit : this.landHit(p))
       this.retap = i >= 0 && i === this.selected
-      const mine =
-        this.game?.sites[i]?.owner === this.side &&
-        dist(w.project(anchors[i]), p) < Math.max(28, Math.min(80, w.r * 0.045))
+      const mine = hit >= 0 && this.game?.sites[hit].owner === this.side
       if (this.enabled && this.game && ((this.selected >= 0 && this.firing) || mine)) {
         this.task = 'order'
         if (!this.firing || this.selected < 0) {
@@ -319,31 +319,35 @@ export class Controls {
       ),
     )
   }
-  pick(p: Point) {
-    let nearest = 24,
+  private badges: Point[] = []
+  private siteHit(p: Point, badgeOnly = false) {
+    if (!this.game) return -1
+    let nearest = Infinity,
       idx = -1
-    if (!this.game) return idx
-    for (let i = 0; i < anchors.length; i++) {
-      const q = this.w.project(anchors[i]),
-        d = dist(q, p)
-      if (q.z > 0.1 && d < nearest) {
+    for (const [i, center] of this.badges.entries()) {
+      const site = this.w.projectedSites[i]
+      if (site.z < 0.22) continue
+      // The visible badge has priority where it overlaps another model.
+      const badge = dist(center, p)
+      if (badge < (site.base ? 18 : 14)) return i
+      if (badgeOnly) continue
+      const model = dist(site, p)
+      const d = Math.min(model, badge)
+      if (d < nearest && (badge < 24 || model < Math.max(24, site.size * 0.85))) {
         nearest = d
         idx = i
       }
     }
-    if (idx < 0)
-      for (let i = 0; i < anchors.length; i++) {
-        const q = this.w.project(anchors[i])
-        if (q.z > 0.1 && Math.abs(q.x - p.x) < 23 && q.y - p.y > 0 && q.y - p.y < 48) {
-          idx = i
-          break
-        }
-      }
-    if (idx < 0) {
-      const q = this.w.hit(p.x, p.y)
-      if (q) idx = this.w.earth.geo.pick(q.lon, q.lat)
-    }
     return idx
+  }
+  private landHit(p: Point) {
+    if (!this.game) return -1
+    const q = this.w.hit(p.x, p.y)
+    return q ? this.w.earth.geo.pick(q.lon, q.lat) : -1
+  }
+  pick(p: Point) {
+    const hit = this.siteHit(p)
+    return hit >= 0 ? hit : this.landHit(p)
   }
   march(to: number) {
     if (to < 0 || to === this.selected) return
@@ -380,7 +384,8 @@ export class Controls {
     sound('tap')
   }
   aim(p: Point) {
-    const target = this.w.target(p.x, p.y),
+    const hit = this.siteHit(p, true)
+    const target = hit >= 0 ? { ...points[hit] } : this.w.target(p.x, p.y),
       from = this.selected,
       big = this.mode === 'nuke'
     const d = dist(points[from], target),
@@ -406,9 +411,11 @@ export class Controls {
     if (!g) return
     const { edges, terrain } = fronts[g.front]
     const c = w.ctx,
-      pos = anchors.map((p) => w.project(p))
+      pos = w.projectedSites
     const small = w.w < 600 || w.h < 540
     const dockTop = this.dockTop
+    this.badges = pos.map((site) => siteBadge(site, w.r, dockTop, w.w))
+    separateBadges(pos, this.badges, w.w, dockTop)
     const end = this.pointer ? this.pick(this.pointer) : this.destination
     const path = selected >= 0 && mode === 'move' ? route(g, this.side, selected, end) : []
     const armyColors = [ivory, red]
@@ -490,6 +497,15 @@ export class Controls {
       line(pos[selected], pos[this.destination])
       c.setLineDash([])
     }
+    // The route layer sits above WebGL. Clear its strokes over the buildings.
+    c.globalCompositeOperation = 'destination-out'
+    c.fillStyle = 'black'
+    for (const p of pos) {
+      if (p.z < 0.22) continue
+      circle(p, p.size * 0.74)
+      c.fill()
+    }
+    c.globalCompositeOperation = 'source-over'
     if (this.pointer && mode === 'move' && selected >= 0 && this.dragging) {
       c.strokeStyle = path.length ? gold : '#f9edcf70'
       c.lineWidth = 2
@@ -499,8 +515,9 @@ export class Controls {
         path.length ? 'Send ' + this.count() : 'No route',
       )
     }
-    for (const [i, p] of pos.entries()) {
-      if (p.z < 0.22 || p.x < -40 || p.x > w.w + 40 || p.y < -40 || p.y > w.h + 40) continue
+    for (const [i, model] of pos.entries()) {
+      const p = this.badges[i]
+      if (model.z < 0.22 || p.x < -40 || p.x > w.w + 40 || p.y < -40 || p.y > w.h + 40) continue
       const site = g.sites[i],
         { x, y } = p,
         base = site.hp > 0,
@@ -616,7 +633,12 @@ export class Controls {
         const caption = (name ? places[i][0] + ' · ' : '') + text
         // At the southern edge, tuck a label beside its token above the command bar.
         const lateral = y + below + 12 > dockTop
-        const dx = (x > w.cx ? -1 : 1) * (r + 15 + c.measureText(caption).width / 2)
+        const half = c.measureText(caption).width / 2
+        const left =
+          x + r + 15 + 2 * half > w.w ||
+          (x < model.x && x > r + 15 + 2 * half) ||
+          (x === model.x && x > w.cx)
+        const dx = (left ? -1 : 1) * (r + 15 + half)
         tag(
           lateral ? { x: dx, y: 0 } : { x: 0, y: below },
           caption,

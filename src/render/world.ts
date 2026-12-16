@@ -7,7 +7,7 @@ import * as T from 'three'
 import { Wordmark } from './wordmark'
 import { makeEarth } from './earth'
 import { Miniatures } from './miniatures'
-import { garrison, sitePlan } from './sites'
+import { garrison, sitePlan, type ProjectedSite } from './sites'
 import { headquarters, Models } from './models'
 import { drawTraffic } from './traffic'
 import { anchors, ll, rad, unit, sphere, board, places } from './geo'
@@ -79,6 +79,7 @@ export class World {
   lastEvent = 0
   scars: Event[] = []
   focus?: { lon: number; lat: number; zoom: number }
+  projectedSites: ProjectedSite[] = []
   private siteFront = -1
   private sites: ReturnType<typeof sitePlan>[] = []
   surface: Surface
@@ -484,24 +485,20 @@ export class World {
     } else if (g && !formation) {
       if (this.siteFront !== g.front) {
         this.siteFront = g.front
-        this.sites = anchors.map((a) =>
-          sitePlan(a, earth.geo, earth.uniforms.detail.value, this.surface),
-        )
+        this.sites = anchors.map((a) => sitePlan(a, earth.geo, this.surface))
       }
       const size = clamp(23 / this.r + 0.011, 0.013, 0.067)
       for (let i = 0; i < g.sites.length; i++) {
         const s = g.sites[i],
           k = s.hp ? size : size * 0.71
-        const { water, direction, reach, yaw } = this.sites[i]
-        const p = v
-          .copy(anchors[i])
-          .addScaledVector(direction, Math.min(reach, 22 / this.r + k * 0.88))
-          .normalize()
-        // Stay on the pin's side even at a narrow inlet between samples.
-        const q = ll(p)
-        if (earth.geo.land(q.lon, q.lat) === water) p.copy(anchors[i])
+        const { anchor: p, water, lift, yaw } = this.sites[i]
+        const level = water ? 1.009 : 1 + lift * relief + k * 0.09
+        this.projectedSites[i] = {
+          ...this.project(v.copy(p).multiplyScalar(level)),
+          size: k * this.r,
+          base: s.hp > 0,
+        }
         this.clearing.value[i].set(p.x, p.y, p.z, k * 1.91)
-        const level = water ? 1.009 : this.ground(p, k, 0.09)
         const deck = water ? 'sea' + (s.hp ? 'Base' : 'Post') + (s.fort ? 'Fort' : '') : ''
         fx.stamp(p, k * 1.38, level - k * 0.055)
         if (s.ruin) models.put('ruin', 2, p, level - 0.007, size)
@@ -516,12 +513,7 @@ export class World {
         )
         const detail = T.MathUtils.smoothstep(this.r, 450, 1040)
         const troop = dest
-        if (
-          s.owner >= 0 &&
-          s.units > 0 &&
-          detail > 0 &&
-          garrison(troop, p, anchors[i], k, earth.geo, water)
-        ) {
+        if (s.owner >= 0 && s.units > 0 && detail > 0 && garrison(troop, p, k, earth.geo, water)) {
           const ground = water ? 1.006 : this.ground(troop, k * 0.72)
           models.put(
             water ? 'ship' : s.units === 1 ? 'leader' : s.units === 2 ? 'pair' : 'squad',
